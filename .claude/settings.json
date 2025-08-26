@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(*.bam)",
+      "Read(**/*.bam)",
+      "Read(*.tar)",
+      "Read(*.tar.gz)",
+      "Read(*.tsv.gz)",
+      "Read(*.bed)",
+      "Read(*.bed.gz)",
+      "Read(*.vcf)",
+      "Read(*.vcf.gz)",
+      "Read(*.fa)",
+      "Read(*.fa.gz)",
+   	]
+  }
+}

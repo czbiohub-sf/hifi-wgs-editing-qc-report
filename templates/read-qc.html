@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang=en>
+  <meta charset=utf-8>
+  <title>@@SAMPLENAME@@ Read QC Report</title>
+  <head>
+	<style>
+		section {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+		}
+        .result-good {
+            color: #155724;
+        }
+        .result-bad {
+            color: #721c24;
+        }
+        /* table styling */
+        td.val-good {
+			background-color: #d4edda;
+		}
+		td.val-caution {
+			background-color: #fff3cd;
+		}
+        td.val-bad {
+            background-color: #f8d7da;
+        }
+		table tr {
+			text-align: left;
+		}
+        table {
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+        th {
+            background-color: #f2f2f2;
+            text-align: left;
+        }
+
+		img {
+			max-width: 100%;
+			height: auto;
+		}
+		@media print {
+			#header,
+			#footer,
+			#nav {
+				display: none !important;
+			}
+			section {
+				page-break-inside: avoid;
+				page-break-after: always;
+			}
+			.tipbtn {
+				display: none;
+			}
+			[role=tooltip] {
+				display: none;
+			}
+		}
+		[role=tooltip] {
+			display: none;
+			position: absolute;
+			background-color: #fff3cd;
+			border: 1px solid #ccc;
+			padding: 5px;
+			z-index: 100;
+		}
+		button.tipbtn {
+			background: none;
+			border: none;
+			color: #007bff;
+			cursor: pointer;
+			font-size: 1em;
+			padding: 0;
+			position: relative;
+		}
+		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+			display: block;
+		}
+
+	</style>
+  </head>
+
+  <article id="read-qc">
+	<section id="read-count" class="result">
+		<h1>Read Count</h1>
+		<table>
+			<tr>
+				<th>Sample ID</th>
+				<td>@@SAMPLENAME@@</td>
+			</tr>
+			<tr>
+				<th>Number of Reads</th>
+				<td>@@HIFIREADS@@</td>
+			</tr>
+			<tr>
+				<th>Median Read Length (bp)<button class=tipbtn>ℹ️</button><p role=tooltip>optimal range: 15000–18000</p></th>
+				<td class=val-good>17,671</td>
+			</tr>
+			<tr>
+				<th>Median Read Quality<button class=tipbtn>ℹ️</button><p role=tooltip>optimal range: 30+</p></th>
+				<td class=val-good>33.0</td>
+			</tr>
+			<tr>
+				<th>Mapped Read Count</th>
+				<td class=val-good>6,023,119</td>
+			</tr>
+			<tr>
+				<th>Mapped Percent<button class=tipbtn>ℹ️</button><p role=tooltip>optimal range: 99+%</p></th>
+				<td class=val-good>99.98%</td>
+			</tr>
+			<tr>
+				<th>Mean Depth<button class=tipbtn>ℹ️</button><p role=tooltip>optimal range: 30+</p></th>
+				<td class=val-good>34.01</td>
+			</tr>
+		</table>
+	</section>
+	<section id="read-length-plot" class="result">
+		<h1>Read Length Distribution</h1>
+		<img src="read-qc-assets/CZML0910.read_length_histogram.png" alt="Read Length Distribution" />
+	</section>
+	<section id="read-quality-plot" class="result">
+		<h1>Read Quality Distribution</h1>
+		<img src="read-qc-assets/CZML0910.read_quality_histogram.png" alt="Read Quality Distribution" />
+	</section>
+	<section id="instrument-stats" class="result">
+		<h1>Instrument Statistics</h1>
+		<table>
+			<tr>
+				<th>Input ZMWs</th>
+				<td>17,525,713</td>
+			</tr>
+			<tr>
+				<th>Pass Filter ZMWs</th>
+				<td>6,356,163 (36.27%)</td>
+			</tr>
+			<tr>
+				<th>Fail Filter ZMWs</th>
+				<td>11,169,550 (63.73%)</td>
+			</tr>
+			<tr>
+				<th>Shortcut Filter ZMWs</th>
+				<td>0 (0.000%)</td>
+			</tr>
+			<tr>
+				<th>Median Length Filter Failures</th>
+				<td>1,368,691 (12.25%)</td>
+			</tr>
+			<tr>
+				<th>Full Passes Missing</th>
+				<td>6,945,774 (62.19%)</td>
+			</tr>
+			<tr>
+				<th>Polishing Failures</th>
+				<td>5,446 (0.049%)</td>
+			</tr>
+			<tr>
+				<th>Empty Coverage Windows</th>
+				<td>14,058 (0.126%)</td>
+			</tr>
+			<tr>
+				<th>Full-Length Subreads</th>
+				<td>2,437,216 (21.82%)</td>
+			</tr>
+			<tr>
+				<th>Control Failure ZMWs</th>
+				<td>1,626 (0.015%)</td>
+			</tr>
+			<tr>
+				<th>Missing Adapters ZMWs</th>
+				<td>787,977 (12.40%)</td>
+			</tr>
+			<tr>
+				<th>HiFi Reads</th>
+				<td class=val-good>6,356,163 (36.27%)</td>
+			</tr>
+			<tr>
+				<th>>=Q30 Reads</th>
+				<td class=val-caution>4,148,384</td>
+			</tr>
+			<tr>
+				<th>HiFi Yield (bp)</th>
+				<td>106,872,875,809</td>
+			</tr>
+			<tr>
+				<th>HiFi Read Length (median, bp)</th>
+				<td class=val-good>17,699</td>
+			</tr>
+			<tr>
+				<th>HiFi Read Quality (median)</th>
+				<td class=val-good>34</td>
+			</tr>
+			<tr>
+				<th>HiFi Number of Passes (mean)<button class=tipbtn>ℹ️</button><p role=tooltip>optimal range: 8-11</p></th>
+				<td class=val-good>9</td>
+			</tr>
+		</table>
+	</section>
+	<section id="positional-coverage" class="result">
+		<h1>Positional Coverage</h1>
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr1.png alt="Positional Depth for Chr1">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr2.png alt="Positional Depth for Chr2">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr3.png alt="Positional Depth for Chr3">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr4.png alt="Positional Depth for Chr4">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr5.png alt="Positional Depth for Chr5">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr6.png alt="Positional Depth for Chr6">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr7.png alt="Positional Depth for Chr7">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr8.png alt="Positional Depth for Chr8">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr9.png alt="Positional Depth for Chr9">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr10.png alt="Positional Depth for Chr10">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr11.png alt="Positional Depth for Chr11">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr12.png alt="Positional Depth for Chr12">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr13.png alt="Positional Depth for Chr13">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr14.png alt="Positional Depth for Chr14">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr15.png alt="Positional Depth for Chr15">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr16.png alt="Positional Depth for Chr16">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr17.png alt="Positional Depth for Chr17">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr18.png alt="Positional Depth for Chr18">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr19.png alt="Positional Depth for Chr19">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr20.png alt="Positional Depth for Chr20">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr21.png alt="Positional Depth for Chr21">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chr22.png alt="Positional Depth for Chr22">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chrX.png alt="Positional Depth for ChrX">
+		<img src=read-qc-assets/wgsml0004_czml0910_depth_chrY.png alt="Positional Depth for ChrY">
+	</section>
+  </article>

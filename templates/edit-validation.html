@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang=en>
+  <meta charset=utf-8>
+  <title>SAMPLEID Edit Validation Report</title>
+  <head>
+	<style>
+		section {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+		}
+        .result-good {
+            color: #155724;
+        }
+        .result-bad {
+            color: #721c24;
+        }
+        /* table styling */
+        td.val-good {
+			background-color: #d4edda;
+		}
+		td.val-caution {
+			background-color: #fff3cd;
+		}
+        td.val-bad {
+            background-color: #f8d7da;
+        }
+		table tr {
+			text-align: left;
+		}
+        table {
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+        }
+        th {
+            background-color: #f2f2f2;
+            text-align: left;
+        }
+
+		img {
+			max-width: 100%;
+			height: auto;
+		}
+		@media print {
+			#header,
+			#footer,
+			#nav {
+				display: none !important;
+			}
+			section {
+				page-break-inside: avoid;
+				page-break-after: always;
+			}
+		}
+	</style>
+  </head>
+
+  <article id="edit-validation">
+	<section id="on-targets" class="result">
+		<h1>Validation of Edit</h1>
+        <p class=result-good>CONFIRMED</p>
+        <!--<p class=result-bad>NOT CONFIRMED</p>-->
+        
+        <!--
+#CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	czml0919_APP_Swe
+chr21	25897624	.	C	A	56.9	PASS	AC=2;AN=2	GT:GQ:DP:AD:VAF:PL	1/1:55:32:0,32:1:56,58,0
+chr21	25897626	.	T	G	52.4	PASS	AC=2;AN=2	GT:GQ:DP:AD:VAF:PL	1/1:51:32:0,32:1:52,57,0
+chr21	25897627	.	C	A	44.1	PASS	AC=2;AN=2	GT:GQ:DP:AD:VAF:PL	1/1:44:32:0,32:1:44,52,0
+summary table: only chrom, pos, observed alt, observed genotype (GT), depth of supporting reads (DP)
+-->
+        <table>
+            <tr>
+                <th>Chrom</th>
+                <th>Pos</th>
+                <th>Observed Alt</th>
+                <th>Observed Genotype</th>
+                <th>Depth of Support</th>
+            </tr>
+        </table>
+    </section>
+    <section id=off-target-report>
+      <h1>Off-Target Report</h1>
+	    <!--<p class=result-bad>OFF-TARGET ACTIVITY SUGGESTED</p>-->
+        <!--<p class=result-good>NO EVIDENCE OF OFF-TARGET ACTIVITY</p>-->
+        <p class=OFFTARGETRESULTHL>OFFTARGETRESULTTEXT</p>
+        <table>
+            <tr>
+                <th>guide</th>
+                <td>GUIDE</td>
+            </tr>
+            <tr>
+                <th>Sites checked</th>
+                <td>OFFTARGET_SITE_NUM</td>
+            </tr>
+            <tr>
+                <th>Sites with evidence of off-target activity</th>
+                <td>OFFTARGET_SITE_HITS</td>
+            </tr>
+        </table>
+        
+        <table>
+            <tr>
+                <th>Chrom</th>
+                <th>Pos</th>
+                <th>Observed Alt</th>
+                <th>Observed Genotype</th>
+                <th>Depth of Support</th>
+            </tr>
+        </table>
+    </section>
+  </article>
