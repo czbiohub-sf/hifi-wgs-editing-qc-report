@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang=en>
+	<meta charset=utf-8>
+	<title>{{ sample.sample_id }} Read QC Report</title>
+	<head>
+		<style>
+			section {
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+			}
+			.result-good {
+				color: #155724;
+			}
+			.result-bad {
+				color: #721c24;
+			}
+			/* table styling */
+			td.val-good {
+				background-color: #d4edda;
+			}
+			td.val-caution {
+				background-color: #fff3cd;
+			}
+			td.val-bad {
+				background-color: #f8d7da;
+			}
+			table tr {
+				text-align: left;
+			}
+			table {
+				border-collapse: collapse;
+				margin: 20px 0;
+			}
+			th, td {
+				border: 1px solid #ddd;
+				padding: 8px;
+			}
+			th {
+				background-color: #f2f2f2;
+				text-align: left;
+			}
+
+			img {
+				max-width: 100%;
+				height: auto;
+			}
+			@media print {
+				#header,
+				#footer,
+				#nav {
+					display: none !important;
+				}
+				section {
+					page-break-inside: avoid;
+					page-break-after: always;
+				}
+				.tipbtn {
+					display: none;
+				}
+				[role=tooltip] {
+					display: none;
+				}
+			}
+			[role=tooltip] {
+				display: none;
+				position: absolute;
+				background-color: #fff3cd;
+				border: 1px solid #ccc;
+				padding: 5px;
+				z-index: 100;
+			}
+			button.tipbtn {
+				background: none;
+				border: none;
+				color: #007bff;
+				cursor: pointer;
+				font-size: 1em;
+				padding: 0;
+				position: relative;
+			}
+			button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+				display: block;
+			}
+
+		</style>
+	</head>
+
+	<article id="read-qc">
+		<section id="read-count" class="result">
+			<h1>Read Count</h1>
+			<table>
+				<tr>
+					<th>Sample ID</th>
+					<td>{{ sample.sample_id }}</td>
+				</tr>
+				<tr>
+					<th>Number of Reads</th>
+					<td>{{ sample.num_reads | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>Median Read Length (bp)<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 15000–18000</p></th>
+					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>Median Read Quality<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 30+</p></th>
+					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>Mapped Read Count</th>
+					<td>{{ sample.mapped_reads | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>Mapped Percent<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 99+%</p></th>
+					<td class="{{ sample.mapped_percent_class | default('') }}">{{ sample.mapped_percent | default('N/A') }}%</td>
+				</tr>
+				<tr>
+					<th>Mean Depth<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 30+</p></th>
+					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}</td>
+				</tr>
+			</table>
+		</section>
+		
+		{% if read_length_plot_path %}
+		<section id="read-length-plot" class="result">
+			<h1>Read Length Distribution</h1>
+			<img src="{{ read_length_plot_path }}" alt="Read Length Distribution"/>
+		</section>
+		{% endif %}
+		
+		{% if read_quality_plot_path %}
+		<section id="read-quality-plot" class="result">
+			<h1>Read Quality Distribution</h1>
+			<img src="{{ read_quality_plot_path }}" alt="Read Quality Distribution"/>
+		</section>
+		{% endif %}
+		
+		{% if sample.ccs_stats and sample.ccs_stats.zmw_input > 0 %}
+		<section id="instrument-stats" class="result">
+			<h1>Instrument Statistics</h1>
+			<table>
+				<tr>
+					<th>ZMWs Input</th>
+					<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>ZMWs Passed Filters</th>
+					<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>ZMWs Failed Filters</th>
+					<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
+				</tr>
+				<tr>
+					<th>Yield Percentage<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 95+%</p></th>
+					<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
+				</tr>
+				<tr>
+					<th>Mean CCS Passes<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 6+</p></th>
+					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_passes | default('N/A') | round(1) }}</td>
+				</tr>
+				<tr>
+					<th>Mean Read Length<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
+					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_read_length | default('N/A') }} bp</td>
+				</tr>
+			</table>
+		</section>
+		{% endif %}
+		
+		<section id="positional-coverage" class="result">
+			<h1>Positional Coverage</h1>
+			{% if depth_plots %}
+				<p>Depth coverage plots for key chromosomes (500bp windows):</p>
+				{% for plot_path in depth_plots %}
+				<div style="margin: 20px 0;">
+					<img src="{{ plot_path }}" alt="Chromosome Depth Plot" style="max-width: 100%; height: auto;"/>
+				</div>
+				{% endfor %}
+			{% else %}
+				<p>Depth plots could not be generated. Requires R with karyoploteR package.</p>
+				<p>Data source: {{ sample.mosdepth_region_bed | default('N/A') }}</p>
+			{% endif %}
+		</section>
+	</article>

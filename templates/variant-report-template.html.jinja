@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang=en>
+  <meta charset=utf-8>
+  <title>{{ sample.sample_id }} Variant Report</title>
+  <head>
+	<style>
+		section {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+		}
+        .result-good {
+            color: #155724;
+        }
+        .result-bad {
+            color: #721c24;
+        }
+        /* table styling */
+        td.val-good {
+			background-color: #d4edda;
+		}
+		td.val-caution {
+			background-color: #fff3cd;
+		}
+        td.val-bad {
+            background-color: #f8d7da;
+        }
+		table tr {
+			text-align: left;
+		}
+        table {
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            max-width: 20ch;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        td:hover {
+            overflow: auto;
+            text-overflow: initial;
+        }
+        th {
+            background-color: #f2f2f2;
+            text-align: left;
+        }
+
+		img {
+			max-width: 100%;
+			height: auto;
+		}
+
+        /* tabbed content */
+        .tabs {
+            display: block;
+            list-style: none; 
+            margin: 0;
+            padding: 0;
+            width: 100%;  
+            font-family: sans-serif
+        }
+        .tabs li {
+            display: inline-block;
+        }
+        .tabs input[type="radio"] {
+            display: none;
+        }
+        .tabs label {
+            display: block;
+            cursor: pointer;
+            padding: 10px 15px;
+            border: 2px solid black;
+            border-bottom: 0;
+            border-radius: 3px 3px 0 0;
+        }
+        .tabs .tab-content {  
+            display: none;
+            overflow: hidden;
+            position: absolute;
+            width: 100%;  
+            left: 0;
+            border-top: 2px solid black;
+        }
+        .tabs [id^="tab"]:checked + label {   
+            background-color: black;
+            color: #fff;
+        }
+        .tabs [id^="tab"]:checked ~ [id^="tab-content"] {
+            display: block;
+        }
+        
+        /* Details/summary styling for SV accordion */
+        .sv-accordion {
+            width: 100%;
+        }
+        .sv-variant {
+            border: 1px solid #ddd;
+            margin-bottom: 5px;
+        }
+        .sv-variant summary {
+            background-color: #f8f9fa;
+            padding: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            border-bottom: 1px solid #ddd;
+        }
+        .sv-variant summary:hover {
+            background-color: #e9ecef;
+        }
+        .sv-variant summary > * {
+            flex: 1;
+            padding: 0 8px;
+            text-align: left;
+            min-width: 60px;
+        }
+        .sv-variant-details {
+            background-color: #e3f2fd;
+            padding: 8px;
+            border-top: 1px solid #ddd;
+        }
+        .sv-variant-details table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.9em;
+        }
+        .sv-header {
+            display: flex;
+            background-color: #f2f2f2;
+            font-weight: bold;
+            padding: 8px;
+            border: 1px solid #ddd;
+            margin-bottom: 5px;
+        }
+        .sv-header > span {
+            flex: 1;
+            padding: 0 8px;
+            text-align: left;
+            min-width: 60px;
+        }
+		@media print {
+			#header,
+			#footer,
+			#nav {
+				display: none !important;
+			}
+			section {
+				page-break-inside: avoid;
+				page-break-after: always;
+			}
+			/* Always show details content in print */
+			.sv-variant details {
+				open: true !important;
+			}
+		}
+	</style>
+  </head>
+  <article id="concerning-variants">
+	<section id="variant-report" class="result">
+		<h1>Concerning Genomic Variants</h1>
+        <table>
+            <tr>
+                <th>Parent SV variants filtered</th>
+                <td>{{ sample.parent_sv_filtered | default('N/A') }}</td>
+            </tr>
+            <tr>
+                <th>Parent small variants filtered</th>
+                <td>{{ sample.parent_small_variants_filtered | default('N/A') }}</td>
+            </tr>
+            <tr>
+                <th>Concerning small variants</th>
+                <td>{{ sample.small_variants | length }}</td>
+            </tr>
+            <tr>
+                <th>Concerning structural variants</th>
+                <td>{{ sample.structural_variants | length }}</td>
+            </tr>
+        </table>
+        
+        <ul class=tabs>
+            <li><input id=tab-snv type=radio name=variant-tabs checked>
+                <label for=tab-snv>Small Variants</label>
+                <div id=tab-content-snv class=tab-content>
+                    <table>
+                        <tr>
+                            <th>Chrom</th>
+                            <th>Pos</th>
+                            <th>Change</th>
+                            <th>Genotype</th>
+                            <th>Depth</th>
+                            <th>VAF</th>
+                            <th>gnomAD AF</th>
+                            <th>Consequence</th>
+                            <th>Impact</th>
+                            <th>Gene</th>
+                            <th>Amino acid change</th>
+                            <th>Existing variation</th>
+                        </tr>
+                        {% for variant in sample.small_variants %}
+                        <tr>
+                            <td>{{ variant.CHROM }}</td>
+                            <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a></td>
+                            <td>{{ variant.REF }}&gt;{{ variant.ALT }}</td>
+                            <td>{{ variant.genotype }}</td>
+                            <td>{{ variant.depth }}</td>
+                            <td>{{ variant.vaf | default('N/A') }}</td>
+                            <td>{{ variant.gnomADg_AF | default('N/A') }}</td>
+                            <td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}</td>
+                            <td>{{ variant.IMPACT }}</td>
+                            <td>
+                                {% if variant.SYMBOL %}
+                                    <a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target="_blank">{{ variant.SYMBOL }}</a>
+                                {% else %}
+                                    {{ variant.Gene | default('N/A') }}
+                                {% endif %}
+                            </td>
+                            <td>{{ variant.Amino_acids | default('N/A') }}</td>
+                            <td>
+                                {% if variant.Existing_variation and variant.Existing_variation != '' %}
+                                    {% set variation_ids = variant.Existing_variation.split('&') %}
+                                    {% for var_id in variation_ids %}
+                                        {% set trimmed_id = var_id.strip() %}
+                                        {% if trimmed_id.startswith('rs') %}
+                                            <a href="https://www.ncbi.nlm.nih.gov/snp/{{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
+                                        {% elif trimmed_id.startswith('COSV') or trimmed_id.startswith('CM') or trimmed_id.startswith('CD') %}
+                                            <a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
+                                        {% else %}
+                                            {{ trimmed_id }}
+                                        {% endif %}
+                                        {% if not loop.last %} & {% endif %}
+                                    {% endfor %}
+                                {% else %}
+                                    N/A
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="12">No concerning small variants found</td>
+                        </tr>
+                        {% endfor %}
+                    </table>
+                </div>
+            </li>
+            
+            <li><input id=tab-sv type=radio name=variant-tabs>
+                <label for=tab-sv>SVs</label>
+                <div id=tab-content-sv class=tab-content>
+                  <table>
+                    <tr>
+                      <th>ID</th>
+                      <th>Chrom</th>
+                      <th>Start</th>
+                      <th>Length</th>
+                      <th>Type</th>
+                      <th>Genotype</th>
+                      <th>Depth</th>
+                      <th>VAF</th>
+                      <th>Gene</th>
+                      <th>ACMG Class</th>
+                      <th>AnnotSV Score</th>
+                      <th>LOEUF Bin</th>
+                    </tr>
+					{% for variant in sample.structural_variants %}
+					<tr>
+                      <td>{{ variant.AnnotSV_ID }}</td>
+                      <td>{{ variant.SV_chrom }}</td>
+                      <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a></td>
+                      <td>{{ variant.SV_length }}</td>
+                      <td>{{ variant.SV_type }}</td>
+                      <td>{{ variant.genotype | default('') }}</td>
+                      <td>{{ variant.depth | default('') }}</td>
+                      <td>{{ variant.vaf | default('') }}</td>
+                      <td>
+						{% if variant.Gene_name %}
+						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target="_blank">{{ variant.Gene_name }}</a>
+						{% else %}
+						{{ variant.Gene_name | default('N/A') }}
+						{% endif %}
+                      </td>
+                      <td>{{ variant.ACMG_class | default('N/A') }}</td>
+                      <td>{{ variant.AnnotSV_ranking_score | default('N/A') }}</td>
+                      <td>{{ variant.LOEUF_bin | default('N/A') }}</td>
+					</tr>
+					{% if variant.ccg_details %}
+					<tr class=genedetails>
+                      <th>AnnotSV Type</th>
+                      <th>Gene Name</th>
+                      <th>CDS Length</th>
+                      <th>Location</th>
+                      <th>Intersected Gene</th>
+                      <th>Frameshift</th>
+                      <th>Exon Count</th>
+                      <th>GenCC Disease</th>
+                      <th>GenCC Classification</th>
+                      <th>OMIM Phenotype</th>
+					</tr>
+					{% for detail in variant.ccg_details %}
+					<tr class=genedetails>
+                      <td>{{ detail.AnnotSV_type | default('N/A') }}</td>
+                      <td>{{ detail.Gene_name | default('N/A') }}</td>
+                      <td>{{ detail.CDS_length | default('N/A') }}</td>
+                      <td>{{ detail.Location | default('N/A') }}</td>
+                      <td>{{ detail.Intersected_gene | default('N/A') }}</td>
+                      <td>{{ detail.Frameshift | default('N/A') }}</td>
+                      <td>{{ detail.Exon_count | default('N/A') }}</td>
+                      <td>{{ detail.GenCC_disease | default('N/A') }}</td>
+                      <td>{{ detail.GenCC_classification | default('N/A') }}</td>
+                      <td>{{ detail.OMIM_phenotype | default('N/A') }}</td>
+					</tr>
+					{% endfor %}
+					{% endif %}
+					{% else %}
+					<tr>
+					  <td>
+						No concerning structural variants found
+					  </td>
+					</tr>
+					{% endfor %}
+				  </table>
+				</div>
+            </li>
+        </ul>
+    </section>
+  </article>
