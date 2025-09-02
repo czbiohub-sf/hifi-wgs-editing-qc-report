@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang=en>
+  <meta charset=utf-8>
+  <title>{{ sample.sample_id }} Edit Validation Report</title>
+  <head>
+	<style>
+		section {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+		}
+        .result-good {
+            color: #155724;
+        }
+        .result-bad {
+            color: #721c24;
+        }
+        /* table styling */
+        td.val-good {
+			background-color: #d4edda;
+		}
+		td.val-caution {
+			background-color: #fff3cd;
+		}
+        td.val-bad {
+            background-color: #f8d7da;
+        }
+		table tr {
+			text-align: left;
+		}
+        table {
+            border-collapse: collapse;
+            margin: 20px 0;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            max-width: 28ch;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        td:hover {
+            overflow: auto;
+            text-overflow: initial;
+        }
+        th {
+            background-color: #f2f2f2;
+            text-align: left;
+        }
+
+		img {
+			max-width: 100%;
+			height: auto;
+		}
+		@media print {
+			#header,
+			#footer,
+			#nav {
+				display: none !important;
+			}
+			section {
+				page-break-inside: avoid;
+				page-break-after: always;
+			}
+		}
+	</style>
+  </head>
+
+  <article id="edit-validation">
+	<section id="on-targets" class="result">
+		<h1>Validation of Edit</h1>
+        {% if edit_confirmed %}
+        <p class="result-good">CONFIRMED</p>
+        {% else %}
+        <p class="result-bad">NOT CONFIRMED</p>
+        {% endif %}
+        
+        {% if on_target_variants %}
+        <table>
+            <tr>
+                <th>Chrom</th>
+                <th>Pos</th>
+                <th>Change</th>
+                <th>Length</th>
+                <th>Type</th>
+                <th>Genotype</th>
+                <th>Depth</th>
+                <th>VAF</th>
+            </tr>
+            {% for variant in on_target_variants %}
+            <tr>
+                <td>{{ variant.chrom }}</td>
+                <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
+                <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
+                <td>{{ variant.length }}</td>
+                <td>{{ variant.type }}</td>
+                <td>{{ variant.genotype }}</td>
+                <td>{{ variant.depth }}</td>
+                <td>{{ variant.vaf }}</td>
+            </tr>
+            {% endfor %}
+        </table>
+        {% else %}
+        <p>No variants found in target region.</p>
+        {% endif %}
+    </section>
+    
+    <section id="off-target-report">
+      <h1>Off-Target Report</h1>
+	  {% if off_target_activity %}
+      <p class="result-bad">OFF-TARGET ACTIVITY SUGGESTED</p>
+      {% else %}
+      <p class="result-good">NO EVIDENCE OF OFF-TARGET ACTIVITY</p>
+      {% endif %}
+      
+      <table>
+          <tr>
+              <th>guide</th>
+              <td>{{ guide_sequence }}</td>
+          </tr>
+          <tr>
+              <th>Sites checked</th>
+              <td>{{ off_target_sites_checked }}</td>
+          </tr>
+          <tr>
+              <th>Sites with evidence of off-target activity</th>
+              <td>{{ off_target_hits }}</td>
+          </tr>
+      </table>
+      
+      {% if off_target_variants %}
+      <table>
+          <tr>
+              <th>Chrom</th>
+              <th>Pos</th>
+              <th>Change</th>
+              <th>Length</th>
+              <th>Type</th>
+              <th>Genotype</th>
+              <th>Depth</th>
+              <th>VAF</th>
+          </tr>
+          {% for variant in off_target_variants %}
+          <tr>
+              <td>{{ variant.chrom }}</td>
+              <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
+              <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
+              <td>{{ variant.length }}</td>
+              <td>{{ variant.type }}</td>
+              <td>{{ variant.genotype }}</td>
+              <td>{{ variant.depth }}</td>
+              <td>{{ variant.vaf }}</td>
+          </tr>
+          {% endfor %}
+      </table>
+      {% endif %}
+    </section>
+  </article>
+</html>

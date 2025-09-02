@@ -107,10 +107,6 @@
 					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>Mapped Read Count</th>
-					<td>{{ sample.mapped_reads | default('N/A') }}</td>
-				</tr>
-				<tr>
 					<th>Mapped Percent<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 99+%</p></th>
 					<td class="{{ sample.mapped_percent_class | default('') }}">{{ sample.mapped_percent | default('N/A') }}%</td>
 				</tr>
@@ -157,11 +153,11 @@
 				</tr>
 				<tr>
 					<th>Mean CCS Passes<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 6+</p></th>
-					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_passes | default('N/A') | round(1) }}</td>
+					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
 				</tr>
 				<tr>
 					<th>Mean Read Length<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
-					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_read_length | default('N/A') }} bp</td>
+					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
 				</tr>
 			</table>
 		</section>
@@ -170,10 +166,9 @@
 		<section id="positional-coverage" class="result">
 			<h1>Positional Coverage</h1>
 			{% if depth_plots %}
-				<p>Depth coverage plots for key chromosomes (500bp windows):</p>
 				{% for plot_path in depth_plots %}
 				<div style="margin: 20px 0;">
-					<img src="{{ plot_path }}" alt="Chromosome Depth Plot" style="max-width: 100%; height: auto;"/>
+					<img src="{{ plot_path }}" alt="Chromosome Depth Plot" class=plot>
 				</div>
 				{% endfor %}
 			{% else %}

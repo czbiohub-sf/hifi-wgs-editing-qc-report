@@ -47,7 +47,19 @@
             background-color: #f2f2f2;
             text-align: left;
         }
-
+		.genedetails th {
+			background-color: #e8e8f8;
+		}
+		.genedetails td {
+			background-color: #f2f2f8;
+		}
+		.genedetails th.cell-hide, .genedetails td.cell-hide {
+			background: none;
+			border: none
+		}
+        tr:not(.genedetails) td {
+            border-top: 2px solid #bbb;
+        }
 		img {
 			max-width: 100%;
 			height: auto;
@@ -184,6 +196,7 @@
             <li><input id=tab-snv type=radio name=variant-tabs checked>
                 <label for=tab-snv>Small Variants</label>
                 <div id=tab-content-snv class=tab-content>
+                    <div>Variants are ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and up to 1000 HIGH or MODERATE variants are shown.</div>
                     <table>
                         <tr>
                             <th>Chrom</th>
@@ -249,9 +262,9 @@
             <li><input id=tab-sv type=radio name=variant-tabs>
                 <label for=tab-sv>SVs</label>
                 <div id=tab-content-sv class=tab-content>
+                  <div>Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score >= 0.30 are shown.</div>
                   <table>
                     <tr>
-                      <th>ID</th>
                       <th>Chrom</th>
                       <th>Start</th>
                       <th>Length</th>
@@ -266,7 +279,6 @@
                     </tr>
 					{% for variant in sample.structural_variants %}
 					<tr>
-                      <td>{{ variant.AnnotSV_ID }}</td>
                       <td>{{ variant.SV_chrom }}</td>
                       <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a></td>
                       <td>{{ variant.SV_length }}</td>
@@ -287,29 +299,27 @@
 					</tr>
 					{% if variant.ccg_details %}
 					<tr class=genedetails>
-                      <th>AnnotSV Type</th>
+                      <th class=cell-hide></th>
                       <th>Gene Name</th>
-                      <th>CDS Length</th>
                       <th>Location</th>
-                      <th>Intersected Gene</th>
                       <th>Frameshift</th>
-                      <th>Exon Count</th>
-                      <th>GenCC Disease</th>
-                      <th>GenCC Classification</th>
-                      <th>OMIM Phenotype</th>
+                      <th>CDS Overlap</th>
+                      <th>Depth</th>
+                      <th>VAF</th>
+                      <th colspan=2>GenCC Disease</th>
+                      <th colspan=2>GenCC Classification</th>
 					</tr>
 					{% for detail in variant.ccg_details %}
 					<tr class=genedetails>
-                      <td>{{ detail.AnnotSV_type | default('N/A') }}</td>
+                      <td class=cell-hide></td>
                       <td>{{ detail.Gene_name | default('N/A') }}</td>
-                      <td>{{ detail.CDS_length | default('N/A') }}</td>
                       <td>{{ detail.Location | default('N/A') }}</td>
-                      <td>{{ detail.Intersected_gene | default('N/A') }}</td>
                       <td>{{ detail.Frameshift | default('N/A') }}</td>
-                      <td>{{ detail.Exon_count | default('N/A') }}</td>
-                      <td>{{ detail.GenCC_disease | default('N/A') }}</td>
-                      <td>{{ detail.GenCC_classification | default('N/A') }}</td>
-                      <td>{{ detail.OMIM_phenotype | default('N/A') }}</td>
+                      <td>{{ detail.Overlapped_CDS_length | default('N/A') }}</td>
+                      <td>{{ detail.depth | default('N/A') }}</td>
+                      <td>{{ detail.vaf | default('N/A') }}</td>
+                      <td colspan=2>{{ detail.GenCC_disease.replace(";", "; ") | default('N/A') }}</td>
+                      <td colspan=2>{{ detail.GenCC_classification.replace(";", "; ") | default('N/A') }}</td>
 					</tr>
 					{% endfor %}
 					{% endif %}
