@@ -22,6 +22,92 @@ matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
 import polars as pl
 from datetime import datetime
+from contextlib import contextmanager
+
+
+class BcftoolsHelper:
+    """Utility class for bcftools operations."""
+    
+    @staticmethod
+    def run_bcftools_view(vcf_file: str, extra_args: List[str] = None) -> str:
+        """Run bcftools view with common arguments."""
+        cmd = ['bcftools', 'view', '-H']
+        if extra_args:
+            cmd.extend(extra_args)
+        cmd.append(vcf_file)
+        
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            raise RuntimeError(f"bcftools failed: {result.stderr}")
+        return result.stdout
+    
+    @staticmethod
+    def count_variants(vcf_file: str) -> int:
+        """Count variants in VCF file."""
+        if not vcf_file or not os.path.exists(vcf_file):
+            return 0
+        try:
+            output = BcftoolsHelper.run_bcftools_view(vcf_file)
+            return len([line for line in output.strip().split('\n') if line.strip()])
+        except Exception:
+            return 0
+    
+    @staticmethod
+    def search_region(vcf_file: str, chrom: str, start: int, end: int) -> List[str]:
+        """Search variants in genomic region."""
+        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
+            region = f"{chrom}:{start}-{end}"
+            output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ['-r', region])
+            return [line for line in output.strip().split('\n') if line.strip()]
+    
+    @staticmethod
+    def search_bed_regions(vcf_file: str, bed_file: str) -> List[str]:
+        """Search variants in BED file regions."""
+        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
+            output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ['-R', bed_file])
+            return [line for line in output.strip().split('\n') if line.strip()]
+    
+    @staticmethod
+    @contextmanager
+    def _temp_index(vcf_file: str):
+        """Context manager for temporary VCF index."""
+        temp_index = f"/tmp/{os.path.basename(vcf_file)}.{os.getpid()}.csi"
+        try:
+            # Create index
+            cmd = ['bcftools', 'index', '-o', temp_index, vcf_file]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                raise RuntimeError(f"Index creation failed: {result.stderr}")
+            
+            # Return indexed VCF path
+            yield f"{vcf_file}##idx##/{temp_index}"
+        finally:
+            if os.path.exists(temp_index):
+                try:
+                    os.remove(temp_index)
+                except Exception:
+                    pass
+
+
+class PlotCache:
+    """Simple plot caching utility."""
+    
+    @staticmethod
+    def should_regenerate(plot_file: Path, force_regenerate: bool) -> bool:
+        """Check if plot should be regenerated."""
+        return force_regenerate or not plot_file.exists()
+    
+    @staticmethod
+    def get_existing_plots(plots_dir: Path, pattern: str, force_regenerate: bool) -> List[str]:
+        """Get list of existing plots matching pattern."""
+        if force_regenerate:
+            return []
+        
+        existing = []
+        for plot_file in plots_dir.glob(pattern):
+            if plot_file.exists():
+                existing.append(f"resources/plots/{plot_file.name}")
+        return existing
 
 
 class ReportGenerator:
@@ -138,15 +224,17 @@ class ReportGenerator:
         data['ccs_stats'] = self._extract_ccs_stats(sample.get('ccs_stats', []))
         
         # Extract statistics with defaults
-        stats = {
-            'num_reads': self._safe_get_output('humanwgs_family.stat_num_reads', sample_idx, '0'),
-            'mean_depth': self._safe_get_output('humanwgs_family.stat_mean_depth', sample_idx, '0.0'),
-            'mapped_percent': self._safe_get_output('humanwgs_family.stat_mapped_percent', sample_idx, '0.0'),
-            'read_length_median': self._safe_get_output('humanwgs_family.stat_read_length_median', sample_idx, '0'),
-            'read_quality_mean': self._safe_get_output('humanwgs_family.stat_read_quality_mean', sample_idx, '0.0'),
-            'sv_ins_count': self._safe_get_output('humanwgs_family.stat_sv_INS_count', sample_idx, '0'),
-            'sv_del_count': self._safe_get_output('humanwgs_family.stat_sv_DEL_count', sample_idx, '0'),
+        stat_keys = {
+            'num_reads': ('humanwgs_family.stat_num_reads', '0'),
+            'mean_depth': ('humanwgs_family.stat_mean_depth', '0.0'),
+            'mapped_percent': ('humanwgs_family.stat_mapped_percent', '0.0'),
+            'read_length_median': ('humanwgs_family.stat_read_length_median', '0'),
+            'read_quality_mean': ('humanwgs_family.stat_read_quality_mean', '0.0'),
+            'sv_ins_count': ('humanwgs_family.stat_sv_INS_count', '0'),
+            'sv_del_count': ('humanwgs_family.stat_sv_DEL_count', '0'),
         }
+        stats = {key: self._safe_get_output(output_key, sample_idx, default) 
+                for key, (output_key, default) in stat_keys.items()}
         
         # Convert to float/int where appropriate
         try:
@@ -175,21 +263,25 @@ class ReportGenerator:
         data.update(stats)
         
         # File paths
-        data['read_length_plot'] = self._safe_get_output('humanwgs_family.read_length_plot', sample_idx)
-        data['read_quality_plot'] = self._safe_get_output('humanwgs_family.read_quality_plot', sample_idx)
-        data['mosdepth_region_bed'] = self._safe_get_output('humanwgs_family.mosdepth_region_bed', sample_idx)
-        data['small_variants_concerning'] = self._safe_get_output('humanwgs_family.small_variant_annotated_filtered_tsv', sample_idx)
-        data['structural_variants_concerning'] = self._safe_get_output('humanwgs_family.sv_annotated_concerning_tsv', sample_idx)
-        data['sv_annotated_ccg_ranked'] = self._safe_get_output('humanwgs_family.sv_annotated_ccg_ranked_tsv', sample_idx)        
-        data['parent_filtered_small_variant_vcf'] = self._safe_get_output('humanwgs_family.parent_filtered_small_variant_vcf', sample_idx)
-        data['parent_filtered_sv_vcf'] = self._safe_get_output('humanwgs_family.parent_filtered_sv_vcf', sample_idx)
+        file_keys = {
+            'read_length_plot': 'humanwgs_family.read_length_plot',
+            'read_quality_plot': 'humanwgs_family.read_quality_plot',
+            'mosdepth_region_bed': 'humanwgs_family.mosdepth_region_bed',
+            'small_variants_concerning': 'humanwgs_family.small_variant_annotated_filtered_tsv',
+            'structural_variants_concerning': 'humanwgs_family.sv_annotated_concerning_tsv',
+            'sv_annotated_ccg_ranked': 'humanwgs_family.sv_annotated_ccg_ranked_tsv',
+            'parent_filtered_small_variant_vcf': 'humanwgs_family.parent_filtered_small_variant_vcf',
+            'parent_filtered_sv_vcf': 'humanwgs_family.parent_filtered_sv_vcf',
+        }
+        for key, output_key in file_keys.items():
+            data[key] = self._safe_get_output(output_key, sample_idx)
+        
+        # Global files (sample_idx = -1)
         data['truvari_sv_consistency_report'] = self._safe_get_output('humanwgs_family.truvari_sv_consistency_report_txt', -1)
         data['truvari_small_variant_consistency_report'] = self._safe_get_output('humanwgs_family.truvari_small_variant_consistency_report_txt', -1)
         
         # Rewrite paths if needed
-        path_keys = ['read_length_plot', 'read_quality_plot', 'mosdepth_region_bed', 'small_variants_concerning', 
-                     'structural_variants_concerning', 'sv_annotated_ccg_ranked', 'parent_filtered_small_variant_vcf', 
-                     'parent_filtered_sv_vcf', 'truvari_sv_consistency_report', 'truvari_small_variant_consistency_report']
+        path_keys = list(file_keys.keys()) + ['truvari_sv_consistency_report', 'truvari_small_variant_consistency_report']
         for key in path_keys:
             if data[key]:
                 data[key] = self._rewrite_path(data[key])
@@ -307,24 +399,27 @@ class ReportGenerator:
         
         return 0
     
+    def _run_bcftools_view(self, vcf_file: str, extra_args: list = None) -> str:
+        """Run bcftools view with error handling."""
+        cmd = ['bcftools', 'view', '-H']
+        if extra_args:
+            cmd.extend(extra_args)
+        cmd.append(vcf_file)
+        
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            self.logger.warning(f"bcftools failed on {vcf_file}: {result.stderr}")
+            return ""
+        return result.stdout
+    
     def _count_vcf_variants(self, vcf_file: str) -> int:
         """Count variants in VCF file using bcftools."""
         if not vcf_file or not os.path.exists(vcf_file):
             return 0
         
         try:
-            # Use bcftools to count non-header lines
-            cmd = ['bcftools', 'view', '-H', vcf_file]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-            
-            if result.returncode != 0:
-                self.logger.warning(f"Error counting variants in {vcf_file}: {result.stderr}")
-                return 0
-            
-            # Count lines in output
-            count = len([line for line in result.stdout.strip().split('\n') if line.strip()])
-            return count
-            
+            output = self._run_bcftools_view(vcf_file)
+            return len([line for line in output.strip().split('\n') if line.strip()]) if output else 0
         except Exception as e:
             self.logger.warning(f"Error counting variants in {vcf_file}: {e}")
             return 0
@@ -603,23 +698,13 @@ class ReportGenerator:
         # Generate plots for a subset of chromosomes to avoid too many plots
         chromosomes = "9,X"  # Focus on key chromosomes
         
-        # Check if plots already exist (unless forced regeneration)
-        if not self.force_regenerate_plots:
-            existing_plots = []
-            all_plots_exist = True
-            for chrom in chromosomes.split(','):
-                plot_file = plots_dir / f"{sample_id}_chr{chrom}_depth.png"
-                if plot_file.exists():
-                    relative_path = f"resources/plots/{plot_file.name}"
-                    existing_plots.append(relative_path)
-                    self.logger.info(f"Using existing depth plot: {relative_path}")
-                else:
-                    all_plots_exist = False
-                    break
-            
-            if all_plots_exist:
-                self.logger.info(f"All depth plots already exist for {sample_id}, skipping regeneration")
-                return existing_plots
+        # Check for existing plots
+        existing_plots = PlotCache.get_existing_plots(
+            plots_dir, f"{sample_id}_chr*_depth.png", self.force_regenerate_plots
+        )
+        if existing_plots and len(existing_plots) == len(chromosomes.split(',')):
+            self.logger.info(f"All depth plots already exist for {sample_id}, skipping regeneration")
+            return existing_plots
         
         # R script path
         r_script_path = Path(__file__).parent / 'plot_depth.R'
@@ -737,15 +822,11 @@ class ReportGenerator:
         
         cnv_calls = []
         try:
-            # Use bcftools to parse VCF
-            cmd = ['bcftools', 'view', '-H', cnv_vcf_path]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            
-            if result.returncode != 0:
-                self.logger.error(f"Error parsing CNV VCF: {result.stderr}")
+            output = self._run_bcftools_view(cnv_vcf_path)
+            if not output:
                 return []
             
-            for line in result.stdout.strip().split('\n'):
+            for line in output.strip().split('\n'):
                 if not line:
                     continue
                 
@@ -838,9 +919,9 @@ class ReportGenerator:
                 if chrom_data.height == 0:
                     continue
                 
-                # Check if plot already exists (unless forced regeneration)
+                # Check if plot already exists
                 plot_file = plots_dir / f"{sample_id}_{chrom}_cnv.png"
-                if not self.force_regenerate_plots and plot_file.exists():
+                if not PlotCache.should_regenerate(plot_file, self.force_regenerate_plots):
                     relative_path = f"resources/plots/{plot_file.name}"
                     plot_paths.append(relative_path)
                     self.logger.info(f"Using existing CNV plot: {relative_path}")
@@ -1032,67 +1113,12 @@ class ReportGenerator:
         if not vcf_file or not os.path.exists(vcf_file):
             return []
         
-        variants = []
-        temp_index = None
         try:
-            # Create temporary index
-            temp_index = f"/tmp/{os.path.basename(vcf_file)}.{os.getpid()}.csi"
-            index_cmd = ['bcftools', 'index', '-o', temp_index, vcf_file]
-            index_result = subprocess.run(index_cmd, capture_output=True, text=True, timeout=60)
-            
-            if index_result.returncode != 0:
-                self.logger.warning(f"Error creating index for {vcf_file}: {index_result.stderr}")
-                return []
-            
-            # Use bcftools to filter by region with indexed VCF
-            region = f"{chrom}:{start}-{end}"
-            vcf_with_index = f"{vcf_file}##idx##/{temp_index}"
-            cmd = ['bcftools', 'view', '-H', '-r', region, vcf_with_index]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            
-            if result.returncode != 0:
-                self.logger.warning(f"Error searching variants in region {region}: {result.stderr}")
-                return []
-            
-            for line in result.stdout.strip().split('\n'):
-                if not line:
-                    continue
-                
-                fields = line.split('\t')
-                if len(fields) < 10:
-                    continue
-                
-                chrom_vcf, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
-                
-                # Parse FORMAT field
-                genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
-                
-                # Calculate variant length and type
-                length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
-                
-                variants.append({
-                    'chrom': chrom_vcf,
-                    'pos': pos,
-                    'ref': ref,
-                    'alt': alt,
-                    'length': length,
-                    'type': var_type,
-                    'genotype': genotype,
-                    'depth': depth,
-                    'vaf': vaf
-                })
-        
+            lines = BcftoolsHelper.search_region(vcf_file, chrom, start, end)
+            return self._parse_variant_lines(lines)
         except Exception as e:
             self.logger.error(f"Error searching variants in region {chrom}:{start}-{end}: {e}")
-        finally:
-            # Clean up temporary index file
-            if temp_index and os.path.exists(temp_index):
-                try:
-                    os.remove(temp_index)
-                except Exception as e:
-                    self.logger.debug(f"Failed to remove temporary index {temp_index}: {e}")
-        
-        return variants
+            return []
     
     def _search_off_target_variants(self, sample_data: Dict[str, Any], vcf_file_key: str, bed_file: Path) -> tuple:
         """Search for variants in off-target regions defined by BED file."""
@@ -1108,66 +1134,42 @@ class ReportGenerator:
         except Exception as e:
             self.logger.warning(f"Error counting off-target sites: {e}")
         
-        variants = []
-        temp_index = None
         try:
-            # Create temporary index
-            temp_index = f"/tmp/{os.path.basename(vcf_file)}.{os.getpid()}.csi"
-            index_cmd = ['bcftools', 'index', '-o', temp_index, vcf_file]
-            index_result = subprocess.run(index_cmd, capture_output=True, text=True, timeout=60)
-            
-            if index_result.returncode != 0:
-                self.logger.warning(f"Error creating index for {vcf_file}: {index_result.stderr}")
-                return [], sites_checked
-            
-            # Use bcftools to filter by BED regions with indexed VCF
-            vcf_with_index = f"{vcf_file}##idx##/{temp_index}"
-            cmd = ['bcftools', 'view', '-H', '-R', str(bed_file), vcf_with_index]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            
-            if result.returncode != 0:
-                self.logger.warning(f"Error searching off-target variants: {result.stderr}")
-                return [], sites_checked
-            
-            for line in result.stdout.strip().split('\n'):
-                if not line:
-                    continue
-                
-                fields = line.split('\t')
-                if len(fields) < 10:
-                    continue
-                
-                chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
-                
-                # Parse FORMAT field
-                genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
-                
-                # Calculate variant length and type
-                length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
-                
-                variants.append({
-                    'chrom': chrom,
-                    'pos': pos,
-                    'ref': ref,
-                    'alt': alt,
-                    'length': length,
-                    'type': var_type,
-                    'genotype': genotype,
-                    'depth': depth,
-                    'vaf': vaf
-                })
-        
+            lines = BcftoolsHelper.search_bed_regions(vcf_file, str(bed_file))
+            variants = self._parse_variant_lines(lines)
+            return variants, sites_checked
         except Exception as e:
             self.logger.error(f"Error searching off-target variants: {e}")
-        finally:
-            # Clean up temporary index file
-            if temp_index and os.path.exists(temp_index):
-                try:
-                    os.remove(temp_index)
-                except Exception as e:
-                    self.logger.debug(f"Failed to remove temporary index {temp_index}: {e}")
-        
-        return variants, sites_checked
+            return [], sites_checked
+    
+    def _parse_variant_lines(self, lines: List[str]) -> List[Dict[str, Any]]:
+        """Parse variant lines from bcftools output."""
+        variants = []
+        for line in lines:
+            fields = line.split('\t')
+            if len(fields) < 10:
+                continue
+            
+            chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
+            
+            # Parse FORMAT field
+            genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
+            
+            # Calculate variant length and type
+            length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
+            
+            variants.append({
+                'chrom': chrom,
+                'pos': pos,
+                'ref': ref,
+                'alt': alt,
+                'length': length,
+                'type': var_type,
+                'genotype': genotype,
+                'depth': depth,
+                'vaf': vaf
+            })
+        return variants
 
     def generate_cnv_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
