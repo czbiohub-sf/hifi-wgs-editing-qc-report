@@ -136,15 +136,15 @@
 			<h1>Instrument Statistics</h1>
 			<table>
 				<tr>
-					<th>ZMWs Input</th>
+					<th>ZMWs P1</th>
 					<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>ZMWs Passed Filters</th>
+					<th>Passed CCS Filters</th>
 					<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>ZMWs Failed Filters</th>
+					<th>Failed CCS Filters</th>
 					<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
 				</tr>
 				<tr>
@@ -152,11 +152,11 @@
 					<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
 				</tr>
 				<tr>
-					<th>Mean CCS Passes<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 6+</p></th>
+					<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 6+</p></th>
 					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
 				</tr>
 				<tr>
-					<th>Mean Read Length<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
+					<th>Q20+ Mean Length<button class=tipbtn>&#2139;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
 					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
 				</tr>
 			</table>

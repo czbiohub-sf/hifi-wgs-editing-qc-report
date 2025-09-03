@@ -121,6 +121,7 @@ class ReportGenerator:
         'mapped_percent': {'good': 99, 'caution': 95},
         'mean_depth': {'good': 30, 'caution': 20},
         'hifi_reads': {'good': 6000000, 'caution': 5000000},
+        'yield_percent': {'good': 50, 'caution': 37},
         'hifi_passes': {'good': 6, 'caution': 4},
     }
     
@@ -343,7 +344,7 @@ class ReportGenerator:
             )
         
         # Add quality classes
-        combined_stats['yield_class'] = self._get_quality_class(combined_stats['yield_percent'], 'mapped_percent')
+        combined_stats['yield_class'] = self._get_quality_class(combined_stats['yield_percent'], 'yield_percent')
         combined_stats['passes_class'] = self._get_quality_class(combined_stats['mean_hifi_passes'], 'hifi_passes')
         combined_stats['length_class'] = self._get_quality_class(combined_stats['mean_hifi_read_length'], 'read_length')
         
@@ -424,7 +425,7 @@ class ReportGenerator:
             self.logger.warning(f"Error counting variants in {vcf_file}: {e}")
             return 0
     
-    def _parse_small_variants(self, variant_file: str, max_variants: int = 1000) -> List[Dict[str, Any]]:
+    def _parse_small_variants(self, variant_file: str, max_variants: int = 1000000) -> List[Dict[str, Any]]:
         """Parse small variants from TSV file."""
         if not variant_file or not os.path.exists(variant_file):
             self.logger.warning(f"Small variants file not found: {variant_file}")
