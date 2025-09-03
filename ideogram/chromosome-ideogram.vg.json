@@ -1,0 +1,186 @@
+{
+  "$schema": "https://vega.github.io/schema/vega/v5.json",
+  "description": "Vertical chromosome ideograms with cytoband data",
+  "width": 800,
+  "height": 600,
+  "padding": 20,
+  "autosize": {"type": "fit", "contains": "padding"},
+  
+  "config": {
+    "background": "white",
+    "view": {"stroke": null}
+  },
+
+  "data": [
+    {
+      "name": "cytobands",
+      "url": "cytoIdeogram.tsv",
+      "format": {
+        "type": "tsv",
+        "header": false
+      },
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "replace(datum.chromosome,'chr','')",
+          "as": "chromosome"
+        },
+        {
+          "type": "formula", 
+          "expr": "parseInt(datum.start)",
+          "as": "start"
+        },
+        {
+          "type": "formula",
+          "expr": "parseInt(datum.end)", 
+          "as": "end"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.band",
+          "as": "band"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.stain",
+          "as": "stain"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.end - datum.start",
+          "as": "length"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.chromosome == 'X' ? 23 : datum.chromosome == 'Y' ? 24 : datum.chromosome == 'M' ? 25 : parseInt(datum.chromosome)",
+          "as": "chr_sort_order"
+        },
+        {
+          "type": "collect",
+          "sort": {"field": "chr_sort_order"}
+        }
+      ]
+    },
+    {
+      "name": "chr_bounds",
+      "source": "cytobands",
+      "transform": [
+        {
+          "type": "aggregate",
+          "groupby": ["chromosome"],
+          "fields": ["start", "end", "chr_sort_order"],
+          "ops": ["min", "max", "min"],
+          "as": ["chr_start", "chr_end", "chr_sort_order"]
+        },
+        {
+          "type": "formula",
+          "expr": "datum.chr_end - datum.chr_start",
+          "as": "chr_length"
+        },
+        {
+          "type": "collect",
+          "sort": {"field": "chr_sort_order"}
+        }
+      ]
+    }
+  ],
+
+  "scales": [
+    {
+      "name": "x_pos",
+      "type": "band", 
+      "domain": {"data": "chr_bounds", "field": "chromosome", "sort": {"field": "chr_sort_order"}},
+      "range": "width",
+      "padding": 0.1
+    },
+    {
+      "name": "y_pos",
+      "type": "linear",
+      "domain": {"data": "cytobands", "fields": ["start", "end"]},
+      "range": "height",
+      "reverse": true
+    },
+    {
+      "name": "stain_color",
+      "type": "ordinal",
+      "domain": ["gneg", "gpos25", "gpos50", "gpos75", "gpos100", "acen", "gvar", "stalk"],
+      "range": ["#ffffff", "#cccccc", "#999999", "#666666", "#000000", "#ff6b6b", "#4ecdc4", "#45b7d1"]
+    },
+    {
+      "name": "band_width", 
+      "type": "linear",
+      "domain": [0, 1],
+      "range": [0, {"signal": "bandwidth('x_pos') * 0.8"}]
+    }
+  ],
+
+  "marks": [
+    {
+      "type": "rect",
+      "from": {"data": "cytobands"},
+      "encode": {
+        "enter": {
+          "x": {"scale": "x_pos", "field": "chromosome", "offset": {"signal": "bandwidth('x_pos') * 0.1"}},
+          "width": {"signal": "bandwidth('x_pos') * 0.8"},
+          "y": {"scale": "y_pos", "field": "start"},
+          "y2": {"scale": "y_pos", "field": "end"},
+          "fill": {"scale": "stain_color", "field": "stain"},
+          "stroke": {"value": "#333333"},
+          "strokeWidth": {"value": 0.5}
+        },
+        "update": {
+          "fillOpacity": {"value": 0.9}
+        },
+        "hover": {
+          "fillOpacity": {"value": 1.0},
+          "strokeWidth": {"value": 1.5}
+        }
+      }
+    },
+    {
+      "type": "text",
+      "from": {"data": "chr_bounds"},
+      "encode": {
+        "enter": {
+          "x": {"scale": "x_pos", "field": "chromosome", "band": 0.5},
+          "y": {"value": -10},
+          "text": {"field": "chromosome"},
+          "fontSize": {"value": 12},
+          "fontWeight": {"value": "bold"},
+          "align": {"value": "center"},
+          "baseline": {"value": "bottom"},
+          "fill": {"value": "#333333"}
+        }
+      }
+    }
+  ],
+
+  "legends": [
+    {
+      "fill": "stain_color",
+      "title": "Cytoband Staining",
+      "orient": "right",
+      "titleFontSize": 12,
+      "labelFontSize": 10,
+      "symbolType": "square",
+      "symbolSize": 100,
+      "encode": {
+        "labels": {
+          "update": {
+            "text": {
+              "signal": "datum.value == 'gneg' ? 'Negative' : datum.value == 'gpos25' ? 'Light positive' : datum.value == 'gpos50' ? 'Medium positive' : datum.value == 'gpos75' ? 'Dark positive' : datum.value == 'gpos100' ? 'Very dark positive' : datum.value == 'acen' ? 'Centromere' : datum.value == 'gvar' ? 'Variable' : datum.value == 'stalk' ? 'Stalk' : datum.value"
+            }
+          }
+        }
+      }
+    }
+  ],
+
+  "title": {
+    "text": "Human Chromosome Ideograms (GRCh38/hg38)",
+    "fontSize": 16,
+    "fontWeight": "bold",
+    "anchor": "start",
+    "color": "#333333"
+  }
+}
