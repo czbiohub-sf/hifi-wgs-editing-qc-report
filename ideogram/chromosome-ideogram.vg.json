@@ -82,6 +82,64 @@
           "sort": {"field": "chr_sort_order"}
         }
       ]
+    },
+    {
+      "name": "depth_data",
+      "url": "depth.bed",
+      "format": {
+        "type": "tsv",
+        "header": ["chromosome", "start", "end", "depth"]
+      },
+      "transform": [
+        {
+          "type": "formula",
+          "expr": "replace(datum.chromosome,'chr','')",
+          "as": "chromosome"
+        },
+        {
+          "type": "formula", 
+          "expr": "parseInt(datum.start)",
+          "as": "start"
+        },
+        {
+          "type": "formula",
+          "expr": "parseInt(datum.end)", 
+          "as": "end"
+        },
+        {
+          "type": "formula",
+          "expr": "parseFloat(datum.depth)",
+          "as": "depth"
+        },
+        {
+          "type": "formula",
+          "expr": "datum.chromosome == 'X' ? 23 : datum.chromosome == 'Y' ? 24 : datum.chromosome == 'M' ? 25 : parseInt(datum.chromosome)",
+          "as": "chr_sort_order"
+        },
+        {
+          "type": "filter",
+          "expr": "datum.chr_sort_order >= 1 && datum.chr_sort_order <= 25"
+        },
+        {
+          "type": "bin",
+          "field": "start",
+          "extent": [0, 250000000],
+          "step": 1000000,
+          "as": ["bin_start", "bin_end"]
+        },
+        {
+          "type": "aggregate",
+          "groupby": ["chromosome", "chr_sort_order", "bin_start", "bin_end"],
+          "fields": ["depth"],
+          "ops": ["mean"],
+          "as": ["avg_depth"]
+        },
+        {
+          "type": "formula",
+          "expr": "(datum.bin_start + datum.bin_end) / 2",
+          "as": "position"
+        }
+      ]
     }
   ],
 
@@ -111,6 +169,12 @@
       "type": "linear",
       "domain": [0, 1],
       "range": [0, {"signal": "bandwidth('x_pos') * 0.8"}]
+    },
+    {
+      "name": "depth_x",
+      "type": "linear",
+      "domain": {"data": "depth_data", "field": "avg_depth"},
+      "range": [0, {"signal": "bandwidth('x_pos') * 0.4"}]
     }
   ],
 
@@ -130,10 +194,19 @@
         },
         "update": {
           "fillOpacity": {"value": 0.9}
-        },
-        "hover": {
-          "fillOpacity": {"value": 1.0},
-          "strokeWidth": {"value": 1.5}
+        }
+      }
+    },
+    {
+      "type": "area",
+      "from": {"data": "depth_data"},
+      "encode": {
+        "enter": {
+          "x": {"scale": "x_pos", "field": "chromosome", "offset": {"signal": "bandwidth('x_pos') * 0.85"}},
+          "x2": {"scale": "x_pos", "field": "chromosome", "offset": {"signal": "bandwidth('x_pos') * 0.85 + scale('depth_x', datum.avg_depth)"}},
+          "y": {"scale": "y_pos", "field": "position"},
+          "fill": {"value": "#2E86AB"},
+          "fillOpacity": {"value": 0.6}
         }
       }
     },

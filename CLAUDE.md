@@ -24,19 +24,23 @@ relevant schema:
         "hifi_reads": [
           "File"
         ],
+        "fail_reads": "Array[File]? (optional)",
         "affected": "Boolean",
         "sex": "String? (optional); ['MALE', 'FEMALE']",
         "father_id": "String? (optional)",
-        "mother_id": "String? (optional)"
+        "mother_id": "String? (optional)",
+        "expected_edit": "File? (optional)"
       }
     ]
-  },
+  }
 }
 ```
 
-There will be multiple samples in the array. `father_id` establishes sample child relationship to another `sample_id`. `affected` can be ignored.  `hifi_reads` can be ignored.
+There will be multiple samples in the array. `father_id` establishes sample child relationship to
+another `sample_id`.  `expected_edit` refers to a JSON file describing a CRISPR edit design
+expected in the sample.  `affected` can be ignored.  `hifi_reads` can be ignored.
 
-e.g. "czML0910_WGSML0010" is a parent cell line of "czML1098_WGSML0017"
+e.g. "czML0910_WGSML0010" is a parent cell line of "czML1089"
 ```json
     "samples": [
       {
@@ -50,16 +54,15 @@ e.g. "czML0910_WGSML0010" is a parent cell line of "czML1098_WGSML0017"
         "sex": "MALE"
       },
       {
-        "affected": false,
-        "father_id": "czML0910_WGSML0010",
+        "sample_id": "czML1089",
+        "expected_edit": "/hpc/scratch/group.data.science/y_temp/HiFi-human-WGS-editing-QC-WDL-mvp-2/my_inputs/pml530_eea1-n-term_xten80-megfp-3xha.json",
         "hifi_reads": [
-          "/hpc/scratch/group.data.science/y_temp/HiFi-human-WGS-editing-QC-WDL-mvp/input/m84251R1_250607_095433_s3.hifi_reads.bc2055.bam",
-          "/hpc/scratch/group.data.science/y_temp/HiFi-human-WGS-editing-QC-WDL-mvp/input/m84251R1_250607_095433_s3.hifi_reads.bc2073.bam",
-          "/hpc/scratch/group.data.science/y_temp/HiFi-human-WGS-editing-QC-WDL-mvp/input/m84251R1_250607_095433_s3.hifi_reads.unassigned.bam"
+          "/hpc/scratch/group.data.science/y_temp/HiFi-human-WGS-editing-QC-WDL-mvp-2/wgs_backlog/inputs/czML1089_hifi_reads_merged.bam"
         ],
-        "mother_id": null,
-        "sample_id": "czML1098_WGSML0017",
-        "sex": "MALE"
+        "sex": "MALE",
+        "affected": false,
+        "father_id": "jax-kolf2.1j",
+        "mother_id": null
       },
     ...
 ```
@@ -69,22 +72,36 @@ other input parameters meant for the WGS pipeline can be ignored for report gene
 Map of analysis outputs produced by the pipeline.
 
 important outputs
-| NAME                                                    | DESCRIPTION                                      |
-|---------------------------------------------------------|--------------------------------------------------|
-| `humanwgs_family.stat_num_reads`                        | total read count                                 |
-| `humanwgs_family.stat_mean_depth`                       | average read depth                               |
-| `humanwgs_family.stat_mapped_percent`                   | percent of reads mapped to reference             |
-| `humanwgs_family.stat_read_length_median`               | median read length                               |
-| `humanwgs_family.stat_read_quality_mean`                | mean read quality                                |
-| `humanwgs_family.stat_sv_INS_count`                     | count of INS structural variants                 |
-| `humanwgs_family.stat_sv_DEL_count`                     | count of DEL structural variants                 |
-| `humanwgs_family.mosdepth_region_bed`                   | read depth BED files for GRCh38                  |
-| `humanwgs_family.read_length_plot`                      | PNG read length histogram                        |
-| `humanwgs_family.read_quality_plot`                     | PNG read quality histogram                       |
-| `humanwgs_family.sv_annotated_concerning_tsv`           | high-impact possibly concerning novel SVs        |
-| `humanwgs_family.small_variant_annotated_filtered_tsv`  | high-impact possibly concerning small variants   |
-| `humanwgs_family.truvari_sv_consistency_tsv`            | SV variant consistency (overlap) between samples |
-| `humanwgs_family.truvari_small_variant_consistency_tsv` | small variant consistency between samples        |
+| NAME                                                    | DESCRIPTION                                                          |
+|---------------------------------------------------------|----------------------------------------------------------------------|
+| `humanwgs_family.stat_num_reads`                        | total read count                                                     |
+| `humanwgs_family.stat_mean_depth`                       | average read depth                                                   |
+| `humanwgs_family.stat_mapped_percent`                   | percent of reads mapped to reference                                 |
+| `humanwgs_family.stat_read_length_median`               | median read length                                                   |
+| `humanwgs_family.stat_read_quality_mean`                | mean read quality                                                    |
+| `humanwgs_family.stat_sv_INS_count`                     | count of INS structural variants                                     |
+| `humanwgs_family.stat_sv_DEL_count`                     | count of DEL structural variants                                     |
+| `humanwgs_family.mosdepth_region_bed`                   | read depth BED files for GRCh38                                      |
+| `humanwgs_family.read_length_plot`                      | PNG read length histogram                                            |
+| `humanwgs_family.read_quality_plot`                     | PNG read quality histogram                                           |
+| `humanwgs_family.sv_annotated_concerning_tsv`           | high-impact possibly concerning novel SVs                            |
+| `humanwgs_family.small_variant_annotated_filtered_tsv`  | high-impact possibly concerning small variants                       |
+| `humanwgs_family.truvari_sv_consistency_tsv`            | SV variant consistency (overlap) between samples                     |
+| `humanwgs_family.truvari_small_variant_consistency_tsv` | small variant consistency between samples                            |
+| `humanwgs_family.cnvpytor_manhattan_plot`               | Copy Number rainfall plot                                            |
+| `humanwgs_family.cpg_combined_bed`                      | CpG frequence annotated bed regions (non-phased)                     |
+| `humanwgs_family.edit_consensus_genbank`                | CRISPR edit site consensus sequence annotation                       |
+| `humanwgs_family.parent_consensus_genbank`              | CRISPR edit site consensus sequence annotation in parent             |
+| `humanwgs_family.edit_qc_wide_faithful_tsv`             | Read-level CRISPR part integration table                             |
+| `humanwgs_family.offtarget_bed`                         | Guidescan2-predicted CRISPR off-target regions +/- 20bp              |
+| `humanwgs_family.parent_filtered_small_variant_vcf`     | normalized Small variants after removing shared parent variants      |
+| `humanwgs_family.parent_filtered_sv_vcf`                | normalized structural variants after removing shared parent variants |
+| `humanwgs_family.small_variant_annotated_filtered_tsv`  | small variants annotated and filtered to rare/concerning only        |
+| `humanwgs_family.sv_annotated_concerning_tsv`           | SV annotated and filtered to rare/concerning only                    |
+| `humanwgs_family.sv_annotated_ccg_ranked_tsv`           | SV annotated with Compendium of Cancer Genes information             |
+| `humanwgs_family.snv_distribution_plot`                 | SNV type counts plot                                                 |
+| `humanwgs_family.stats_file`                            | Post-upstream basic stats table                                      |
+| `humanwgs_family.sv_copynum_bedgraph`                   | Sawfish copy number calls by region                                  |
 
 Use other outputs where needed to construct reports.
 

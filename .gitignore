@@ -8,6 +8,7 @@ reports*
 WGSML11_12_14_results/
 WGSML11_12_14_results_v3/
 czML1098_G5_results/
+wgs_backlog_results/
 .claude-code-agents/
 *.vcf.gz
 *.vcf.gz.csi
