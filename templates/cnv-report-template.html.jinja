@@ -137,9 +137,19 @@
 		</section>
 		{% endif %}
 
+		{% if cnvpytor_manhattan_plot %}
+		<section id="cnvpytor-manhattan" class="result">
+			<h1>CNVpytor Copy Number Analysis</h1>
+			<p>Global copy number variation across all chromosomes. The plot has diploid baseline assumption except for sex chromosomes.</p>
+			<div class=plot-ctn>
+				<img src="{{ cnvpytor_manhattan_plot }}" alt="CNVpytor Manhattan Plot">
+			</div>
+		</section>
+		{% endif %}
+
 		<section id="chromosome-plots" class="result">
-			<h1>Copy Number Plots</h1>
-			<p>HiFiCNV copy number regions across genomic position. Normal diploid copy number is 2.</p>
+			<h1>HiFiCNV Copy Number Regions</h1>
+			<p>Copy number regions across genomic position by chromosome. Normal diploid copy number is 2.</p>
 			
 			{% for plot_path in cnv_plots %}
 			{% set filename = plot_path.split('/')[-1] %}
@@ -151,7 +161,7 @@
 			{% endfor %}
 			
 			{% if not cnv_plots %}
-			<p>No copy number plots available for this sample.</p>
+			<p>No HiFiCNV copy number plots available for this sample.</p>
 			{% endif %}
 		</section>
 	</article>

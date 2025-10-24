@@ -69,10 +69,54 @@
   <article id="edit-validation">
 	<section id="on-targets" class="result">
 		<h1>Validation of Edit</h1>
+        {% if edit_id %}
+        <p><strong>Edit ID:</strong> {{ edit_id }}</p>
+        {% endif %}
+        
+        {% if integration_stats and integration_stats.total_reads > 0 %}
+        <h2>Read-Level Integration Analysis</h2>
+        <table>
+            <tr>
+                <th>Total Reads Analyzed</th>
+                <td>{{ integration_stats.total_reads }}</td>
+            </tr>
+            <tr>
+                <th>Faithful Integration</th>
+                <td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% else %}val-bad{% endif %}">
+                    {{ integration_stats.faithful_integration }} ({{ integration_stats.faithful_percentage }}%)
+                </td>
+            </tr>
+            <tr>
+                <th>Misintegration</th>
+                <td class="{% if integration_stats.misintegration == 0 %}val-good{% else %}val-caution{% endif %}">
+                    {{ integration_stats.misintegration }}
+                </td>
+            </tr>
+        </table>
+        
+        <p><em>Faithful integration requires: (1) exactly one hit per CRISPR part or zero if at read end, (2) coverage ≥0.980 for found parts, (3) if both homology arms present, payload must be present.</em></p>
+        {% endif %}
+        
+        {% if edit_genbank_path or parent_genbank_path %}
+        <h2>Consensus Sequence Annotations</h2>
+        <p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
+        <ul>
+            {% if edit_genbank_path %}
+            <li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (GenBank)</a></li>
+            {% endif %}
+            {% if parent_genbank_path %}
+            <li><a href="{{ parent_genbank_path }}">Parent consensus annotation (GenBank)</a></li>
+            {% endif %}
+        </ul>
+        <p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.</p>
+        {% endif %}
+        
         {% if edit_confirmed %}
-        <p class="result-good">CONFIRMED</p>
+        <h2>On-Target Variants</h2>
+        <p class="result-good">✓ VARIANTS FOUND AT TARGET SITE</p>
         {% else %}
-        <p class="result-bad">NOT CONFIRMED</p>
+        <h2>On-Target Variants</h2>
+        <p class="result-bad">✗ NO VARIANTS FOUND AT TARGET SITE</p>
         {% endif %}
         
         {% if on_target_variants %}

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang=en>
+<head>
+	<meta charset=utf-8>
+	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
+	<style>
+		body {
+			font-family: sans-serif;
+			max-width: 800px;
+			margin: 40px auto;
+			padding: 20px;
+		}
+		section {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			margin-bottom: 40px;
+		}
+		h1 {
+			text-align: center;
+			font-size: 2em;
+			margin-bottom: 10px;
+		}
+		h2 {
+			font-size: 1.5em;
+			margin-top: 30px;
+			margin-bottom: 15px;
+		}
+		.result-good {
+			color: #155724;
+			background-color: #d4edda;
+			padding: 10px 20px;
+			border-radius: 5px;
+			font-weight: bold;
+		}
+		.result-bad {
+			color: #721c24;
+			background-color: #f8d7da;
+			padding: 10px 20px;
+			border-radius: 5px;
+			font-weight: bold;
+		}
+		.result-warning {
+			color: #856404;
+			background-color: #fff3cd;
+			padding: 10px 20px;
+			border-radius: 5px;
+			font-weight: bold;
+		}
+		table {
+			border-collapse: collapse;
+			margin: 20px 0;
+			width: 100%;
+		}
+		th, td {
+			border: 1px solid #ddd;
+			padding: 12px;
+			text-align: left;
+		}
+		th {
+			background-color: #f2f2f2;
+			font-weight: bold;
+		}
+		tr:nth-child(even) {
+			background-color: #f9f9f9;
+		}
+		.qc-status {
+			text-align: center;
+			margin: 20px 0;
+		}
+		@media print {
+			section {
+				page-break-inside: avoid;
+			}
+		}
+	</style>
+</head>
+<body>
+	<article id="summary">
+		<section id="title">
+			<h1>{{ sample.sample_id }} WGS Edit QC Report</h1>
+			<p><strong>Report Generated:</strong> {{ generation_date }}</p>
+		</section>
+
+		<section id="sample-info">
+			<h2>Sample Information</h2>
+			<table>
+				<tr>
+					<th>Sample ID</th>
+					<td>{{ sample.sample_id }}</td>
+				</tr>
+				{% if sample.father_id %}
+				<tr>
+					<th>Parent Cell Line</th>
+					<td>{{ sample.father_id }}</td>
+				</tr>
+				{% endif %}
+				<tr>
+					<th>Sex</th>
+					<td>{{ sample.sex | default('N/A') }}</td>
+				</tr>
+				{% if edit_info.edit_id %}
+				<tr>
+					<th>Expected CRISPR Edit</th>
+					<td>{{ edit_info.edit_id }}</td>
+				</tr>
+				<tr>
+					<th>Expected Edit Length</th>
+					<td>{{ edit_info.edit_length }} bp</td>
+				</tr>
+				{% endif %}
+				<tr>
+					<th>Sequencing Depth</th>
+					<td>{{ sample.mean_depth | default('N/A') }}x</td>
+				</tr>
+			</table>
+		</section>
+
+		{% if edit_info.has_expected_edit %}
+		<section id="qc-status">
+			<h2>Quality Control Status</h2>
+			
+			<div class="qc-status">
+				<h3>On-Target Edit QC</h3>
+				{% if qc_status.on_target == 'PASS' %}
+				<p class="result-good">✓ PASS</p>
+				{% elif qc_status.on_target == 'FAIL' %}
+				<p class="result-bad">✗ FAIL</p>
+				{% else %}
+				<p class="result-warning">? {{ qc_status.on_target }}</p>
+				{% endif %}
+			</div>
+
+			<div class="qc-status">
+				<h3>Off-Target Activity QC</h3>
+				{% if qc_status.off_target == 'NONE FOUND' %}
+				<p class="result-good">✓ NONE FOUND</p>
+				{% elif qc_status.off_target == 'POSSIBLE OFF-TARGET ACTIVITY' %}
+				<p class="result-bad">⚠ POSSIBLE OFF-TARGET ACTIVITY</p>
+				{% else %}
+				<p class="result-warning">? {{ qc_status.off_target }}</p>
+				{% endif %}
+			</div>
+		</section>
+		{% endif %}
+
+		<section id="report-files">
+			<h2>Included Reports</h2>
+			<table>
+				<tr>
+					<th>Report</th>
+					<th>Description</th>
+					<th>File</th>
+				</tr>
+				{% for report in report_files %}
+				<tr>
+					<td><strong>{{ report.name }}</strong></td>
+					<td>{{ report.description }}</td>
+					<td><a href="{{ report.path }}">{{ report.path }}</a></td>
+				</tr>
+				{% endfor %}
+			</table>
+		</section>
+	</article>
+</body>
+</html>

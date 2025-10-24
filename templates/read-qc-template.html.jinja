@@ -165,15 +165,7 @@
 		
 		<section id="positional-coverage" class="result">
 			<h1>Positional Coverage</h1>
-			{% if depth_plots %}
-				{% for plot_path in depth_plots %}
-				<div style="margin: 20px 0;">
-					<img src="{{ plot_path }}" alt="Chromosome Depth Plot" class=plot>
-				</div>
-				{% endfor %}
-			{% else %}
-				<p>Depth plots could not be generated. Requires R with karyoploteR package.</p>
-				<p>Data source: {{ sample.mosdepth_region_bed | default('N/A') }}</p>
-			{% endif %}
+			<p>Depth data available at: {{ sample.mosdepth_region_bed | default('N/A') }}</p>
+			<p><em>Note: Depth plot visualization will be implemented in a future update.</em></p>
 		</section>
 	</article>

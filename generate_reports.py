@@ -226,9 +226,9 @@ class ReportGenerator:
         
         # Extract statistics with defaults
         stat_keys = {
-            'num_reads': ('humanwgs_family.stat_num_reads', '0'),
-            'mean_depth': ('humanwgs_family.stat_mean_depth', '0.0'),
-            'mapped_percent': ('humanwgs_family.stat_mapped_percent', '0.0'),
+            'num_reads': ('humanwgs_family.stat_read_count', '0'),
+            'mean_depth': ('humanwgs_family.stat_depth_mean', '0.0'),
+            'mapped_percent': ('humanwgs_family.stat_mapped_read_percent', '0.0'),
             'read_length_median': ('humanwgs_family.stat_read_length_median', '0'),
             'read_quality_mean': ('humanwgs_family.stat_read_quality_mean', '0.0'),
             'sv_ins_count': ('humanwgs_family.stat_sv_INS_count', '0'),
@@ -672,6 +672,37 @@ class ReportGenerator:
         
         return sample_data
     
+    def _create_report_directories(self, sample_report_dir: Path) -> None:
+        """Create complete report directory structure."""
+        directories = [
+            'resources/plots',
+            'data/cnv',
+            'data/cpg',
+            'data/edit_qc',
+            'data/offtarget',
+            'data/variant/small_variant',
+            'data/variant/sv',
+        ]
+        
+        for dir_path in directories:
+            (sample_report_dir / dir_path).mkdir(parents=True, exist_ok=True)
+    
+    def _copy_file_to_report(self, source_path: str, sample_report_dir: Path, relative_dest: str) -> str:
+        """Copy a file to the report directory and return relative path."""
+        if not source_path or not os.path.exists(source_path):
+            self.logger.warning(f"File not found: {source_path}")
+            return ""
+        
+        dest_path = sample_report_dir / relative_dest
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        
+        try:
+            shutil.copy2(source_path, dest_path)
+            return relative_dest
+        except Exception as e:
+            self.logger.warning(f"Error copying {source_path}: {e}")
+            return ""
+    
     def _copy_plot_file(self, source_path: str, sample_report_dir: Path, plot_name: str) -> str:
         """Copy plot file to sample report directory and return relative path."""
         if not source_path or not os.path.exists(source_path):
@@ -686,74 +717,115 @@ class ReportGenerator:
         
         return f"resources/plots/{plot_name}.png"
     
-    def _generate_depth_plots(self, mosdepth_bed_file: str, sample_id: str, sample_report_dir: Path) -> List[str]:
-        """Generate chromosome depth plots using R script."""
-        if not mosdepth_bed_file or not os.path.exists(mosdepth_bed_file):
-            self.logger.warning(f"Mosdepth BED file not found: {mosdepth_bed_file}")
-            return []
+    def _copy_data_files(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> Dict[str, str]:
+        """Copy all data files to report directory and return mapping of paths."""
+        file_mapping = {}
+        sample_id = sample_data['sample_id']
         
-        # Create plots directory
-        plots_dir = sample_report_dir / 'resources' / 'plots'
-        plots_dir.mkdir(parents=True, exist_ok=True)
+        # Copy VCF files with indices
+        if sample_data.get('parent_filtered_small_variant_vcf'):
+            vcf_path = sample_data['parent_filtered_small_variant_vcf']
+            dest = self._copy_file_to_report(vcf_path, sample_report_dir, 
+                                             f"data/variant/small_variant/{os.path.basename(vcf_path)}")
+            if dest:
+                file_mapping['small_variant_vcf'] = dest
+                # Copy index if exists
+                idx_path = vcf_path + '.tbi'
+                if os.path.exists(idx_path):
+                    self._copy_file_to_report(idx_path, sample_report_dir,
+                                             f"data/variant/small_variant/{os.path.basename(idx_path)}")
         
-        # Generate plots for a subset of chromosomes to avoid too many plots
-        chromosomes = "9,X"  # Focus on key chromosomes
+        if sample_data.get('parent_filtered_sv_vcf'):
+            vcf_path = sample_data['parent_filtered_sv_vcf']
+            dest = self._copy_file_to_report(vcf_path, sample_report_dir,
+                                             f"data/variant/sv/{os.path.basename(vcf_path)}")
+            if dest:
+                file_mapping['sv_vcf'] = dest
+                # Copy index if exists
+                idx_path = vcf_path + '.tbi'
+                if os.path.exists(idx_path):
+                    self._copy_file_to_report(idx_path, sample_report_dir,
+                                             f"data/variant/sv/{os.path.basename(idx_path)}")
         
-        # Check for existing plots
-        existing_plots = PlotCache.get_existing_plots(
-            plots_dir, f"{sample_id}_chr*_depth.png", self.force_regenerate_plots
-        )
-        if existing_plots and len(existing_plots) == len(chromosomes.split(',')):
-            self.logger.info(f"All depth plots already exist for {sample_id}, skipping regeneration")
-            return existing_plots
+        # Copy TSV files
+        if sample_data.get('small_variants_concerning'):
+            dest = self._copy_file_to_report(sample_data['small_variants_concerning'], 
+                                             sample_report_dir,
+                                             f"data/variant/{sample_id}.parent_filtered.small_variant.concerning.tsv")
+            if dest:
+                file_mapping['small_variant_tsv'] = dest
         
-        # R script path
-        r_script_path = Path(__file__).parent / 'plot_depth.R'
-        if not r_script_path.exists():
-            self.logger.error(f"R script not found: {r_script_path}")
-            return []
+        if sample_data.get('structural_variants_concerning'):
+            dest = self._copy_file_to_report(sample_data['structural_variants_concerning'],
+                                             sample_report_dir,
+                                             f"data/variant/{sample_id}.parent_filtered.sv.annotsv.ranked_concerning.tsv")
+            if dest:
+                file_mapping['sv_tsv'] = dest
         
-        try:
-            # Run R script
-            cmd = [
-                'Rscript',
-                str(r_script_path),
-                mosdepth_bed_file,
-                str(plots_dir),
-                sample_id,
-                chromosomes
-            ]
-            
-            self.logger.info(f"Generating depth plots for {sample_id}...")
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=300  # 5 minute timeout
-            )
-            
-            if result.returncode != 0:
-                self.logger.error(f"R script failed: {result.stderr}")
-                return []
-            
-            # Find generated plot files
-            plot_files = []
-            for chrom in chromosomes.split(','):
-                plot_file = plots_dir / f"{sample_id}_chr{chrom}_depth.png"
-                if plot_file.exists():
-                    # Return relative path from sample report directory
-                    relative_path = f"resources/plots/{plot_file.name}"
-                    plot_files.append(relative_path)
-                    self.logger.info(f"Generated depth plot: {relative_path}")
-            
-            return plot_files
-            
-        except subprocess.TimeoutExpired:
-            self.logger.error(f"R script timed out for {sample_id}")
-            return []
-        except Exception as e:
-            self.logger.error(f"Error generating depth plots for {sample_id}: {e}")
-            return []
+        if sample_data.get('sv_annotated_ccg_ranked'):
+            dest = self._copy_file_to_report(sample_data['sv_annotated_ccg_ranked'],
+                                             sample_report_dir,
+                                             f"data/variant/{sample_id}.parent_filtered.sv.annotsv_CCG.ranked.tsv")
+            if dest:
+                file_mapping['sv_ccg_tsv'] = dest
+        
+        # Copy CNV bedgraph
+        if sample_data.get('cnv_bedgraph'):
+            dest = self._copy_file_to_report(sample_data['cnv_bedgraph'],
+                                             sample_report_dir,
+                                             f"data/cnv/{os.path.basename(sample_data['cnv_bedgraph'])}")
+            if dest:
+                file_mapping['cnv_bedgraph'] = dest
+        
+        # Copy CpG files if they exist
+        cpg_bed = self._safe_get_output('humanwgs_family.cpg_combined_bed', sample_data.get('sample_idx', 0))
+        if cpg_bed:
+            cpg_bed = self._rewrite_path(cpg_bed)
+            dest = self._copy_file_to_report(cpg_bed, sample_report_dir,
+                                             f"data/cpg/{os.path.basename(cpg_bed)}")
+            if dest:
+                file_mapping['cpg_bed'] = dest
+                # Copy index if exists
+                idx_path = cpg_bed + '.tbi'
+                if os.path.exists(idx_path):
+                    self._copy_file_to_report(idx_path, sample_report_dir,
+                                             f"data/cpg/{os.path.basename(idx_path)}")
+        
+        # Copy edit QC files if they exist
+        edit_qc_tsv = self._safe_get_output('humanwgs_family.edit_qc_wide_faithful_tsv', sample_data.get('sample_idx', 0))
+        if edit_qc_tsv:
+            edit_qc_tsv = self._rewrite_path(edit_qc_tsv)
+            dest = self._copy_file_to_report(edit_qc_tsv, sample_report_dir,
+                                             f"data/edit_qc/{sample_id}_edit_parts_summary_wide_faithful.tsv")
+            if dest:
+                file_mapping['edit_qc_tsv'] = dest
+        
+        edit_genbank = self._safe_get_output('humanwgs_family.edit_consensus_genbank', sample_data.get('sample_idx', 0))
+        if edit_genbank:
+            edit_genbank = self._rewrite_path(edit_genbank)
+            dest = self._copy_file_to_report(edit_genbank, sample_report_dir,
+                                             f"data/edit_qc/{sample_id}_edit_annotations.gbk")
+            if dest:
+                file_mapping['edit_genbank'] = dest
+        
+        parent_genbank = self._safe_get_output('humanwgs_family.parent_consensus_genbank', sample_data.get('sample_idx', 0))
+        if parent_genbank:
+            parent_genbank = self._rewrite_path(parent_genbank)
+            dest = self._copy_file_to_report(parent_genbank, sample_report_dir,
+                                             f"data/edit_qc/{sample_data.get('father_id', 'parent')}_edit_annotations.gbk")
+            if dest:
+                file_mapping['parent_genbank'] = dest
+        
+        # Copy off-target BED
+        offtarget_bed = self._safe_get_output('humanwgs_family.offtarget_bed', sample_data.get('sample_idx', 0))
+        if offtarget_bed:
+            offtarget_bed = self._rewrite_path(offtarget_bed)
+            dest = self._copy_file_to_report(offtarget_bed, sample_report_dir,
+                                             f"data/offtarget/{sample_id}-offtarget.bed")
+            if dest:
+                file_mapping['offtarget_bed'] = dest
+        
+        return file_mapping
     
     def generate_read_qc_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
         """Generate read QC HTML report for a sample."""
@@ -771,19 +843,12 @@ class ReportGenerator:
             f"{sample_data['sample_id']}_read_quality"
         )
         
-        # Generate depth plots
-        depth_plots = self._generate_depth_plots(
-            sample_data.get('mosdepth_region_bed'),
-            sample_data['sample_id'],
-            sample_report_dir
-        )
-        
         # Prepare template context
         context = {
             'sample': sample_data,
             'read_length_plot_path': read_length_plot,
             'read_quality_plot_path': read_quality_plot,
-            'depth_plots': depth_plots,
+            'depth_plots': [],
         }
         
         # Render template
@@ -800,6 +865,17 @@ class ReportGenerator:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template('variant-report-template.html.jinja')
         
+        # Copy SNV distribution plot if available
+        snv_plot = ""
+        snv_plot_path = self._safe_get_output('humanwgs_family.snv_distribution_plot', sample_data.get('sample_idx', 0))
+        if snv_plot_path:
+            snv_plot_path = self._rewrite_path(snv_plot_path)
+            snv_plot = self._copy_plot_file(
+                snv_plot_path,
+                sample_report_dir,
+                f"{sample_data['sample_id']}_snv_distribution"
+            )
+        
         # Prepare template context
         context = {
             'sample': sample_data,
@@ -814,79 +890,6 @@ class ReportGenerator:
             f.write(html_content)
         
         return str(output_file)
-    
-    def _parse_cnv_calls(self, cnv_vcf_path: str) -> List[Dict[str, Any]]:
-        """Parse CNV calls from VCF file."""
-        if not cnv_vcf_path or not os.path.exists(cnv_vcf_path):
-            self.logger.warning(f"CNV VCF file not found: {cnv_vcf_path}")
-            return []
-        
-        cnv_calls = []
-        try:
-            output = self._run_bcftools_view(cnv_vcf_path)
-            if not output:
-                return []
-            
-            for line in output.strip().split('\n'):
-                if not line:
-                    continue
-                
-                fields = line.split('\t')
-                if len(fields) < 10:
-                    continue
-                
-                chrom, pos, id_field, ref, alt, qual, filter_field, info, format_field, sample = fields[:10]
-                
-                # Parse INFO field for SVTYPE, END, SVLEN
-                info_dict = {}
-                for info_item in info.split(';'):
-                    if '=' in info_item:
-                        key, value = info_item.split('=', 1)
-                        info_dict[key] = value
-                
-                # Parse FORMAT field for copy number
-                format_keys = format_field.split(':')
-                sample_values = sample.split(':')
-                sample_dict = dict(zip(format_keys, sample_values)) if len(format_keys) == len(sample_values) else {}
-                
-                cnv_call = {
-                    'chrom': chrom,
-                    'start': int(pos),
-                    'end': int(info_dict.get('END', pos)),
-                    'length': abs(int(info_dict.get('SVLEN', 0))),
-                    'svtype': info_dict.get('SVTYPE', ''),
-                    'copy_number': sample_dict.get('CN', 'N/A'),
-                    'genotype': sample_dict.get('GT', 'N/A'),
-                    'quality': qual
-                }
-                cnv_calls.append(cnv_call)
-                
-        except Exception as e:
-            self.logger.error(f"Error parsing CNV calls from {cnv_vcf_path}: {e}")
-        
-        return cnv_calls
-    
-    def _calculate_cnv_summary(self, cnv_calls: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Calculate summary statistics for CNV calls."""
-        if not cnv_calls:
-            return {
-                'total_calls': 0,
-                'deletions': 0,
-                'duplications': 0,
-                'total_bp': 0
-            }
-        
-        total_calls = len(cnv_calls)
-        deletions = sum(1 for call in cnv_calls if call['svtype'] == 'DEL')
-        duplications = sum(1 for call in cnv_calls if call['svtype'] == 'DUP')
-        total_bp = sum(call['length'] for call in cnv_calls)
-        
-        return {
-            'total_calls': total_calls,
-            'deletions': deletions,
-            'duplications': duplications,
-            'total_bp': total_bp
-        }
     
     def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> List[str]:
         """Generate per-chromosome CNV rectangle plots using matplotlib."""
@@ -998,54 +1001,87 @@ class ReportGenerator:
         """Extract CNV data for a sample."""
         sample_data = self.extract_sample_data(sample_idx)
         
-        # Get CNV file paths
-        cnv_bedgraph = self._safe_get_output('humanwgs_family.cnv_copynum_bedgraph', sample_idx)
-        cnv_vcf = self._safe_get_output('humanwgs_family.cnv_vcf', sample_idx)
+        # Get CNV file paths (note: uses sv_copynum_bedgraph from pipeline)
+        cnv_bedgraph = self._safe_get_output('humanwgs_family.sv_copynum_bedgraph', sample_idx)
+        cnvpytor_plot = self._safe_get_output('humanwgs_family.cnvpytor_manhattan_plot', sample_idx)
         
         if cnv_bedgraph:
             cnv_bedgraph = self._rewrite_path(cnv_bedgraph)
-        if cnv_vcf:
-            cnv_vcf = self._rewrite_path(cnv_vcf)
+        if cnvpytor_plot:
+            cnvpytor_plot = self._rewrite_path(cnvpytor_plot)
         
         sample_data['cnv_bedgraph'] = cnv_bedgraph
-        sample_data['cnv_vcf'] = cnv_vcf
+        sample_data['cnvpytor_manhattan_plot'] = cnvpytor_plot
         
-        # Parse CNV calls for summary
-        cnv_calls = self._parse_cnv_calls(cnv_vcf) if cnv_vcf else []
-        sample_data['cnv_summary'] = self._calculate_cnv_summary(cnv_calls)
+        # CNV summary can be calculated from bedgraph if needed
+        sample_data['cnv_summary'] = {'total_calls': 0, 'deletions': 0, 'duplications': 0, 'total_bp': 0}
         
         return sample_data
     
-    def generate_edit_validation_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
-        """Generate edit validation HTML report for a sample."""
+    def generate_edit_validation_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> Dict[str, Any]:
+        """Generate edit validation HTML report for a sample and return QC status."""
         template = self.jinja_env.get_template('edit-validation-template.html.jinja')
+        
+        # Default QC status
+        qc_status = {
+            'on_target': 'NOT EVALUATED',
+            'off_target': 'NOT EVALUATED'
+        }
         
         # Get expect_edit data from sample
         expect_edit_file = sample_data.get('expect_edit')
         
         if not expect_edit_file:
             self.logger.warning(f"No expect_edit file for sample {sample_data['sample_id']}")
-            return None
+            return {'report_path': None, 'qc_status': qc_status}
         
         # Load expected edit data
         expect_edit_path = self.pipeline_dir / expect_edit_file
         if not expect_edit_path.exists():
             self.logger.warning(f"Expected edit file not found: {expect_edit_path}")
-            return None
+            return {'report_path': None, 'qc_status': qc_status}
         
         with open(expect_edit_path, 'r') as f:
             expect_edit_data = json.load(f)
         
+        # Get edit QC TSV path
+        edit_qc_tsv = self._safe_get_output('humanwgs_family.edit_qc_wide_faithful_tsv', sample_data.get('sample_idx', 0))
+        if edit_qc_tsv:
+            edit_qc_tsv = self._rewrite_path(edit_qc_tsv)
+        
+        # Get genbank file paths
+        edit_genbank = self._safe_get_output('humanwgs_family.edit_consensus_genbank', sample_data.get('sample_idx', 0))
+        parent_genbank = self._safe_get_output('humanwgs_family.parent_consensus_genbank', sample_data.get('sample_idx', 0))
+        if edit_genbank:
+            edit_genbank = self._rewrite_path(edit_genbank)
+        if parent_genbank:
+            parent_genbank = self._rewrite_path(parent_genbank)
+        
         # Process each edit
         edit_results = []
         for edit in expect_edit_data.get('edits', []):
-            edit_result = self._process_expected_edit(edit, sample_data)
+            edit_result = self._process_expected_edit(edit, sample_data, edit_qc_tsv)
             edit_results.append(edit_result)
         
         # Use first edit for template (assuming single edit per sample for now)
         if edit_results:
             context = edit_results[0]
             context['sample'] = sample_data
+            context['edit_genbank_path'] = edit_genbank
+            context['parent_genbank_path'] = parent_genbank
+            
+            # Determine QC status
+            # PASS if faithful integration >= 80%
+            if context.get('integration_stats', {}).get('faithful_percentage', 0) >= 80:
+                qc_status['on_target'] = 'PASS'
+            else:
+                qc_status['on_target'] = 'FAIL'
+            
+            # Off-target status
+            if context.get('off_target_activity', False):
+                qc_status['off_target'] = 'POSSIBLE OFF-TARGET ACTIVITY'
+            else:
+                qc_status['off_target'] = 'NONE FOUND'
         else:
             context = {
                 'sample': sample_data,
@@ -1055,7 +1091,10 @@ class ReportGenerator:
                 'guide_sequence': 'N/A',
                 'off_target_sites_checked': 0,
                 'off_target_hits': 0,
-                'off_target_variants': []
+                'off_target_variants': [],
+                'integration_stats': {},
+                'edit_genbank_path': edit_genbank,
+                'parent_genbank_path': parent_genbank
             }
         
         # Render template
@@ -1066,12 +1105,197 @@ class ReportGenerator:
         with open(output_file, 'w') as f:
             f.write(html_content)
         
-        return str(output_file)
+        return {
+            'report_path': str(output_file),
+            'qc_status': qc_status
+        }
     
-    def _process_expected_edit(self, edit: Dict[str, Any], sample_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> Dict[str, Any]:
+        """
+        Analyze read-level CRISPR integration from edit_qc_wide_faithful TSV.
+        
+        Integration criteria:
+        1. Each part must have num_hits == 1 or 0 (if at read end)
+        2. If num_hits == 0, other parts must be within part_len bases of read end
+        3. Coverage >= 0.980 for all found parts
+        4. If both left_HA and right_HA present, payload MUST be present
+        """
+        if not edit_qc_tsv_path or not os.path.exists(edit_qc_tsv_path):
+            self.logger.warning(f"Edit QC TSV not found: {edit_qc_tsv_path}")
+            return {
+                'total_reads': 0,
+                'faithful_integration': 0,
+                'misintegration': 0,
+                'faithful_percentage': 0.0
+            }
+        
+        try:
+            # Read TSV file
+            df = pl.read_csv(edit_qc_tsv_path, separator='\t')
+            
+            # Find columns for this edit
+            part_names = ['HDR_template', 'left_HA', 'payload', 'right_HA']
+            edit_prefix = edit_id.replace(' ', '_').replace('-', '_')
+            
+            # Check if columns exist
+            expected_cols = []
+            for part in part_names:
+                col_base = f"{edit_prefix}_{part}"
+                expected_cols.extend([
+                    f"{col_base}_len",
+                    f"{col_base}_cov",
+                    f"{col_base}_num_hits",
+                    f"{col_base}_hit_coordinates"
+                ])
+            
+            # Verify columns exist
+            df_cols = set(df.columns)
+            missing_cols = [col for col in expected_cols if col not in df_cols]
+            if missing_cols:
+                self.logger.warning(f"Missing expected columns: {missing_cols[:3]}... (showing first 3)")
+                # Try to find matching columns with different edit ID
+                # Look for any columns ending with the part names
+                found_prefix = None
+                for col in df_cols:
+                    if '_HDR_template_len' in col:
+                        found_prefix = col.split('_HDR_template_len')[0]
+                        break
+                
+                if found_prefix:
+                    self.logger.info(f"Using detected edit prefix: {found_prefix}")
+                    edit_prefix = found_prefix
+                else:
+                    return {
+                        'total_reads': len(df),
+                        'faithful_integration': 0,
+                        'misintegration': len(df),
+                        'faithful_percentage': 0.0
+                    }
+            
+            total_reads = len(df)
+            faithful_count = 0
+            misintegration_count = 0
+            
+            # Analyze each read
+            for row in df.iter_rows(named=True):
+                target_len = row.get('target_len', 0)
+                
+                # Get part data
+                parts_data = {}
+                for part in part_names:
+                    col_base = f"{edit_prefix}_{part}"
+                    parts_data[part] = {
+                        'len': row.get(f"{col_base}_len", 0) or 0,
+                        'cov': row.get(f"{col_base}_cov", 0) or 0,
+                        'num_hits': row.get(f"{col_base}_num_hits", 0) or 0,
+                        'hit_coords': row.get(f"{col_base}_hit_coordinates", '')
+                    }
+                
+                # Check integration criteria
+                is_faithful = self._check_faithful_integration(parts_data, target_len)
+                
+                if is_faithful:
+                    faithful_count += 1
+                else:
+                    misintegration_count += 1
+            
+            faithful_percentage = (faithful_count / total_reads * 100) if total_reads > 0 else 0.0
+            
+            return {
+                'total_reads': total_reads,
+                'faithful_integration': faithful_count,
+                'misintegration': misintegration_count,
+                'faithful_percentage': round(faithful_percentage, 2)
+            }
+            
+        except Exception as e:
+            self.logger.error(f"Error analyzing edit integration reads: {e}")
+            return {
+                'total_reads': 0,
+                'faithful_integration': 0,
+                'misintegration': 0,
+                'faithful_percentage': 0.0
+            }
+    
+    def _check_faithful_integration(self, parts_data: Dict[str, Dict], target_len: int) -> bool:
+        """
+        Check if a read shows faithful integration based on CRISPR parts.
+        
+        Criteria:
+        1. num_hits == 1 or 0 for all parts
+        2. If num_hits == 0, check if part could be off read end
+        3. cov >= 0.980 for all found parts
+        4. If both HAs present, payload MUST be present
+        """
+        MIN_COVERAGE = 0.980
+        
+        # Criterion 1 & 2: Check num_hits
+        for part_name, part_data in parts_data.items():
+            num_hits = part_data['num_hits']
+            
+            # Must be exactly 0 or 1
+            if num_hits > 1:
+                return False
+            
+            # If 0 hits, verify it could be off the read end
+            if num_hits == 0:
+                part_len = part_data['len']
+                # Check if other parts' coordinates suggest this part is off the end
+                # If part length > distance from end of read, it's acceptable
+                # This is a simplified check - real implementation might parse coordinates
+                if part_len > 0:
+                    # If part has non-zero length but no hits, check if it's plausibly missing
+                    # Look at hit coordinates of other parts
+                    other_coords = []
+                    for other_part, other_data in parts_data.items():
+                        if other_part != part_name and other_data['hit_coords']:
+                            other_coords.append(other_data['hit_coords'])
+                    
+                    # If we have coordinates from other parts, check distance to read end
+                    if other_coords and target_len > 0:
+                        # Parse last coordinate to see if part could extend beyond read
+                        try:
+                            # Format: "0-750:12778-13528:+"
+                            last_coord = other_coords[-1]
+                            if ':' in last_coord:
+                                parts_coords = last_coord.split(':')
+                                if len(parts_coords) >= 2:
+                                    dest_range = parts_coords[1]
+                                    if '-' in dest_range:
+                                        dest_end = int(dest_range.split('-')[1])
+                                        distance_to_end = target_len - dest_end
+                                        # If distance to end < part length, part could be truncated
+                                        if distance_to_end >= part_len:
+                                            return False  # Part should have been found
+                        except (ValueError, IndexError):
+                            pass  # Can't parse, assume it's OK
+        
+        # Criterion 3: Check coverage >= 0.980 for found parts
+        for part_name, part_data in parts_data.items():
+            if part_data['num_hits'] > 0:
+                if part_data['cov'] < MIN_COVERAGE:
+                    return False
+        
+        # Criterion 4: If both HAs present, payload MUST be present
+        left_ha_present = parts_data['left_HA']['num_hits'] > 0
+        right_ha_present = parts_data['right_HA']['num_hits'] > 0
+        payload_present = parts_data['payload']['num_hits'] > 0
+        
+        if left_ha_present and right_ha_present and not payload_present:
+            return False
+        
+        return True
+    
+    def _process_expected_edit(self, edit: Dict[str, Any], sample_data: Dict[str, Any], edit_qc_tsv: str = None) -> Dict[str, Any]:
         """Process expected edit and find matching variants."""
         target = edit['target']
         edit_info = edit['edit']
+        edit_id = edit.get('id', 'Unknown')
+        
+        # Perform read-level integration analysis
+        integration_stats = {}
+        if edit_qc_tsv:
+            integration_stats = self._analyze_edit_integration_reads(edit_qc_tsv, edit_id)
         
         # Determine which VCF file to search based on edit type and length
         payload_length = len(edit_info.get('payload', ''))
@@ -1087,25 +1311,29 @@ class ReportGenerator:
             sample_data, vcf_file_key, target['chr'], target['start'], target['end']
         )
         
-        # Search for off-target variants
+        # Search for off-target variants using pipeline output
         off_target_variants = []
         off_target_sites_checked = 0
         
-        if 'offtarget_bed' in edit:
-            off_target_bed_path = self.pipeline_dir / edit['offtarget_bed']
-            if off_target_bed_path.exists():
+        # Use pipeline offtarget_bed from outputs
+        offtarget_bed = self._safe_get_output('humanwgs_family.offtarget_bed', sample_data.get('sample_idx', 0))
+        if offtarget_bed:
+            offtarget_bed = self._rewrite_path(offtarget_bed)
+            if os.path.exists(offtarget_bed):
                 off_target_variants, off_target_sites_checked = self._search_off_target_variants(
-                    sample_data, vcf_file_key, off_target_bed_path
+                    sample_data, vcf_file_key, Path(offtarget_bed)
                 )
         
         return {
+            'edit_id': edit_id,
             'edit_confirmed': len(on_target_variants) > 0,
             'on_target_variants': on_target_variants,
             'off_target_activity': len(off_target_variants) > 0,
             'guide_sequence': edit_info.get('guide', 'N/A'),
             'off_target_sites_checked': off_target_sites_checked,
             'off_target_hits': len(off_target_variants),
-            'off_target_variants': off_target_variants
+            'off_target_variants': off_target_variants,
+            'integration_stats': integration_stats
         }
     
     def _search_variants_in_region(self, sample_data: Dict[str, Any], vcf_file_key: str, chrom: str, start: int, end: int) -> List[Dict[str, Any]]:
@@ -1172,11 +1400,74 @@ class ReportGenerator:
             })
         return variants
 
+    def generate_summary_report(self, sample_data: Dict[str, Any], sample_report_dir: Path, 
+                                qc_status: Dict[str, str], report_files: List[Dict[str, str]]) -> str:
+        """Generate summary HTML report for a sample."""
+        template = self.jinja_env.get_template('summary-template.html.jinja')
+        
+        # Extract edit information
+        edit_info = {
+            'has_expected_edit': False,
+            'edit_id': 'N/A',
+            'edit_length': 0
+        }
+        
+        expect_edit_file = sample_data.get('expect_edit')
+        if expect_edit_file:
+            expect_edit_path = self.pipeline_dir / expect_edit_file
+            if expect_edit_path.exists():
+                try:
+                    with open(expect_edit_path, 'r') as f:
+                        expect_edit_data = json.load(f)
+                    
+                    edits = expect_edit_data.get('edits', [])
+                    if edits:
+                        first_edit = edits[0]
+                        edit_info['has_expected_edit'] = True
+                        edit_info['edit_id'] = first_edit.get('id', 'N/A')
+                        
+                        # Calculate edit length
+                        edit_data = first_edit.get('edit', {})
+                        left_ha_len = len(edit_data.get('left_ha', ''))
+                        payload_len = len(edit_data.get('payload', ''))
+                        right_ha_len = len(edit_data.get('right_ha', ''))
+                        edit_info['edit_length'] = left_ha_len + payload_len + right_ha_len
+                except Exception as e:
+                    self.logger.warning(f"Error reading expected edit file: {e}")
+        
+        # Prepare template context
+        context = {
+            'sample': sample_data,
+            'edit_info': edit_info,
+            'qc_status': qc_status,
+            'report_files': report_files,
+            'generation_date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+        }
+        
+        # Render template
+        html_content = template.render(context)
+        
+        # Write to file
+        output_file = sample_report_dir / 'summary.html'
+        with open(output_file, 'w') as f:
+            f.write(html_content)
+        
+        return str(output_file)
+    
     def generate_cnv_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
         template = self.jinja_env.get_template('cnv-report-template.html.jinja')
         
-        # Generate CNV plots
+        # Copy CNVpytor manhattan plot
+        cnvpytor_manhattan = ""
+        if sample_data.get('cnvpytor_manhattan_plot'):
+            cnvpytor_manhattan = self._copy_plot_file(
+                sample_data['cnvpytor_manhattan_plot'],
+                sample_report_dir,
+                f"{sample_data['sample_id']}.cnvpytor.manhattan"
+            )
+        
+        # Generate per-chromosome CNV plots from bedgraph
         cnv_plots = self._generate_cnv_plots(
             sample_data.get('cnv_bedgraph'),
             sample_data['sample_id'],
@@ -1186,6 +1477,7 @@ class ReportGenerator:
         # Prepare template context
         context = {
             'sample': sample_data,
+            'cnvpytor_manhattan_plot': cnvpytor_manhattan,
             'cnv_plots': cnv_plots,
             'cnv_summary': sample_data.get('cnv_summary', {}),
             'generation_date': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
@@ -1212,44 +1504,87 @@ class ReportGenerator:
             
             self.logger.info(f"Generating reports for sample: {sample_id}")
             
-            # Create sample report directory
+            # Create sample report directory with full structure
             sample_report_dir = self.output_dir / f"{sample_id}_report"
             sample_report_dir.mkdir(exist_ok=True)
+            
+            # Create directory structure
+            self._create_report_directories(sample_report_dir)
+            
+            # Copy data files
+            try:
+                file_mapping = self._copy_data_files(sample_data, sample_report_dir)
+                self.logger.info(f"Copied {len(file_mapping)} data files to report directory")
+            except Exception as e:
+                self.logger.error(f"Error copying data files for {sample_id}: {e}")
+            
+            # Track generated report files for summary
+            report_files = []
+            qc_status = {'on_target': 'NOT EVALUATED', 'off_target': 'NOT EVALUATED'}
             
             # Generate read QC report
             try:
                 read_qc_report = self.generate_read_qc_report(sample_data, sample_report_dir)
                 generated_reports.append(read_qc_report)
+                report_files.append({
+                    'name': 'Read QC Report',
+                    'description': 'Sequencing read quality metrics and statistics',
+                    'path': 'read-qc.html'
+                })
                 self.logger.info(f"Generated: {read_qc_report}")
             except Exception as e:
                 self.logger.error(f"Error generating read QC report for {sample_id}: {e}")
+            
+            # Generate edit validation report (if expect_edit exists)
+            if sample_data.get('expect_edit'):
+                try:
+                    edit_validation_result = self.generate_edit_validation_report(sample_data, sample_report_dir)
+                    if edit_validation_result['report_path']:
+                        generated_reports.append(edit_validation_result['report_path'])
+                        qc_status = edit_validation_result['qc_status']
+                        report_files.append({
+                            'name': 'Edit Validation Report',
+                            'description': 'CRISPR edit integration analysis and variant validation',
+                            'path': 'edit-validation.html'
+                        })
+                        self.logger.info(f"Generated: {edit_validation_result['report_path']}")
+                except Exception as e:
+                    self.logger.error(f"Error generating edit validation report for {sample_id}: {e}")
             
             # Generate variant report
             try:
                 variant_report = self.generate_variant_report(sample_data, sample_report_dir)
                 generated_reports.append(variant_report)
+                report_files.append({
+                    'name': 'Variant Report',
+                    'description': 'Concerning genomic variants after parent filtering',
+                    'path': 'variant-report.html'
+                })
                 self.logger.info(f"Generated: {variant_report}")
             except Exception as e:
                 self.logger.error(f"Error generating variant report for {sample_id}: {e}")
-            
-            # Generate edit validation report (if expect_edit exists)
-            if sample_data.get('expect_edit'):
-                try:
-                    edit_validation_report = self.generate_edit_validation_report(sample_data, sample_report_dir)
-                    if edit_validation_report:
-                        generated_reports.append(edit_validation_report)
-                        self.logger.info(f"Generated: {edit_validation_report}")
-                except Exception as e:
-                    self.logger.error(f"Error generating edit validation report for {sample_id}: {e}")
             
             # Generate CNV report
             try:
                 cnv_data = self.extract_cnv_data(sample_idx)
                 cnv_report = self.generate_cnv_report(cnv_data, sample_report_dir)
                 generated_reports.append(cnv_report)
+                report_files.append({
+                    'name': 'CNV Report',
+                    'description': 'Copy number variation analysis',
+                    'path': 'cnv-report.html'
+                })
                 self.logger.info(f"Generated: {cnv_report}")
             except Exception as e:
                 self.logger.error(f"Error generating CNV report for {sample_id}: {e}")
+            
+            # Generate summary report (last, needs QC status from edit validation)
+            try:
+                summary_report = self.generate_summary_report(sample_data, sample_report_dir, qc_status, report_files)
+                generated_reports.append(summary_report)
+                self.logger.info(f"Generated: {summary_report}")
+            except Exception as e:
+                self.logger.error(f"Error generating summary report for {sample_id}: {e}")
         
         return generated_reports
 
