@@ -111,11 +111,65 @@ Instead, agents must ask permission to use `head` or `samtools` to peek headers.
 ## Reports
 
 Output a report directory per-sample, e.g. `<sample_id>_report/`
+TODO: optionally take a sample index and create reports only for that file.
 
 Basic HTML files with minimal, standards-compliant HTML and light styling, designed to be portable,
 human-readable, and printable, are used as templates for report output.
 
+The report directory structure is as in the following example:
+```
+├── summary.html
+├── edit-validation.html
+├── read-qc.html
+├── variant-report.html
+├── resources
+│   └── plots
+│      ├── czML1096_read_length.png
+│      ├── czML1096.read_quality.png
+│      └──  czML1096.cnvpytor.manhattan.100000.global.0000.png
+└── data
+    ├── cnv
+    │   └── czML1096.czb_kolf.joint.GRCh38.structural_variants.copynum.bedgraph
+    ├── cpg
+    │   ├── czML1096.GRCh38.cpg_pileup.combined.bed.gz
+    │   └── czML1096.GRCh38.cpg_pileup.combined.bed.gz.tbi
+    ├── edit_qc
+    │   ├── czML1096_edit_annotations.gbk
+    │   └── czML1096_edit_parts_summary_wide_faithful.tsv
+    ├── offtarget
+    │   └── czML1096-offtarget.bed
+    └── variant
+        ├── czML1096.parent_filtered.small_variant.concerning.tsv
+        ├── czML1096.parent_filtered.sv.annotsv_CCG.ranked.tsv
+        ├── czML1096.parent_filtered.sv.annotsv.ranked_concerning.tsv
+        ├── small_variant
+        │   ├── czML1096.parent_filtered.small_variant.vcf.gz
+        │   └── czML1096.parent_filtered.small_variant.vcf.gz.tbi
+        └── sv
+            ├── czML1096.parent_filtered.sv.vcf.gz
+            └── czML1096.parent_filtered.sv.vcf.gz.tbi
+```
+
+
 The follow HTML reports are generated for each sample.
+
+### summary.html
+
+This report file serves as a summary page for the analysis.
+Includes:
+ - title ("{sample name} WGS Edit QC Report")
+ - sample name
+ - expected CRISPR edit ID
+ - expected CRISPR edit length
+ - sequencing depth
+ - on-target QC "PASS"/"FAIL"
+   - according to edit-validation.html report
+ - off-target QC "NONE FOUND"/"POSSIBLE OFF-TARGET ACTIVITY"
+   - according to edit-validation.html report
+ - table of included report files (Description | Relative Path)
+
+ This summary file will serve as the cover page for a compiled report PDF.
+
 
 ### read-qc.html
 
@@ -150,14 +204,34 @@ otherwise omitted.
 
 #### section: positional-coverage
 
-The R script `plot-depth.R` (WIP) generates positional depth plots from mosdepth region BED files for
-each chromosome.
-These plots are embedded here.
+(SKIPPED FOR NOW)
+TODO: we would like to include chromosome ideogram with heatmap for read depth.
+TODO: remove old depth plot code that used R/karyoploteR
+TODO: add a note that calculated depth is dependent on reference mappability.
 
 ### edit-validation.html
-(SKIPPED FOR NOW)
+
+Use `edit_qc_wide_faithful_tsv` tables to count number of reads suggesting good CRISPR edit integration.
+Good integration requires a read:
+1) have exactly <part>_num_hits == 1 or empty for HDR_template, left_HA, payload, right_HA
+2) if empty (0) <part>\_num_hits, destination hit coordinates of other parts MUST be within <part>_len bases of the end of the read.
+  e.g. left_HA hit coordinates "0-750:12778-13528:+" with target_len "13598" means the left_HA starts at the end of the read, and we allow no hit for payload and right_HA. which have length > (13598-13528)
+3) have >= 0.980 <part>_cov for any parts found.
+4) if both left_HA and right_HA are present, payload MUST be present
+
+reads that violate any of the conditions are reads that suggest misintegration.  A table reports the number of reads supporting successful integration vs number of reads that do not support successful integration.
+
+A note points the reader to the haplotype consensus sequence annotated genbank files.
+A note on the next line will caution the reader that consensus annotation requires consistent cell outcomes, and that the annotation maps may not reflect cell outcomes if the read-level analysis above indicates inconsistent integration or misintegration.
+
+### cnv-report.html
+
+One page report showing the CNVpytor manhattan plot with some context.
+A note that the CN plot has diploid baseline assumption except for sex chromosomes.
 
 ### variant-report.html
+
+At the top of the report is a table summarizing of counts for both variant types, and the number of variants omitted by parent filtering (subtracting from truvari consensus summary input numbers).
 
 insert entries into the SV and small variant concerning variants tables
 from `humanwgs_family.sv_annotated_concerning_tsv` and
