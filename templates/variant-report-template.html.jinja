@@ -212,6 +212,7 @@
                 <label for=tab-snv>Small Variants</label>
                 <div id=tab-content-snv class=tab-content>
                     <p>Variants are ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and up to 1000 HIGH or MODERATE variants are shown.</p>
+                    <p><em>Note: Variants are filtered to exclude those predicted as "tolerated" by SIFT or "benign" by PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
                     <table>
 					  <thead>
                         <tr>
@@ -242,7 +243,11 @@
                             <td>{{ variant.IMPACT }}
                             <td>
                                 {% if variant.SYMBOL %}
-                                    <a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target="_blank">{{ variant.SYMBOL }}</a>
+                                    {% if variant.SYMBOL.startswith('LOC') %}
+                                        <a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.SYMBOL[3:] }}" target="_blank">{{ variant.SYMBOL }}</a>
+                                    {% else %}
+                                        <a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target="_blank">{{ variant.SYMBOL }}</a>
+                                    {% endif %}
                                 {% else %}
                                     {{ variant.Gene | default('N/A') }}
                                 {% endif %}
@@ -308,9 +313,13 @@
                       <td>{{ variant.vaf | default('') }}
                       <td>
 						{% if variant.Gene_name %}
-						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target="_blank">{{ variant.Gene_name }}</a>
+							{% if variant.Gene_name.startswith('LOC') %}
+								<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.Gene_name[3:] }}" target="_blank">{{ variant.Gene_name }}</a>
+							{% else %}
+								<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target="_blank">{{ variant.Gene_name }}</a>
+							{% endif %}
 						{% else %}
-						{{ variant.Gene_name | default('N/A') }}
+							{{ variant.Gene_name | default('N/A') }}
 						{% endif %}
                       
                       <td>{{ variant.ACMG_class | default('N/A') }}

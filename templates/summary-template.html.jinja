@@ -4,74 +4,86 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	<style>
-		body {
-			font-family: sans-serif;
-			max-width: 800px;
-			margin: 40px auto;
-			padding: 20px;
-		}
 		section {
 			display: flex;
 			flex-direction: column;
 			align-items: center;
-			margin-bottom: 40px;
-		}
-		h1 {
-			text-align: center;
-			font-size: 2em;
-			margin-bottom: 10px;
-		}
-		h2 {
-			font-size: 1.5em;
-			margin-top: 30px;
-			margin-bottom: 15px;
 		}
 		.result-good {
 			color: #155724;
-			background-color: #d4edda;
-			padding: 10px 20px;
-			border-radius: 5px;
-			font-weight: bold;
 		}
 		.result-bad {
 			color: #721c24;
-			background-color: #f8d7da;
-			padding: 10px 20px;
-			border-radius: 5px;
-			font-weight: bold;
 		}
-		.result-warning {
-			color: #856404;
+		/* table styling */
+		td.val-good {
+			background-color: #d4edda;
+		}
+		td.val-caution {
 			background-color: #fff3cd;
-			padding: 10px 20px;
-			border-radius: 5px;
-			font-weight: bold;
+		}
+		td.val-bad {
+			background-color: #f8d7da;
+		}
+		table tr {
+			text-align: left;
 		}
 		table {
 			border-collapse: collapse;
 			margin: 20px 0;
-			width: 100%;
 		}
 		th, td {
 			border: 1px solid #ddd;
-			padding: 12px;
-			text-align: left;
+			padding: 8px;
 		}
 		th {
 			background-color: #f2f2f2;
-			font-weight: bold;
+			text-align: left;
 		}
-		tr:nth-child(even) {
-			background-color: #f9f9f9;
-		}
-		.qc-status {
-			text-align: center;
-			margin: 20px 0;
+
+		img {
+			max-width: 100%;
+			height: auto;
 		}
 		@media print {
+			#header,
+			#footer,
+			#nav {
+				display: none !important;
+			}
 			section {
 				page-break-inside: avoid;
+				page-break-after: always;
 			}
+			.plot-ctn {
+				page-break-inside: avoid;
+			}
+			.tipbtn {
+				display: none;
+			}
+			[role=tooltip] {
+				display: none;
+			}
+		}
+		[role=tooltip] {
+			display: none;
+			position: absolute;
+			background-color: #fff3cd;
+			border: 1px solid #ccc;
+			padding: 5px;
+			z-index: 100;
+		}
+		button.tipbtn {
+			background: none;
+			border: none;
+			color: #007bff;
+			cursor: pointer;
+			font-size: 1em;
+			padding: 0;
+			position: relative;
+		}
+		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+			display: block;
 		}
 	</style>
 </head>
@@ -119,7 +131,7 @@
 		{% if edit_info.has_expected_edit %}
 		<section id="qc-status">
 			<h2>Quality Control Status</h2>
-			
+
 			<div class="qc-status">
 				<h3>On-Target Edit QC</h3>
 				{% if qc_status.on_target == 'PASS' %}
