@@ -1,0 +1,10 @@
+name: wgs-qc-report
+channels:
+  - conda-forge
+dependencies:
+  - bioconda::bcftools
+  - bioconda::truvari
+  - dna_features_viewer
+  - jinja2
+  - pyarrow
+  - certifi

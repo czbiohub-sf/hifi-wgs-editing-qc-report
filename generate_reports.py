@@ -16,7 +16,7 @@ import csv
 import subprocess
 from pathlib import Path
 from typing import Dict, List, Any, Optional
-from jinja2 import Template, Environment, FileSystemLoader
+from jinja2 import Environment, FileSystemLoader
 import matplotlib
 
 matplotlib.use("Agg")  # Use non-interactive backend
@@ -24,6 +24,11 @@ import matplotlib.pyplot as plt
 import polars as pl
 from datetime import datetime
 from contextlib import contextmanager
+
+
+def file_exists(path: Optional[str]) -> bool:
+    """Check if a file path exists and is not None/empty."""
+    return bool(path and os.path.exists(path))
 
 
 class BcftoolsHelper:
@@ -45,7 +50,7 @@ class BcftoolsHelper:
     @staticmethod
     def count_variants(vcf_file: str) -> int:
         """Count variants in VCF file."""
-        if not vcf_file or not os.path.exists(vcf_file):
+        if not file_exists(vcf_file):
             return 0
         try:
             output = BcftoolsHelper.run_bcftools_view(vcf_file)
@@ -128,6 +133,140 @@ class ReportGenerator:
         "hifi_passes": {"good": 6, "caution": 4},
     }
 
+    # Integration and variant limits
+    MIN_COVERAGE = 0.980  # Minimum coverage for faithful CRISPR integration
+    INTEGRATION_PASS_THRESHOLD = 80  # Percentage threshold for QC PASS
+    MAX_SMALL_VARIANTS = 1000000  # Maximum small variants to parse
+    MAX_STRUCTURAL_VARIANTS = 1000  # Maximum structural variants to parse
+    
+    # File processing limits
+    DEFAULT_READ_LINE_LIMIT = 2000  # Default line limit for file reads
+
+    # File copy configuration for report generation
+    FILE_COPY_CONFIG = [
+        {
+            'key': 'small_variant_vcf',
+            'source_key': 'parent_filtered_small_variant_vcf',
+            'dest_pattern': 'data/variant/small_variant/{basename}',
+            'has_index': True,
+            'index_ext': '.tbi'
+        },
+        {
+            'key': 'sv_vcf',
+            'source_key': 'parent_filtered_sv_vcf',
+            'dest_pattern': 'data/variant/sv/{basename}',
+            'has_index': True,
+            'index_ext': '.tbi'
+        },
+        {
+            'key': 'small_variant_tsv',
+            'source_key': 'small_variants_concerning',
+            'dest_pattern': 'data/variant/{sample_id}.parent_filtered.small_variant.concerning.tsv',
+            'has_index': False
+        },
+        {
+            'key': 'sv_tsv',
+            'source_key': 'structural_variants_concerning',
+            'dest_pattern': 'data/variant/{sample_id}.parent_filtered.sv.annotsv.ranked_concerning.tsv',
+            'has_index': False
+        },
+        {
+            'key': 'sv_ccg_tsv',
+            'source_key': 'sv_annotated_ccg_ranked',
+            'dest_pattern': 'data/variant/{sample_id}.parent_filtered.sv.annotsv_CCG.ranked.tsv',
+            'has_index': False
+        },
+        {
+            'key': 'cnv_bedgraph',
+            'source_key': 'cnv_bedgraph',
+            'dest_pattern': 'data/cnv/{basename}',
+            'has_index': False
+        },
+        {
+            'key': 'cpg_bed',
+            'output_key': 'humanwgs_family.cpg_combined_bed',
+            'dest_pattern': 'data/cpg/{basename}',
+            'has_index': True,
+            'index_ext': '.tbi',
+            'use_sample_idx': True
+        },
+        {
+            'key': 'edit_qc_tsv',
+            'output_key': 'humanwgs_family.edit_qc_wide_faithful_tsv',
+            'dest_pattern': 'data/edit_qc/{sample_id}_edit_parts_summary_wide_faithful.tsv',
+            'has_index': False,
+            'use_sample_idx': True
+        },
+        {
+            'key': 'edit_genbank',
+            'output_key': 'humanwgs_family.edit_consensus_genbank',
+            'dest_pattern': 'data/edit_qc/{sample_id}_edit_annotations.gbk',
+            'has_index': False,
+            'use_sample_idx': True
+        },
+        {
+            'key': 'parent_genbank',
+            'output_key': 'humanwgs_family.parent_consensus_genbank',
+            'dest_pattern': 'data/edit_qc/{father_id}_edit_annotations.gbk',
+            'has_index': False,
+            'use_sample_idx': True,
+            'use_father_id': True
+        },
+        {
+            'key': 'offtarget_bed',
+            'output_key': 'humanwgs_family.offtarget_bed',
+            'dest_pattern': 'data/offtarget/{sample_id}-offtarget.bed',
+            'has_index': False,
+            'use_sample_idx': True
+        },
+        {
+            'key': 'depth_bed',
+            'output_key': 'humanwgs_family.mosdepth_region_bed',
+            'dest_pattern': 'data/depth/{basename}',
+            'has_index': True,
+            'index_ext': '.csi',
+            'use_sample_idx': True
+        },
+    ]
+
+    # Report generation configuration
+    REPORT_GENERATORS = [
+        {
+            'name': 'Read QC Report',
+            'method': 'generate_read_qc_report',
+            'filename': 'read-qc.html',
+            'description': 'Sequencing read quality metrics and statistics',
+            'required': True,
+            'needs_sample_data': True,
+        },
+        {
+            'name': 'Edit Validation Report',
+            'method': 'generate_edit_validation_report',
+            'filename': 'edit-validation.html',
+            'description': 'CRISPR edit integration analysis and variant validation',
+            'required': False,
+            'condition': lambda sd: sd.get('expect_edit') is not None,
+            'needs_sample_data': True,
+            'returns_qc_status': True,
+        },
+        {
+            'name': 'Variant Report',
+            'method': 'generate_variant_report',
+            'filename': 'variant-report.html',
+            'description': 'Concerning genomic variants after parent filtering',
+            'required': True,
+            'needs_sample_data': True,
+        },
+        {
+            'name': 'CNV Report',
+            'method': 'generate_cnv_report',
+            'filename': 'cnv-report.html',
+            'description': 'Copy number variation analysis',
+            'required': True,
+            'needs_cnv_data': True,
+        },
+    ]
+
     def __init__(
         self,
         pipeline_dir: str,
@@ -149,16 +288,13 @@ class ReportGenerator:
         self.base_path_rewrite = base_path_rewrite
         self.force_regenerate_plots = force_regenerate_plots
 
-        # Set up logging
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         self.logger = logging.getLogger(__name__)
 
-        # Load pipeline data
         self.inputs = self._load_json("inputs.json")
         self.outputs = self._load_json("outputs.json")
         self.samples = self.inputs["humanwgs_family.family"]["samples"]
 
-        # Set up Jinja2 environment
         template_dir = Path(__file__).parent / "templates"
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir))
 
@@ -176,9 +312,7 @@ class ReportGenerator:
         if not self.base_path_rewrite or not os.path.isabs(path):
             return path
 
-        # Extract relative path from the original absolute path
         path_obj = Path(path)
-        # Find the pipeline output directory in the path
         parts = path_obj.parts
         if "out" in parts:
             out_idx = parts.index("out")
@@ -220,7 +354,6 @@ class ReportGenerator:
         """Extract all relevant data for a sample."""
         sample = self.samples[sample_idx]
 
-        # Basic sample info
         data = {
             "sample_id": sample["sample_id"],
             "sex": sample.get("sex", "Unknown"),
@@ -228,10 +361,9 @@ class ReportGenerator:
             "mother_id": sample.get("mother_id"),
         }
 
-        # Extract CCS stats if available
         data["ccs_stats"] = self._extract_ccs_stats(sample.get("ccs_stats", []))
 
-        # Extract statistics with defaults
+
         stat_keys = {
             "num_reads": ("humanwgs_family.stat_read_count", "0"),
             "mean_depth": ("humanwgs_family.stat_depth_mean", "0.0"),
@@ -246,37 +378,22 @@ class ReportGenerator:
             for key, (output_key, default) in stat_keys.items()
         }
 
-        # Convert to float/int where appropriate
         try:
-            stats["mean_depth"] = (
-                float(stats["mean_depth"]) if stats["mean_depth"] else 0.0
-            )
-            stats["mapped_percent"] = (
-                float(stats["mapped_percent"]) if stats["mapped_percent"] else 0.0
-            )
-            stats["read_length_median"] = (
-                int(float(stats["read_length_median"]))
-                if stats["read_length_median"]
-                else 0
-            )
-            stats["read_quality_mean"] = (
-                float(stats["read_quality_mean"]) if stats["read_quality_mean"] else 0.0
-            )
+            stats["mean_depth"] = float(stats["mean_depth"]) if stats["mean_depth"] else 0.0
+            stats["mapped_percent"] = float(stats["mapped_percent"]) if stats["mapped_percent"] else 0.0
+            stats["read_length_median"] = int(float(stats["read_length_median"])) if stats["read_length_median"] else 0
+            stats["read_quality_mean"] = float(stats["read_quality_mean"]) if stats["read_quality_mean"] else 0.0
             stats["num_reads"] = int(stats["num_reads"]) if stats["num_reads"] else 0
         except (ValueError, TypeError) as e:
             self.logger.warning(f"Error converting stats for sample {sample_idx}: {e}")
-            # Set default values if conversion fails
-            stats.update(
-                {
-                    "mean_depth": 0.0,
-                    "mapped_percent": 0.0,
-                    "read_length_median": 0,
-                    "read_quality_mean": 0.0,
-                    "num_reads": 0,
-                }
-            )
+            stats.update({
+                "mean_depth": 0.0,
+                "mapped_percent": 0.0,
+                "read_length_median": 0,
+                "read_quality_mean": 0.0,
+                "num_reads": 0,
+            })
 
-        # Add quality classes
         stats["read_length_class"] = self._get_quality_class(
             stats["read_length_median"], "read_length"
         )
@@ -292,7 +409,6 @@ class ReportGenerator:
 
         data.update(stats)
 
-        # File paths
         file_keys = {
             'read_length_plot': 'humanwgs_family.read_length_plot',
             'read_quality_plot': 'humanwgs_family.read_quality_plot',
@@ -307,7 +423,6 @@ class ReportGenerator:
         for key, output_key in file_keys.items():
             data[key] = self._safe_get_output(output_key, sample_idx)
 
-        # Global files (sample_idx = -1)
         data["truvari_sv_consistency_report"] = self._safe_get_output(
             "humanwgs_family.truvari_sv_consistency_report_txt", -1
         )
@@ -315,7 +430,6 @@ class ReportGenerator:
             "humanwgs_family.truvari_small_variant_consistency_report_txt", -1
         )
 
-        # Rewrite paths if needed
         path_keys = list(file_keys.keys()) + [
             "truvari_sv_consistency_report",
             "truvari_small_variant_consistency_report",
@@ -356,62 +470,36 @@ class ReportGenerator:
                 stats = {attr["id"]: attr["value"] for attr in attributes}
 
                 combined_stats["zmw_input"] += stats.get("ccs_processing.zmw_input", 0)
-                combined_stats["zmw_passed"] += stats.get(
-                    "ccs_processing.zmw_passed_yield", 0
-                )
-                combined_stats["zmw_failed"] += stats.get(
-                    "ccs_processing.zmw_filtered_yield", 0
-                )
+                combined_stats["zmw_passed"] += stats.get("ccs_processing.zmw_passed_yield", 0)
+                combined_stats["zmw_failed"] += stats.get("ccs_processing.zmw_filtered_yield", 0)
 
-                # Accumulate pass and length stats for averaging
                 if "ccs_processing.mean_npasses_q20" in stats:
-                    combined_stats["mean_hifi_passes"] += stats[
-                        "ccs_processing.mean_npasses_q20"
-                    ]
+                    combined_stats["mean_hifi_passes"] += stats["ccs_processing.mean_npasses_q20"]
                 if "ccs_processing.mean_ccs_readlength_q20" in stats:
-                    combined_stats["mean_hifi_read_length"] += stats[
-                        "ccs_processing.mean_ccs_readlength_q20"
-                    ]
+                    combined_stats["mean_hifi_read_length"] += stats["ccs_processing.mean_ccs_readlength_q20"]
 
                 total_files += 1
 
             except Exception as e:
                 self.logger.warning(f"Error reading CCS stats file {ccs_path}: {e}")
 
-        # Calculate averages and percentages
         if total_files > 0:
             combined_stats["mean_hifi_passes"] /= total_files
-            combined_stats["mean_hifi_read_length"] = int(
-                combined_stats["mean_hifi_read_length"] / total_files
-            )
+            combined_stats["mean_hifi_read_length"] = int(combined_stats["mean_hifi_read_length"] / total_files)
 
         if combined_stats["zmw_input"] > 0:
-            combined_stats["yield_percent"] = round(
-                (combined_stats["zmw_passed"] / combined_stats["zmw_input"]) * 100, 2
-            )
+            combined_stats["yield_percent"] = round((combined_stats["zmw_passed"] / combined_stats["zmw_input"]) * 100, 2)
 
-        # Add quality classes
-        combined_stats["yield_class"] = self._get_quality_class(
-            combined_stats["yield_percent"], "yield_percent"
-        )
-        combined_stats["passes_class"] = self._get_quality_class(
-            combined_stats["mean_hifi_passes"], "hifi_passes"
-        )
-        combined_stats["length_class"] = self._get_quality_class(
-            combined_stats["mean_hifi_read_length"], "read_length"
-        )
+        combined_stats["yield_class"] = self._get_quality_class(combined_stats["yield_percent"], "yield_percent")
+        combined_stats["passes_class"] = self._get_quality_class(combined_stats["mean_hifi_passes"], "hifi_passes")
+        combined_stats["length_class"] = self._get_quality_class(combined_stats["mean_hifi_read_length"], "read_length")
 
         return combined_stats
 
-    def _calculate_parent_filtering_stats(
-        self, sample_data: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    def _calculate_parent_filtering_stats(self, sample_data: Dict[str, Any]) -> Dict[str, Any]:
         """Calculate statistics about parent variant filtering."""
-        stats = {"parent_sv_filtered": 0, "parent_small_variants_filtered": 0}
-
         sample_id = sample_data.get("sample_id", "")
 
-        # Get original variant counts from truvari consistency reports
         original_sv_count = self._get_truvari_variant_count(
             sample_data.get("truvari_sv_consistency_report"), sample_id
         )
@@ -419,41 +507,30 @@ class ReportGenerator:
             sample_data.get("truvari_small_variant_consistency_report"), sample_id
         )
 
-        # Count remaining variants after parent filtering using bcftools
-        remaining_sv_count = self._count_vcf_variants(
-            sample_data.get("parent_filtered_sv_vcf")
-        )
-        remaining_small_count = self._count_vcf_variants(
-            sample_data.get("parent_filtered_small_variant_vcf")
-        )
+        remaining_sv_count = BcftoolsHelper.count_variants(sample_data.get("parent_filtered_sv_vcf"))
+        remaining_small_count = BcftoolsHelper.count_variants(sample_data.get("parent_filtered_small_variant_vcf"))
 
-        # Calculate filtered counts (original - remaining)
-        stats["parent_sv_filtered"] = max(0, original_sv_count - remaining_sv_count)
-        stats["parent_small_variants_filtered"] = max(
-            0, original_small_count - remaining_small_count
-        )
-
-        return stats
+        return {
+            "parent_sv_filtered": max(0, original_sv_count - remaining_sv_count),
+            "parent_small_variants_filtered": max(0, original_small_count - remaining_small_count),
+        }
 
     def _get_truvari_variant_count(self, report_file: str, sample_id: str) -> int:
         """Extract variant count for a sample from truvari consistency report txt file."""
-        if not report_file or not os.path.exists(report_file):
+        if not file_exists(report_file):
             return 0
 
         try:
             with open(report_file, "r") as f:
                 in_file_section = False
                 for line in f:
-                    # Start of file listing section
                     if line.startswith("#File\tNumCalls"):
                         in_file_section = True
                         continue
 
-                    # End of file listing section
                     if in_file_section and line.startswith("#"):
                         break
 
-                    # Look for lines with sample_id in the filename and NumCalls
                     if in_file_section and sample_id in line and ".vcf.gz" in line:
                         parts = line.strip().split("\t")
                         if len(parts) >= 2:
@@ -466,69 +543,36 @@ class ReportGenerator:
 
         return 0
 
-    def _run_bcftools_view(self, vcf_file: str, extra_args: list = None) -> str:
-        """Run bcftools view with error handling."""
-        cmd = ["bcftools", "view", "-H"]
-        if extra_args:
-            cmd.extend(extra_args)
-        cmd.append(vcf_file)
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        if result.returncode != 0:
-            self.logger.warning(f"bcftools failed on {vcf_file}: {result.stderr}")
-            return ""
-        return result.stdout
-
-    def _count_vcf_variants(self, vcf_file: str) -> int:
-        """Count variants in VCF file using bcftools."""
-        if not vcf_file or not os.path.exists(vcf_file):
-            return 0
-
-        try:
-            output = self._run_bcftools_view(vcf_file)
-            return (
-                len([line for line in output.strip().split("\n") if line.strip()])
-                if output
-                else 0
-            )
-        except Exception as e:
-            self.logger.warning(f"Error counting variants in {vcf_file}: {e}")
-            return 0
 
     def _parse_small_variants(
-        self, variant_file: str, max_variants: int = 1000000
+        self, variant_file: str, max_variants: int = None
     ) -> List[Dict[str, Any]]:
         """Parse small variants from TSV file."""
-        if not variant_file or not os.path.exists(variant_file):
+        if not file_exists(variant_file):
             self.logger.warning(f"Small variants file not found: {variant_file}")
             return []
+
+        if max_variants is None:
+            max_variants = self.MAX_SMALL_VARIANTS
 
         variants = []
         try:
             with open(variant_file, "r") as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 for i, row in enumerate(reader):
-                    if (
-                        i >= max_variants
-                    ):  # Limit number of variants to avoid huge reports
+                    if i >= max_variants:
                         break
 
-                    # Filter out tolerated/benign variants based on SIFT and PolyPhen
                     sift = row.get("SIFT", "")
                     polyphen = row.get("PolyPhen", "")
 
-                    # Skip if SIFT says tolerated or PolyPhen says benign
-                    if sift and sift.startswith("tolerated("):
-                        continue
-                    if polyphen and polyphen.startswith("benign("):
+                    if (sift and sift.startswith("tolerated(")) or (polyphen and polyphen.startswith("benign(")):
                         continue
 
-                    # Extract genotype, depth, and VAF from FORMAT field
                     format_field = row.get("FORMAT", "")
                     sample_field = row.get("sample", "")
-                    genotype, depth, vaf = self._parse_variant_format(
-                        format_field, sample_field
-                    )
+                    genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
 
                     variant = {
                         "CHROM": row.get("CHROM", ""),
@@ -553,34 +597,28 @@ class ReportGenerator:
         return variants
 
     def _parse_structural_variants(
-        self, variant_file: str, max_variants: int = 1000, sample_idx: int = 0
+        self, variant_file: str, max_variants: int = None, sample_idx: int = 0
     ) -> List[Dict[str, Any]]:
         """Parse structural variants from TSV file."""
-        if not variant_file or not os.path.exists(variant_file):
+        if not file_exists(variant_file):
             self.logger.warning(f"Structural variants file not found: {variant_file}")
             return []
+
+        if max_variants is None:
+            max_variants = self.MAX_STRUCTURAL_VARIANTS
 
         variants = []
         try:
             with open(variant_file, "r") as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 for i, row in enumerate(reader):
-                    if i >= max_variants:  # Limit number of variants
+                    if i >= max_variants:
                         break
 
-                    # Extract genotype, depth, and VAF from FORMAT field
                     format_field = row.get("FORMAT", "")
-                    sample_id = (
-                        self.samples[sample_idx]["sample_id"]
-                        if sample_idx < len(self.samples)
-                        else ""
-                    )
-                    sample_values = row.get(
-                        sample_id, ""
-                    )  # Get sample column dynamically
-                    genotype, depth, vaf = self._parse_variant_format(
-                        format_field, sample_values
-                    )
+                    sample_id = self.samples[sample_idx]["sample_id"] if sample_idx < len(self.samples) else ""
+                    sample_values = row.get(sample_id, "")
+                    genotype, depth, vaf = self._parse_variant_format(format_field, sample_values)
 
                     variant = {
                         "AnnotSV_ID": row.get("AnnotSV_ID", ""),
@@ -616,7 +654,7 @@ class ReportGenerator:
         self, ccg_file: str, sample_idx: int = 0
     ) -> Dict[str, List[Dict[str, Any]]]:
         """Parse CCG ranked structural variants TSV and group by AnnotSV_ID."""
-        if not ccg_file or not os.path.exists(ccg_file):
+        if not file_exists(ccg_file):
             self.logger.warning(f"CCG ranked variants file not found: {ccg_file}")
             return {}
 
@@ -631,17 +669,9 @@ class ReportGenerator:
                             ccg_variants[annotsv_id] = []
 
                         format_field = row.get("FORMAT", "")
-                        sample_id = (
-                            self.samples[sample_idx]["sample_id"]
-                            if sample_idx < len(self.samples)
-                            else ""
-                        )
-                        sample_values = row.get(
-                            sample_id, ""
-                        )  # Get sample column dynamically
-                        genotype, depth, vaf = self._parse_variant_format(
-                            format_field, sample_values
-                        )
+                        sample_id = self.samples[sample_idx]["sample_id"] if sample_idx < len(self.samples) else ""
+                        sample_values = row.get(sample_id, "")
+                        genotype, depth, vaf = self._parse_variant_format(format_field, sample_values)
 
                         ccg_detail = {
                             "AnnotSV_type": row.get("AnnotSV_type", ""),
@@ -682,25 +712,18 @@ class ReportGenerator:
             if len(format_keys) == len(sample_values):
                 field_map = dict(zip(format_keys, sample_values))
                 genotype = field_map.get("GT", "N/A")
-
-                # Get depth - prioritize DP over AD for total depth
                 depth = field_map.get("DP", "N/A")
 
-                # Calculate VAF from AD and DP
                 ad_field = field_map.get("AD", "")
                 dp_field = field_map.get("DP", "")
 
                 if ad_field and dp_field and ad_field != "N/A" and dp_field != "N/A":
                     try:
-                        # AD field format is typically "REF,ALT" or "REF,ALT1,ALT2,..."
                         ad_values = ad_field.split(",")
                         dp_value = int(dp_field)
 
                         if len(ad_values) >= 2 and dp_value > 0:
-                            # Sum all ALT allele depths (everything except REF which is first)
-                            alt_depth = sum(
-                                int(val) for val in ad_values[1:] if val.isdigit()
-                            )
+                            alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
                             vaf = round(alt_depth / dp_value, 3)
                     except (ValueError, ZeroDivisionError) as e:
                         self.logger.debug(f"Error calculating VAF: {e}")
@@ -711,18 +734,14 @@ class ReportGenerator:
 
         return genotype, depth, vaf
 
-    def _calculate_variant_length_and_type(
-        self, ref: str, alt: str, info: str
-    ) -> tuple:
+    def _calculate_variant_length_and_type(self, ref: str, alt: str, info: str) -> tuple:
         """Calculate variant length and type from REF/ALT or INFO fields."""
-        # Parse INFO field for structural variants
         info_dict = {}
         for info_item in info.split(";"):
             if "=" in info_item:
                 key, value = info_item.split("=", 1)
                 info_dict[key] = value
 
-        # Check if this is a structural variant (has SVTYPE and SVLEN)
         if "SVTYPE" in info_dict and "SVLEN" in info_dict:
             var_type = info_dict["SVTYPE"]
             try:
@@ -730,7 +749,6 @@ class ReportGenerator:
             except ValueError:
                 length = 0
         else:
-            # This is a small variant - calculate from REF/ALT
             ref_len = len(ref)
             alt_len = len(alt)
 
@@ -753,34 +771,23 @@ class ReportGenerator:
         """Extract variant data for a sample."""
         sample_data = self.extract_sample_data(sample_idx)
 
-        # Add sample index and original sample data for edit validation
         sample_data["sample_idx"] = sample_idx
         sample_data["expect_edit"] = self.samples[sample_idx].get("expected_edit")
 
-        # Parse concerning variants (these are already filtered)
-        sample_data["small_variants"] = self._parse_small_variants(
-            sample_data.get("small_variants_concerning")
-        )
+        sample_data["small_variants"] = self._parse_small_variants(sample_data.get("small_variants_concerning"))
 
-        # Parse CCG ranked data first
-        ccg_data = self._parse_ccg_ranked_variants(
-            sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
-        )
+        ccg_data = self._parse_ccg_ranked_variants(sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx)
 
-        # Parse structural variants and integrate CCG details
         sample_data["structural_variants"] = self._parse_structural_variants(
             sample_data.get("structural_variants_concerning"),
-            max_variants=1000,
             sample_idx=sample_idx,
         )
 
-        # Add CCG details to structural variants
         for variant in sample_data["structural_variants"]:
             annotsv_id = variant.get("AnnotSV_ID", "")
             if annotsv_id in ccg_data:
                 variant["ccg_details"] = ccg_data[annotsv_id]
 
-        # Calculate parent filtering statistics
         sample_data.update(self._calculate_parent_filtering_stats(sample_data))
 
         return sample_data
@@ -805,7 +812,7 @@ class ReportGenerator:
         self, source_path: str, sample_report_dir: Path, relative_dest: str
     ) -> str:
         """Copy a file to the report directory and return relative path."""
-        if not source_path or not os.path.exists(source_path):
+        if not file_exists(source_path):
             self.logger.warning(f"File not found: {source_path}")
             return ""
 
@@ -823,7 +830,7 @@ class ReportGenerator:
         self, source_path: str, sample_report_dir: Path, plot_name: str
     ) -> str:
         """Copy plot file to sample report directory and return relative path."""
-        if not source_path or not os.path.exists(source_path):
+        if not file_exists(source_path):
             self.logger.warning(f"Plot file not found: {source_path}")
             return ""
 
@@ -838,191 +845,50 @@ class ReportGenerator:
     def _copy_data_files(
         self, sample_data: Dict[str, Any], sample_report_dir: Path
     ) -> Dict[str, str]:
-        """Copy all data files to report directory and return mapping of paths."""
+        """Copy all data files to report directory using configuration."""
         file_mapping = {}
         sample_id = sample_data["sample_id"]
+        sample_idx = sample_data.get("sample_idx", 0)
+        father_id = sample_data.get("father_id", "parent")
 
-        # Copy VCF files with indices
-        if sample_data.get("parent_filtered_small_variant_vcf"):
-            vcf_path = sample_data["parent_filtered_small_variant_vcf"]
-            dest = self._copy_file_to_report(
-                vcf_path,
-                sample_report_dir,
-                f"data/variant/small_variant/{os.path.basename(vcf_path)}",
-            )
-            if dest:
-                file_mapping["small_variant_vcf"] = dest
-                # Copy index if exists
-                idx_path = vcf_path + ".tbi"
-                if os.path.exists(idx_path):
-                    self._copy_file_to_report(
-                        idx_path,
-                        sample_report_dir,
-                        f"data/variant/small_variant/{os.path.basename(idx_path)}",
-                    )
+        for config in self.FILE_COPY_CONFIG:
+            if 'output_key' in config:
+                source_path = self._safe_get_output(config['output_key'], sample_idx if config.get('use_sample_idx') else -1)
+                if source_path:
+                    source_path = self._rewrite_path(source_path)
+            else:
+                source_path = sample_data.get(config['source_key'])
 
-        if sample_data.get("parent_filtered_sv_vcf"):
-            vcf_path = sample_data["parent_filtered_sv_vcf"]
-            dest = self._copy_file_to_report(
-                vcf_path,
-                sample_report_dir,
-                f"data/variant/sv/{os.path.basename(vcf_path)}",
-            )
-            if dest:
-                file_mapping["sv_vcf"] = dest
-                # Copy index if exists
-                idx_path = vcf_path + ".tbi"
-                if os.path.exists(idx_path):
-                    self._copy_file_to_report(
-                        idx_path,
-                        sample_report_dir,
-                        f"data/variant/sv/{os.path.basename(idx_path)}",
-                    )
+            if not source_path:
+                continue
 
-        # Copy TSV files
-        if sample_data.get("small_variants_concerning"):
-            dest = self._copy_file_to_report(
-                sample_data["small_variants_concerning"],
-                sample_report_dir,
-                f"data/variant/{sample_id}.parent_filtered.small_variant.concerning.tsv",
-            )
-            if dest:
-                file_mapping["small_variant_tsv"] = dest
+            dest_pattern = config['dest_pattern']
+            dest_pattern = dest_pattern.replace('{basename}', os.path.basename(source_path))
+            dest_pattern = dest_pattern.replace('{sample_id}', sample_id)
+            dest_pattern = dest_pattern.replace('{father_id}', father_id)
 
-        if sample_data.get("structural_variants_concerning"):
-            dest = self._copy_file_to_report(
-                sample_data["structural_variants_concerning"],
-                sample_report_dir,
-                f"data/variant/{sample_id}.parent_filtered.sv.annotsv.ranked_concerning.tsv",
-            )
+            dest = self._copy_file_to_report(source_path, sample_report_dir, dest_pattern)
             if dest:
-                file_mapping["sv_tsv"] = dest
+                file_mapping[config['key']] = dest
 
-        if sample_data.get("sv_annotated_ccg_ranked"):
-            dest = self._copy_file_to_report(
-                sample_data["sv_annotated_ccg_ranked"],
-                sample_report_dir,
-                f"data/variant/{sample_id}.parent_filtered.sv.annotsv_CCG.ranked.tsv",
-            )
-            if dest:
-                file_mapping["sv_ccg_tsv"] = dest
-
-        # Copy CNV bedgraph
-        if sample_data.get("cnv_bedgraph"):
-            dest = self._copy_file_to_report(
-                sample_data["cnv_bedgraph"],
-                sample_report_dir,
-                f"data/cnv/{os.path.basename(sample_data['cnv_bedgraph'])}",
-            )
-            if dest:
-                file_mapping["cnv_bedgraph"] = dest
-
-        # Copy CpG files if they exist
-        cpg_bed = self._safe_get_output(
-            "humanwgs_family.cpg_combined_bed", sample_data.get("sample_idx", 0)
-        )
-        if cpg_bed:
-            cpg_bed = self._rewrite_path(cpg_bed)
-            dest = self._copy_file_to_report(
-                cpg_bed, sample_report_dir, f"data/cpg/{os.path.basename(cpg_bed)}"
-            )
-            if dest:
-                file_mapping["cpg_bed"] = dest
-                # Copy index if exists
-                idx_path = cpg_bed + ".tbi"
-                if os.path.exists(idx_path):
-                    self._copy_file_to_report(
-                        idx_path,
-                        sample_report_dir,
-                        f"data/cpg/{os.path.basename(idx_path)}",
-                    )
-
-        # Copy edit QC files if they exist
-        edit_qc_tsv = self._safe_get_output(
-            "humanwgs_family.edit_qc_wide_faithful_tsv",
-            sample_data.get("sample_idx", 0),
-        )
-        if edit_qc_tsv:
-            edit_qc_tsv = self._rewrite_path(edit_qc_tsv)
-            dest = self._copy_file_to_report(
-                edit_qc_tsv,
-                sample_report_dir,
-                f"data/edit_qc/{sample_id}_edit_parts_summary_wide_faithful.tsv",
-            )
-            if dest:
-                file_mapping["edit_qc_tsv"] = dest
-
-        edit_genbank = self._safe_get_output(
-            "humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0)
-        )
-        if edit_genbank:
-            edit_genbank = self._rewrite_path(edit_genbank)
-            dest = self._copy_file_to_report(
-                edit_genbank,
-                sample_report_dir,
-                f"data/edit_qc/{sample_id}_edit_annotations.gbk",
-            )
-            if dest:
-                file_mapping["edit_genbank"] = dest
-
-        parent_genbank = self._safe_get_output(
-            "humanwgs_family.parent_consensus_genbank", sample_data.get("sample_idx", 0)
-        )
-        if parent_genbank:
-            parent_genbank = self._rewrite_path(parent_genbank)
-            dest = self._copy_file_to_report(
-                parent_genbank,
-                sample_report_dir,
-                f"data/edit_qc/{sample_data.get('father_id', 'parent')}_edit_annotations.gbk",
-            )
-            if dest:
-                file_mapping["parent_genbank"] = dest
-
-        # Copy off-target BED
-        offtarget_bed = self._safe_get_output(
-            "humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0)
-        )
-        if offtarget_bed:
-            offtarget_bed = self._rewrite_path(offtarget_bed)
-            dest = self._copy_file_to_report(
-                offtarget_bed,
-                sample_report_dir,
-                f"data/offtarget/{sample_id}-offtarget.bed",
-            )
-            if dest:
-                file_mapping["offtarget_bed"] = dest
-
-        # Copy mosdepth region BED files for depth data
-        mosdepth_bed = self._safe_get_output(
-            "humanwgs_family.mosdepth_region_bed", sample_data.get("sample_idx", 0)
-        )
-        if mosdepth_bed:
-            mosdepth_bed = self._rewrite_path(mosdepth_bed)
-            dest = self._copy_file_to_report(
-                mosdepth_bed,
-                sample_report_dir,
-                f"data/depth/{os.path.basename(mosdepth_bed)}",
-            )
-            if dest:
-                file_mapping["depth_bed"] = dest
-                # Copy index if exists
-                idx_path = mosdepth_bed + ".csi"
-                if os.path.exists(idx_path):
-                    self._copy_file_to_report(
-                        idx_path,
-                        sample_report_dir,
-                        f"data/depth/{os.path.basename(idx_path)}",
-                    )
+                if config.get('has_index'):
+                    idx_ext = config.get('index_ext', '.tbi')
+                    idx_path = source_path + idx_ext
+                    if file_exists(idx_path):
+                        idx_dest_pattern = dest_pattern + idx_ext
+                        if '{basename}' in config['dest_pattern']:
+                            idx_dest_pattern = dest_pattern.replace(
+                                os.path.basename(source_path),
+                                os.path.basename(idx_path)
+                            )
+                        self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
 
         return file_mapping
 
-    def generate_read_qc_report(
-        self, sample_data: Dict[str, Any], sample_report_dir: Path
-    ) -> str:
+    def generate_read_qc_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
         """Generate read QC HTML report for a sample."""
         template = self.jinja_env.get_template("read-qc-template.html.jinja")
 
-        # Copy plot files
         read_length_plot = self._copy_plot_file(
             sample_data["read_length_plot"],
             sample_report_dir,
@@ -1034,13 +900,11 @@ class ReportGenerator:
             f"{sample_data['sample_id']}_read_quality",
         )
 
-        # Get depth data path from file mapping
         depth_data_path = "N/A"
         if sample_data.get("mosdepth_region_bed"):
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
-        # Prepare template context
         context = {
             "sample": sample_data,
             "read_length_plot_path": read_length_plot,
@@ -1049,44 +913,27 @@ class ReportGenerator:
             "depth_plots": [],
         }
 
-        # Render template
         html_content = template.render(context)
 
-        # Write to file
         output_file = sample_report_dir / "read-qc.html"
         with open(output_file, "w") as f:
             f.write(html_content)
 
         return str(output_file)
 
-    def generate_variant_report(
-        self, sample_data: Dict[str, Any], sample_report_dir: Path
-    ) -> str:
+    def generate_variant_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
 
-        # Copy SNV distribution plot if available
         snv_plot = ""
-        snv_plot_path = self._safe_get_output(
-            "humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0)
-        )
+        snv_plot_path = self._safe_get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
         if snv_plot_path:
             snv_plot_path = self._rewrite_path(snv_plot_path)
-            snv_plot = self._copy_plot_file(
-                snv_plot_path,
-                sample_report_dir,
-                f"{sample_data['sample_id']}_snv_distribution",
-            )
+            snv_plot = self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
-        # Prepare template context
-        context = {
-            "sample": sample_data,
-        }
-
-        # Render template
+        context = {"sample": sample_data}
         html_content = template.render(context)
 
-        # Write to file
         output_file = sample_report_dir / "variant-report.html"
         with open(output_file, "w") as f:
             f.write(html_content)
@@ -1097,7 +944,7 @@ class ReportGenerator:
         self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path
     ) -> List[str]:
         """Generate per-chromosome CNV rectangle plots using matplotlib."""
-        if not cnv_bedgraph_path or not os.path.exists(cnv_bedgraph_path):
+        if not file_exists(cnv_bedgraph_path):
             self.logger.warning(f"CNV bedgraph file not found: {cnv_bedgraph_path}")
             return []
 
@@ -1280,7 +1127,7 @@ class ReportGenerator:
             "total_bp": 0,
         }
 
-        if not summary_json_path or not os.path.exists(summary_json_path):
+        if not file_exists(summary_json_path):
             return default_summary
 
         try:
@@ -1381,8 +1228,8 @@ class ReportGenerator:
             context["parent_genbank_path"] = parent_genbank
 
             # Determine QC status
-            # PASS if faithful integration >= 80%
-            if context.get("integration_stats", {}).get("faithful_percentage", 0) >= 80:
+            # PASS if faithful integration >= threshold
+            if context.get("integration_stats", {}).get("faithful_percentage", 0) >= self.INTEGRATION_PASS_THRESHOLD:
                 qc_status["on_target"] = "PASS"
             else:
                 qc_status["on_target"] = "FAIL"
@@ -1429,7 +1276,7 @@ class ReportGenerator:
         3. Coverage >= 0.980 for all found parts
         4. If both left_HA and right_HA present, payload MUST be present
         """
-        if not edit_qc_tsv_path or not os.path.exists(edit_qc_tsv_path):
+        if not file_exists(edit_qc_tsv_path):
             self.logger.warning(f"Edit QC TSV not found: {edit_qc_tsv_path}")
             return {
                 "total_reads": 0,
@@ -1541,10 +1388,10 @@ class ReportGenerator:
         Criteria:
         1. num_hits == 1 or 0 for all parts
         2. If num_hits == 0, check if part could be off read end
-        3. cov >= 0.980 for all found parts
+        3. cov >= MIN_COVERAGE for all found parts
         4. If both HAs present, payload MUST be present
         """
-        MIN_COVERAGE = 0.980
+        MIN_COVERAGE = self.MIN_COVERAGE
 
         # Criterion 1 & 2: Check num_hits
         for part_name, part_data in parts_data.items():
@@ -1678,7 +1525,7 @@ class ReportGenerator:
     ) -> List[Dict[str, Any]]:
         """Search for variants in a genomic region using bcftools."""
         vcf_file = sample_data.get(vcf_file_key)
-        if not vcf_file or not os.path.exists(vcf_file):
+        if not file_exists(vcf_file):
             return []
 
         try:
@@ -1697,7 +1544,7 @@ class ReportGenerator:
         small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
         sv_vcf = sample_data.get("parent_filtered_sv_vcf")
 
-        if not bed_file or not os.path.exists(bed_file):
+        if not file_exists(str(bed_file) if bed_file else None):
             return [], 0, []
 
         # Read BED regions and analyze each
@@ -1721,14 +1568,14 @@ class ReportGenerator:
                     small_var_count = 0
                     sv_count = 0
 
-                    if small_vcf and os.path.exists(small_vcf):
+                    if file_exists(small_vcf):
                         small_variants = BcftoolsHelper.search_region(
                             small_vcf, chrom, start, end
                         )
                         small_var_count = len(small_variants)
                         all_variants.extend(self._parse_variant_lines(small_variants))
 
-                    if sv_vcf and os.path.exists(sv_vcf):
+                    if file_exists(sv_vcf):
                         sv_variants = BcftoolsHelper.search_region(
                             sv_vcf, chrom, start, end
                         )
@@ -1879,7 +1726,7 @@ class ReportGenerator:
         return str(output_file)
 
     def generate_sample_reports(self) -> List[str]:
-        """Generate reports for all samples."""
+        """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []
 
@@ -1892,16 +1739,12 @@ class ReportGenerator:
             # Create sample report directory with full structure
             sample_report_dir = self.output_dir / f"{sample_id}_report"
             sample_report_dir.mkdir(exist_ok=True)
-
-            # Create directory structure
             self._create_report_directories(sample_report_dir)
 
             # Copy data files
             try:
                 file_mapping = self._copy_data_files(sample_data, sample_report_dir)
-                self.logger.info(
-                    f"Copied {len(file_mapping)} data files to report directory"
-                )
+                self.logger.info(f"Copied {len(file_mapping)} data files to report directory")
             except Exception as e:
                 self.logger.error(f"Error copying data files for {sample_id}: {e}")
 
@@ -1909,85 +1752,51 @@ class ReportGenerator:
             report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
 
-            # Generate read QC report
-            try:
-                read_qc_report = self.generate_read_qc_report(
-                    sample_data, sample_report_dir
-                )
-                generated_reports.append(read_qc_report)
-                report_files.append(
-                    {
-                        "name": "Read QC Report",
-                        "description": "Sequencing read quality metrics and statistics",
-                        "path": "read-qc.html",
-                    }
-                )
-                self.logger.info(f"Generated: {read_qc_report}")
-            except Exception as e:
-                self.logger.error(
-                    f"Error generating read QC report for {sample_id}: {e}"
-                )
+            # Generate reports based on configuration
+            for report_config in self.REPORT_GENERATORS:
+                # Check if report should be generated
+                if not report_config.get('required', True):
+                    condition = report_config.get('condition')
+                    if condition and not condition(sample_data):
+                        continue
 
-            # Generate edit validation report (if expect_edit exists)
-            if sample_data.get("expect_edit"):
                 try:
-                    edit_validation_result = self.generate_edit_validation_report(
-                        sample_data, sample_report_dir
-                    )
-                    if edit_validation_result["report_path"]:
-                        generated_reports.append(edit_validation_result["report_path"])
-                        qc_status = edit_validation_result["qc_status"]
-                        report_files.append(
-                            {
-                                "name": "Edit Validation Report",
-                                "description": "CRISPR edit integration analysis and variant validation",
-                                "path": "edit-validation.html",
-                            }
-                        )
-                        self.logger.info(
-                            f"Generated: {edit_validation_result['report_path']}"
-                        )
+                    # Prepare data for the report generator
+                    if report_config.get('needs_cnv_data'):
+                        data = self.extract_cnv_data(sample_idx)
+                    else:
+                        data = sample_data
+
+                    # Call the report generation method
+                    method = getattr(self, report_config['method'])
+                    result = method(data, sample_report_dir)
+
+                    # Handle result based on return type
+                    if report_config.get('returns_qc_status'):
+                        # Edit validation returns dict with report_path and qc_status
+                        if result.get("report_path"):
+                            generated_reports.append(result["report_path"])
+                            qc_status = result["qc_status"]
+                            report_files.append({
+                                "name": report_config['name'],
+                                "description": report_config['description'],
+                                "path": report_config['filename'],
+                            })
+                            self.logger.info(f"Generated: {result['report_path']}")
+                    else:
+                        # Standard report generators return path string
+                        generated_reports.append(result)
+                        report_files.append({
+                            "name": report_config['name'],
+                            "description": report_config['description'],
+                            "path": report_config['filename'],
+                        })
+                        self.logger.info(f"Generated: {result}")
+
                 except Exception as e:
-                    self.logger.error(
-                        f"Error generating edit validation report for {sample_id}: {e}"
-                    )
+                    self.logger.error(f"Error generating {report_config['name']} for {sample_id}: {e}")
 
-            # Generate variant report
-            try:
-                variant_report = self.generate_variant_report(
-                    sample_data, sample_report_dir
-                )
-                generated_reports.append(variant_report)
-                report_files.append(
-                    {
-                        "name": "Variant Report",
-                        "description": "Concerning genomic variants after parent filtering",
-                        "path": "variant-report.html",
-                    }
-                )
-                self.logger.info(f"Generated: {variant_report}")
-            except Exception as e:
-                self.logger.error(
-                    f"Error generating variant report for {sample_id}: {e}"
-                )
-
-            # Generate CNV report
-            try:
-                cnv_data = self.extract_cnv_data(sample_idx)
-                cnv_report = self.generate_cnv_report(cnv_data, sample_report_dir)
-                generated_reports.append(cnv_report)
-                report_files.append(
-                    {
-                        "name": "CNV Report",
-                        "description": "Copy number variation analysis",
-                        "path": "cnv-report.html",
-                    }
-                )
-                self.logger.info(f"Generated: {cnv_report}")
-            except Exception as e:
-                self.logger.error(f"Error generating CNV report for {sample_id}: {e}")
-
-            # Generate summary report (last, needs QC status from edit validation)
+            # Generate summary report (always last, needs QC status)
             try:
                 summary_report = self.generate_summary_report(
                     sample_data, sample_report_dir, qc_status, report_files
@@ -1995,9 +1804,7 @@ class ReportGenerator:
                 generated_reports.append(summary_report)
                 self.logger.info(f"Generated: {summary_report}")
             except Exception as e:
-                self.logger.error(
-                    f"Error generating summary report for {sample_id}: {e}"
-                )
+                self.logger.error(f"Error generating summary report for {sample_id}: {e}")
 
         return generated_reports
 
