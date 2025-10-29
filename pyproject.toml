@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=45", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hifi-wgs-qc-report"
+version = "0.1.0"
+description = "HiFi WGS CRISPR Edit QC Report Generator"
+requires-python = ">=3.9"
+dependencies = [
+    "jinja2>=3.1.0",
+    "matplotlib>=3.5.0",
+    "polars>=0.18.0",
+]
+
+[project.scripts]
+generate-wgs-report = "wgs_qc_report.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wgs_qc_report*"]

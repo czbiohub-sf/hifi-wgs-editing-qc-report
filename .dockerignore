@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+ENV/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Git
+.git/
+.gitignore
+.jj/
+
+# Test data and reports
+reports*/
+*results/
+reports/
+reports.old/
+reports_v3/
+reports_v3_2/
+wgs_backlog_report/
+wgs_backlog_results/
+czML1098_G5_results/
+WGSML11_12_14_results/
+WGSML11_12_14_results_v3/
+*.zip
+
+# Large data files
+*.bam
+*.vcf.gz
+*.bed.gz
+GRCh38_*.bed*
+
+# Development
+.ruff_cache/
+.claude/
+*.md
+plot_depth.R
+ideogram/
+crispr_edit.schema.json
+
+# Keep only necessary files
+!CLAUDE.md
+!README.md

@@ -1,0 +1,97 @@
+"""Utility functions for VCF processing and file operations."""
+
+import os
+import subprocess
+from pathlib import Path
+from typing import List, Optional
+from contextlib import contextmanager
+
+
+def file_exists(path: Optional[str]) -> bool:
+    """Check if a file path exists and is not None/empty."""
+    return bool(path and os.path.exists(path))
+
+
+class BcftoolsHelper:
+    """Utility class for bcftools operations."""
+
+    @staticmethod
+    def run_bcftools_view(vcf_file: str, extra_args: List[str] = None) -> str:
+        """Run bcftools view with common arguments."""
+        cmd = ["bcftools", "view", "-H"]
+        if extra_args:
+            cmd.extend(extra_args)
+        cmd.append(vcf_file)
+
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if result.returncode != 0:
+            raise RuntimeError(f"bcftools failed: {result.stderr}")
+        return result.stdout
+
+    @staticmethod
+    def count_variants(vcf_file: str) -> int:
+        """Count variants in VCF file."""
+        if not file_exists(vcf_file):
+            return 0
+        try:
+            output = BcftoolsHelper.run_bcftools_view(vcf_file)
+            return len([line for line in output.strip().split("\n") if line.strip()])
+        except Exception:
+            return 0
+
+    @staticmethod
+    def search_region(vcf_file: str, chrom: str, start: int, end: int) -> List[str]:
+        """Search variants in genomic region."""
+        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
+            region = f"{chrom}:{start}-{end}"
+            output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ["-r", region])
+            return [line for line in output.strip().split("\n") if line.strip()]
+
+    @staticmethod
+    def search_bed_regions(vcf_file: str, bed_file: str) -> List[str]:
+        """Search variants in BED file regions."""
+        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
+            output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ["-R", bed_file])
+            return [line for line in output.strip().split("\n") if line.strip()]
+
+    @staticmethod
+    @contextmanager
+    def _temp_index(vcf_file: str):
+        """Context manager for temporary VCF index."""
+        temp_index = f"/tmp/{os.path.basename(vcf_file)}.{os.getpid()}.csi"
+        try:
+            cmd = ["bcftools", "index", "-o", temp_index, vcf_file]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                raise RuntimeError(f"Index creation failed: {result.stderr}")
+
+            yield f"{vcf_file}##idx##/{temp_index}"
+        finally:
+            if os.path.exists(temp_index):
+                try:
+                    os.remove(temp_index)
+                except Exception:
+                    pass
+
+
+class PlotCache:
+    """Simple plot caching utility."""
+
+    @staticmethod
+    def should_regenerate(plot_file: Path, force_regenerate: bool) -> bool:
+        """Check if plot should be regenerated."""
+        return force_regenerate or not plot_file.exists()
+
+    @staticmethod
+    def get_existing_plots(
+        plots_dir: Path, pattern: str, force_regenerate: bool
+    ) -> List[str]:
+        """Get list of existing plots matching pattern."""
+        if force_regenerate:
+            return []
+
+        existing = []
+        for plot_file in plots_dir.glob(pattern):
+            if plot_file.exists():
+                existing.append(f"resources/plots/{plot_file.name}")
+        return existing
