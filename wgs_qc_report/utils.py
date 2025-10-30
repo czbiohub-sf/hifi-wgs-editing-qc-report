@@ -83,9 +83,7 @@ class PlotCache:
         return force_regenerate or not plot_file.exists()
 
     @staticmethod
-    def get_existing_plots(
-        plots_dir: Path, pattern: str, force_regenerate: bool
-    ) -> List[str]:
+    def get_existing_plots(plots_dir: Path, pattern: str, force_regenerate: bool) -> List[str]:
         """Get list of existing plots matching pattern."""
         if force_regenerate:
             return []

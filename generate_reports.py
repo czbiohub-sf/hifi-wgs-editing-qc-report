@@ -19,31 +19,20 @@ def main():
         description="Generate WGS CRISPR Edit QC HTML reports",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument(
-        "pipeline_dir", 
-        help="Directory containing inputs.json and outputs.json"
-    )
+    parser.add_argument("pipeline_dir", help="Directory containing inputs.json and outputs.json")
     parser.add_argument(
         "-o",
         "--output",
         default="reports",
         help="Output directory for reports (default: reports)",
     )
-    parser.add_argument(
-        "--rewrite-base-path", 
-        help="Rewrite absolute paths with this base path"
-    )
+    parser.add_argument("--rewrite-base-path", help="Rewrite absolute paths with this base path")
     parser.add_argument(
         "--force-regenerate-plots",
         action="store_true",
         help="Force regeneration of depth plots even if they exist",
     )
-    parser.add_argument(
-        "-v", 
-        "--verbose", 
-        action="store_true", 
-        help="Enable verbose logging"
-    )
+    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
         "--version",
         action="version",
@@ -66,7 +55,7 @@ def main():
 
         reports = generator.generate_sample_reports()
 
-        print(f"✓ Generated {len(reports)} reports (version {__version__})")
+        print(f"Generated {len(reports)} reports")
         for report in reports:
             print(f"  - {report}")
 
@@ -74,6 +63,7 @@ def main():
         print(f"ERROR: {e}", file=sys.stderr)
         if args.verbose:
             import traceback
+
             traceback.print_exc()
         sys.exit(1)
 
