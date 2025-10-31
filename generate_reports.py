@@ -6,11 +6,11 @@ Generates HTML reports for WGS CRISPR editing QC pipeline results.
 Supports multiple samples and flexible path rewriting.
 """
 
-import sys
 import argparse
 import logging
+import sys
 
-from wgs_qc_report import __version__, ReportGenerator
+from wgs_qc_report import ReportGenerator, __version__
 
 
 def main():
