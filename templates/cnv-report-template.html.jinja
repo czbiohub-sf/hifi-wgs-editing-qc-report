@@ -149,12 +149,14 @@
 		{% endif %}
 
 		<section id="chromosome-plots" class="result">
-			<h1>HiFiCNV Copy Number Regions</h1>
-			<p>Copy number regions across genomic position by chromosome. Normal diploid copy number is 2.</p>
-			
+			<h1>Copy Number Variants by Chromosome</h1>
+			<p>CN bedgraph plotted from CNVs called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
+			Assumes expected copy number is 2 (diploid) by default.  Blue indicates relative duplication, red indicates deletion.  Larger regions of CN variation may indicate karyotypic abnormality.
+			CNV validity is limited by coverage and reference mappability (centromeric/telomeric reference gaps will appear as CN=0).</p>
+
 			{% for plot_path in cnv_plots %}
 			{% set filename = plot_path.split('/')[-1] %}
-			{% set chromosome = filename.split('_')[1] %}
+			{% set chromosome = filename.split('_')[-2] %}
 			<div class=plot-ctn>
 				<h2>Chr{{ chromosome.replace('chr', '') }}</h2>
 				<img src="{{ plot_path }}" alt="Copy number plot for chromosome {{ chromosome.replace('chr', '') }}">

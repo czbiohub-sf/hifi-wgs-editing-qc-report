@@ -765,7 +765,7 @@ class ReportGenerator:
                     continue
 
                 # Create rectangle plot with height ~440px
-                fig, ax = plt.subplots(figsize=(12, 5.5))
+                fig, ax = plt.subplots(figsize=(12, 3.5))
 
                 # Get chromosome data as pandas DataFrame
                 chrom_df = chrom_data.to_pandas()
@@ -798,7 +798,7 @@ class ReportGenerator:
                     ax.add_patch(rect)
 
                 # Add horizontal line at CN=2 (normal diploid)
-                ax.axhline(
+                baseline_handle = ax.axhline(
                     y=2,
                     color="black",
                     linestyle="--",
@@ -806,13 +806,15 @@ class ReportGenerator:
                     linewidth=1,
                     label="Normal (CN=2)",
                 )
+                duprect_handle = plt.Rectangle((0,0), 0, 3, facecolor="blue", alpha=0.7, edgecolor="blue", label="Duplication")
+                delrect_handle = plt.Rectangle((0,0), 0, 3, facecolor="red", alpha=0.7, edgecolor="red", label="Deletion")
 
                 # Set axis properties
                 ax.set_xlim(0, chrom_df["end"].max())
                 ax.set_xlabel(f"{chrom} Position (bp)")
                 ax.set_ylabel("Copy Number")
                 ax.grid(True, alpha=0.3)
-                ax.legend()
+                ax.legend(handles=[baseline_handle, duprect_handle, delrect_handle])
 
                 # Format x-axis with MB units, start from 0 - force integer labels
                 ax.ticklabel_format(style="plain", axis="x")
