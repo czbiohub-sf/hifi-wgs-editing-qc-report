@@ -8,6 +8,7 @@
 			display: flex;
 			flex-direction: column;
 			align-items: center;
+			white-space: pre-line;
 		}
         .result-good {
             color: #155724;
@@ -68,10 +69,10 @@
         /* tabbed content */
         .tabs {
             display: block;
-            list-style: none; 
+            list-style: none;
             margin: 0;
             padding: 0;
-            width: 100%;  
+            width: 100%;
             font-family: sans-serif
         }
         .tabs li {
@@ -88,22 +89,22 @@
             border-bottom: 0;
             border-radius: 3px 3px 0 0;
         }
-        .tabs .tab-content {  
+        .tabs .tab-content {
             display: none;
             overflow: hidden;
             position: absolute;
-            width: 100%;  
+            width: 100%;
             left: 0;
             border-top: 2px solid black;
         }
-        .tabs [id^="tab"]:checked + label {   
+        .tabs [id^="tab"]:checked + label {
             background-color: black;
             color: #fff;
         }
         .tabs [id^="tab"]:checked ~ [id^="tab-content"] {
             display: block;
         }
-        
+
         /* Details/summary styling for SV accordion */
         .sv-accordion {
             width: 100%;
@@ -169,7 +170,7 @@
 				break-inside: avoid;
 				break-after: auto;
 			}
-			
+
 			/* Always show details content in print */
 			.tabs li {
 				display: table;
@@ -206,7 +207,7 @@
                 <td>{{ sample.structural_variants | length }}
             </tr>
         </table>
-        
+
         <ul class=tabs>
             <li><input id=tab-snv type=radio name=variant-tabs checked>
                 <label for=tab-snv>Small Variants</label>
@@ -251,7 +252,7 @@
                                 {% else %}
                                     {{ variant.Gene | default('N/A') }}
                                 {% endif %}
-                            
+
                             <td>{{ variant.Amino_acids | default('N/A') }}
                             <td>
                                 {% if variant.Existing_variation and variant.Existing_variation != '' %}
@@ -270,7 +271,7 @@
                                 {% else %}
                                     N/A
                                 {% endif %}
-                            
+
                         </tr>
                         {% else %}
                         <tr>
@@ -281,7 +282,7 @@
                     </table>
                 </div>
             </li>
-            
+
             <li><input id=tab-sv type=radio name=variant-tabs>
                 <label for=tab-sv>SVs</label>
                 <div id=tab-content-sv class=tab-content>
@@ -321,7 +322,7 @@
 						{% else %}
 							{{ variant.Gene_name | default('N/A') }}
 						{% endif %}
-                      
+
                       <td>{{ variant.ACMG_class | default('N/A') }}
                       <td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
                       <td>{{ variant.LOEUF_bin | default('N/A') }}
