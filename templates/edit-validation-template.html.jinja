@@ -148,6 +148,8 @@
 
     <section id="off-target-report">
       <h1>Off-Target Report</h1>
+        <p>Off-target sites predicted from guide RNA by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
+        All high quality non-parent variants overlapping a region within 20bp of off-target site are listed.  "Possible activity" is therefore overly sensitive, and (e.g.) SNVs discovered during a large CRISPR insertion experiment can be safely ignored.</p>
 	  {% if off_target_activity %}
       <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
       {% else %}
