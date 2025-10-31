@@ -74,12 +74,13 @@
         <p><strong>Edit ID:</strong> {{ edit_id }}</p>
         {% endif %}
 
-        {% if edit_confirmed %}
         <h2>On-Target Variants</h2>
+        <p>High-quality variants at edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
+        Edit is considered found if variant of length within 5bp expected edit size is found at the edit site.</p>
+        {% if edit_confirmed %}
         <p class="result-good">✓ VARIANTS FOUND AT TARGET SITE</p>
         {% else %}
-        <h2>On-Target Variants</h2>
-        <p class="result-bad">✗ NO VARIANTS FOUND AT TARGET SITE</p>
+        <p class="result-bad">✗ NO MATCHING VARIANTS FOUND AT TARGET SITE</p>
         {% endif %}
 
         {% if on_target_variants %}
