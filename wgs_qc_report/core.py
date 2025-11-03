@@ -1315,7 +1315,42 @@ class ReportGenerator:
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
 
+        # Mark variants that appear in concerning variant lists
+        all_variants = self._mark_concerning_variants(all_variants, sample_data)
+
         return all_variants, len(offtarget_sites), offtarget_sites
+
+    def _mark_concerning_variants(self, variants: List[Dict[str, Any]], sample_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Mark variants that appear in the concerning variant lists."""
+        # Build a set of concerning variant identifiers for quick lookup
+        concerning_ids = set()
+        
+        # Add small variants if they exist
+        if "small_variants" in sample_data:
+            for var in sample_data["small_variants"]:
+                # Use chrom:pos as identifier for small variants
+                chrom = var.get("CHROM", "")
+                pos = var.get("POS", "")
+                if chrom and pos:
+                    concerning_ids.add(f"{chrom}:{pos}")
+        
+        # Add structural variants if they exist
+        if "structural_variants" in sample_data:
+            for var in sample_data["structural_variants"]:
+                # Use chrom:start for structural variants
+                chrom = var.get("SV_chrom", "")
+                pos = var.get("SV_start", "")
+                if chrom and pos:
+                    concerning_ids.add(f"{chrom}:{pos}")
+        
+        # Mark each variant if it's concerning
+        for variant in variants:
+            chrom = variant.get("chrom", "")
+            pos = variant.get("pos", "")
+            variant_id = f"{chrom}:{pos}"
+            variant["is_concerning"] = variant_id in concerning_ids
+        
+        return variants
 
     def _parse_variant_lines(self, lines: List[str]) -> List[Dict[str, Any]]:
         """Parse variant lines from bcftools output."""
@@ -1344,6 +1379,7 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants

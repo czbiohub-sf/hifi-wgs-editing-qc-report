@@ -23,7 +23,7 @@
 		td.val-caution {
 			background-color: #fff3cd;
 		}
-        td.val-bad {
+        td.val-bad, tr.val-bad td {
             background-color: #f8d7da;
         }
 		table tr {
@@ -149,7 +149,8 @@
     <section id="off-target-report">
       <h1>Off-Target Report</h1>
         <p>Off-target sites predicted from guide RNA by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-        All high quality non-parent variants overlapping a region within 20bp of off-target site are listed.  "Possible activity" is therefore overly sensitive, and (e.g.) SNVs discovered during a large CRISPR insertion experiment can be safely ignored.</p>
+        All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are listed.
+        <em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 	  {% if off_target_activity %}
       <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
       {% else %}
@@ -194,7 +195,7 @@
       {% endif %}
 
       {% if off_target_variants %}
-      <h2>Variants Overlapping Off-Targets</h2>
+      <h2>Putative Off-Target Mutations</h2>
       <table>
           <tr>
               <th>Chrom</th>
@@ -207,7 +208,7 @@
               <th>VAF</th>
           </tr>
           {% for variant in off_target_variants %}
-          <tr>
+          <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>
               <td>{{ variant.chrom }}</td>
               <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
               <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
