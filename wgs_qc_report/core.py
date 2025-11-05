@@ -765,7 +765,7 @@ class ReportGenerator:
                     continue
 
                 # Create rectangle plot with height ~440px
-                fig, ax = plt.subplots(figsize=(12, 5.5))
+                fig, ax = plt.subplots(figsize=(12, 3.5))
 
                 # Get chromosome data as pandas DataFrame
                 chrom_df = chrom_data.to_pandas()
@@ -798,7 +798,7 @@ class ReportGenerator:
                     ax.add_patch(rect)
 
                 # Add horizontal line at CN=2 (normal diploid)
-                ax.axhline(
+                baseline_handle = ax.axhline(
                     y=2,
                     color="black",
                     linestyle="--",
@@ -806,13 +806,15 @@ class ReportGenerator:
                     linewidth=1,
                     label="Normal (CN=2)",
                 )
+                duprect_handle = plt.Rectangle((0,0), 0, 3, facecolor="blue", alpha=0.7, edgecolor="blue", label="Duplication")
+                delrect_handle = plt.Rectangle((0,0), 0, 3, facecolor="red", alpha=0.7, edgecolor="red", label="Deletion")
 
                 # Set axis properties
                 ax.set_xlim(0, chrom_df["end"].max())
                 ax.set_xlabel(f"{chrom} Position (bp)")
                 ax.set_ylabel("Copy Number")
                 ax.grid(True, alpha=0.3)
-                ax.legend()
+                ax.legend(handles=[baseline_handle, duprect_handle, delrect_handle])
 
                 # Format x-axis with MB units, start from 0 - force integer labels
                 ax.ticklabel_format(style="plain", axis="x")
@@ -983,7 +985,7 @@ class ReportGenerator:
             if context.get("off_target_activity", False):
                 qc_status["off_target"] = "POSSIBLE OFF-TARGET ACTIVITY"
             else:
-                qc_status["off_target"] = "NONE FOUND"
+                qc_status["off_target"] = "NO CONCERNING MUTATIONS FOUND"
         else:
             context = {
                 "sample": sample_data,
@@ -994,6 +996,7 @@ class ReportGenerator:
                 "off_target_sites_checked": 0,
                 "off_target_hits": 0,
                 "off_target_variants": [],
+                "concerning_off_target_hits": 0,
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
@@ -1219,7 +1222,6 @@ class ReportGenerator:
         off_target_variants = []
         off_target_sites_checked = 0
 
-        # Use pipeline offtarget_bed from outputs
         offtarget_bed = self._safe_get_output("humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0))
         offtarget_sites = []
         if offtarget_bed:
@@ -1229,14 +1231,17 @@ class ReportGenerator:
                     sample_data, vcf_file_key, Path(offtarget_bed)
                 )
 
+        concerning_off_target_count = sum(1 for v in off_target_variants if v.get("is_concerning", False))
+
         return {
             "edit_id": edit_id,
             "edit_confirmed": edit_confirmed,
             "on_target_variants": on_target_variants,
-            "off_target_activity": len(off_target_variants) > 0,
+            "off_target_activity": concerning_off_target_count > 0,
             "guide_sequence": edit_info.get("guide", "N/A"),
             "off_target_sites_checked": off_target_sites_checked,
             "off_target_hits": len(off_target_variants),
+            "concerning_off_target_hits": concerning_off_target_count,
             "off_target_variants": off_target_variants,
             "offtarget_sites": offtarget_sites,
             "integration_stats": integration_stats,
@@ -1313,7 +1318,42 @@ class ReportGenerator:
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
 
+        # Mark variants that appear in concerning variant lists
+        all_variants = self._mark_concerning_variants(all_variants, sample_data)
+
         return all_variants, len(offtarget_sites), offtarget_sites
+
+    def _mark_concerning_variants(self, variants: List[Dict[str, Any]], sample_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Mark variants that appear in the concerning variant lists."""
+        # Build a set of concerning variant identifiers for quick lookup
+        concerning_ids = set()
+
+        # Add small variants if they exist
+        if "small_variants" in sample_data:
+            for var in sample_data["small_variants"]:
+                # Use chrom:pos as identifier for small variants
+                chrom = var.get("CHROM", "")
+                pos = var.get("POS", "")
+                if chrom and pos:
+                    concerning_ids.add(f"{chrom}:{pos}")
+
+        # Add structural variants if they exist
+        if "structural_variants" in sample_data:
+            for var in sample_data["structural_variants"]:
+                # Use chrom:start for structural variants
+                chrom = var.get("SV_chrom", "")
+                pos = var.get("SV_start", "")
+                if chrom and pos:
+                    concerning_ids.add(f"{chrom}:{pos}")
+
+        # Mark each variant if it's concerning
+        for variant in variants:
+            chrom = variant.get("chrom", "")
+            pos = variant.get("pos", "")
+            variant_id = f"{chrom}:{pos}"
+            variant["is_concerning"] = variant_id in concerning_ids
+
+        return variants
 
     def _parse_variant_lines(self, lines: List[str]) -> List[Dict[str, Any]]:
         """Parse variant lines from bcftools output."""
@@ -1342,6 +1382,7 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants

@@ -9,6 +9,9 @@
 			flex-direction: column;
 			align-items: center;
 		}
+		section p {
+            white-space: pre-line;
+        }
 		.result-good {
 			color: #155724;
 		}
@@ -131,28 +134,23 @@
 		{% if edit_info.has_expected_edit %}
 		<section id="qc-status">
 			<h2>Quality Control Status</h2>
+			<h3>On-Target Edit QC</h3>
+			{% if qc_status.on_target == 'PASS' %}
+			<p class="result-good">✓ PASS</p>
+			{% elif qc_status.on_target == 'FAIL' %}
+			<p class="result-bad">✗ FAIL</p>
+			{% else %}
+			<p class="result-warning">? {{ qc_status.on_target }}</p>
+			{% endif %}
 
-			<div class="qc-status">
-				<h3>On-Target Edit QC</h3>
-				{% if qc_status.on_target == 'PASS' %}
-				<p class="result-good">✓ PASS</p>
-				{% elif qc_status.on_target == 'FAIL' %}
-				<p class="result-bad">✗ FAIL</p>
-				{% else %}
-				<p class="result-warning">? {{ qc_status.on_target }}</p>
-				{% endif %}
-			</div>
-
-			<div class="qc-status">
-				<h3>Off-Target Activity QC</h3>
-				{% if qc_status.off_target == 'NONE FOUND' %}
-				<p class="result-good">✓ NONE FOUND</p>
-				{% elif qc_status.off_target == 'POSSIBLE OFF-TARGET ACTIVITY' %}
-				<p class="result-bad">⚠ POSSIBLE OFF-TARGET ACTIVITY</p>
-				{% else %}
-				<p class="result-warning">? {{ qc_status.off_target }}</p>
-				{% endif %}
-			</div>
+			<h3>Off-Target Activity QC</h3>
+			{% if qc_status.off_target == 'NONE FOUND' %}
+			<p class="result-good">✓ NONE FOUND</p>
+			{% elif qc_status.off_target == 'POSSIBLE OFF-TARGET ACTIVITY' %}
+			<p class="result-bad">⚠ POSSIBLE OFF-TARGET ACTIVITY</p>
+			{% else %}
+			<p class="result-warning">? {{ qc_status.off_target }}</p>
+			{% endif %}
 		</section>
 		{% endif %}
 

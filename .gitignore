@@ -16,5 +16,5 @@ wgs_backlog_results/
 CLAUDE.md
 .claude/
 
-
+*.egg-info
 __pycache__/

@@ -9,6 +9,9 @@
 			flex-direction: column;
 			align-items: center;
 		}
+		section p {
+            white-space: pre-line;
+        }
         .result-good {
             color: #155724;
         }
@@ -31,6 +34,7 @@
         table {
             border-collapse: collapse;
             margin: 20px 0;
+            white-space: initial;
         }
         th, td {
             border: 1px solid #ddd;
@@ -68,11 +72,12 @@
         /* tabbed content */
         .tabs {
             display: block;
-            list-style: none; 
+            list-style: none;
             margin: 0;
             padding: 0;
-            width: 100%;  
-            font-family: sans-serif
+            width: 100%;
+            font-family: sans-serif;
+            white-space: initial;
         }
         .tabs li {
             display: inline-block;
@@ -88,22 +93,22 @@
             border-bottom: 0;
             border-radius: 3px 3px 0 0;
         }
-        .tabs .tab-content {  
+        .tabs .tab-content {
             display: none;
             overflow: hidden;
             position: absolute;
-            width: 100%;  
+            width: 100%;
             left: 0;
             border-top: 2px solid black;
         }
-        .tabs [id^="tab"]:checked + label {   
+        .tabs [id^="tab"]:checked + label {
             background-color: black;
             color: #fff;
         }
         .tabs [id^="tab"]:checked ~ [id^="tab-content"] {
             display: block;
         }
-        
+
         /* Details/summary styling for SV accordion */
         .sv-accordion {
             width: 100%;
@@ -169,7 +174,7 @@
 				break-inside: avoid;
 				break-after: auto;
 			}
-			
+
 			/* Always show details content in print */
 			.tabs li {
 				display: table;
@@ -190,7 +195,7 @@
 		<h1>Concerning Genomic Variants</h1>
         <table>
             <tr>
-                <th>Parent SV variants filtered
+                <th>Parent SVs filtered
                 <td>{{ sample.parent_sv_filtered | default('N/A') }}
             </tr>
             <tr>
@@ -206,13 +211,15 @@
                 <td>{{ sample.structural_variants | length }}
             </tr>
         </table>
-        
+
         <ul class=tabs>
             <li><input id=tab-snv type=radio name=variant-tabs checked>
                 <label for=tab-snv>Small Variants</label>
                 <div id=tab-content-snv class=tab-content>
-                    <p>Variants are ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and up to 1000 HIGH or MODERATE variants are shown.</p>
-                    <p><em>Note: Variants are filtered to exclude those predicted as "tolerated" by SIFT or "benign" by PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
+                    <p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase.
+                    Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).  Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.  Variants are normalized with Truvari, and parent variants are removed according to Truvari consistency results.
+                    Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
+                    <em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
                     <table>
 					  <thead>
                         <tr>
@@ -251,7 +258,7 @@
                                 {% else %}
                                     {{ variant.Gene | default('N/A') }}
                                 {% endif %}
-                            
+
                             <td>{{ variant.Amino_acids | default('N/A') }}
                             <td>
                                 {% if variant.Existing_variation and variant.Existing_variation != '' %}
@@ -270,7 +277,7 @@
                                 {% else %}
                                     N/A
                                 {% endif %}
-                            
+
                         </tr>
                         {% else %}
                         <tr>
@@ -281,11 +288,13 @@
                     </table>
                 </div>
             </li>
-            
+
             <li><input id=tab-sv type=radio name=variant-tabs>
                 <label for=tab-sv>SVs</label>
                 <div id=tab-content-sv class=tab-content>
-                  <p>Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score >= 0.30 are shown.</p>
+                  <p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.  Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.  These variant sources are merged and phased with Hiphase.
+                  Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.  Variants are normalized with Truvari, and parent variants are removed according to Truvari consistency results.  Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.
+                  Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score &ge; 0.30 are shown.</p>
                   <table>
 					<thead>
                     <tr>
@@ -321,7 +330,7 @@
 						{% else %}
 							{{ variant.Gene_name | default('N/A') }}
 						{% endif %}
-                      
+
                       <td>{{ variant.ACMG_class | default('N/A') }}
                       <td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
                       <td>{{ variant.LOEUF_bin | default('N/A') }}
