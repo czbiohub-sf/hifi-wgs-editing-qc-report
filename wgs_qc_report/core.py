@@ -1,32 +1,33 @@
 """Main ReportGenerator class for WGS QC report generation."""
 
+import csv
 import json
+import logging
 import os
 import shutil
-import logging
-import csv
 from pathlib import Path
-from typing import Dict, List, Any, Optional
-from jinja2 import Environment, FileSystemLoader
+from typing import Any, Optional
+
 import matplotlib
+from jinja2 import Environment, FileSystemLoader
 
 matplotlib.use("Agg")
+from datetime import datetime
+
 import matplotlib.pyplot as plt
 import polars as pl
-from datetime import datetime
 
 from . import __version__
 from .config import (
-    THRESHOLDS,
-    MIN_COVERAGE,
+    FILE_COPY_CONFIG,
     INTEGRATION_PASS_THRESHOLD,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
-    FILE_COPY_CONFIG,
+    MIN_COVERAGE,
     REPORT_GENERATORS,
-    CHROMOSOMES_TO_PLOT,
+    THRESHOLDS,
 )
-from .utils import BcftoolsHelper, file_exists, PlotCache
+from .utils import BcftoolsHelper, PlotCache, file_exists
 
 
 class ReportGenerator:
@@ -64,13 +65,13 @@ class ReportGenerator:
         template_dir = Path(__file__).parent.parent / "templates"
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir))
 
-    def _load_json(self, filename: str) -> Dict:
+    def _load_json(self, filename: str) -> dict:
         """Load and parse JSON file."""
         filepath = self.pipeline_dir / filename
         if not filepath.exists():
             raise FileNotFoundError(f"Required file not found: {filepath}")
 
-        with open(filepath, "r") as f:
+        with open(filepath) as f:
             return json.load(f)
 
     def _rewrite_path(self, path: str) -> str:
@@ -127,7 +128,7 @@ class ReportGenerator:
             self.logger.warning(f"Error accessing {key}[{sample_idx}]")
             return default
 
-    def extract_sample_data(self, sample_idx: int) -> Dict[str, Any]:
+    def extract_sample_data(self, sample_idx: int) -> dict[str, Any]:
         """Extract all relevant data for a sample."""
         sample = self.samples[sample_idx]
 
@@ -210,7 +211,7 @@ class ReportGenerator:
 
         return data
 
-    def _extract_ccs_stats(self, ccs_stats_files: List[str]) -> Dict[str, Any]:
+    def _extract_ccs_stats(self, ccs_stats_files: list[str]) -> dict[str, Any]:
         """Extract CCS statistics from JSON report files."""
         if not ccs_stats_files:
             return {}
@@ -232,7 +233,7 @@ class ReportGenerator:
                 continue
 
             try:
-                with open(ccs_path, "r") as f:
+                with open(ccs_path) as f:
                     ccs_data = json.load(f)
 
                 # Extract key metrics from attributes
@@ -268,7 +269,7 @@ class ReportGenerator:
 
         return combined_stats
 
-    def _calculate_parent_filtering_stats(self, sample_data: Dict[str, Any]) -> Dict[str, Any]:
+    def _calculate_parent_filtering_stats(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Calculate statistics about parent variant filtering."""
         sample_id = sample_data.get("sample_id", "")
 
@@ -291,7 +292,7 @@ class ReportGenerator:
             return 0
 
         try:
-            with open(report_file, "r") as f:
+            with open(report_file) as f:
                 in_file_section = False
                 for line in f:
                     if line.startswith("#File\tNumCalls"):
@@ -315,7 +316,7 @@ class ReportGenerator:
 
     def _parse_small_variants(
         self, variant_file: str, max_variants: int = None, mosdepth_bed: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Parse small variants from TSV file.
 
         Args:
@@ -335,7 +336,7 @@ class ReportGenerator:
 
         variants = []
         try:
-            with open(variant_file, "r") as f:
+            with open(variant_file) as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 for i, row in enumerate(reader):
                     if i >= max_variants:
@@ -382,7 +383,7 @@ class ReportGenerator:
 
     def _parse_structural_variants(
         self, variant_file: str, max_variants: int = None, sample_idx: int = 0, mosdepth_bed: str = ""
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Parse structural variants from TSV file.
 
         Args:
@@ -403,7 +404,7 @@ class ReportGenerator:
 
         variants = []
         try:
-            with open(variant_file, "r") as f:
+            with open(variant_file) as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 for i, row in enumerate(reader):
                     if i >= max_variants:
@@ -451,7 +452,7 @@ class ReportGenerator:
 
         return variants
 
-    def _parse_ccg_ranked_variants(self, ccg_file: str, sample_idx: int = 0) -> Dict[str, List[Dict[str, Any]]]:
+    def _parse_ccg_ranked_variants(self, ccg_file: str, sample_idx: int = 0) -> dict[str, list[dict[str, Any]]]:
         """Parse CCG ranked structural variants TSV and group by AnnotSV_ID."""
         if not file_exists(ccg_file):
             self.logger.warning(f"CCG ranked variants file not found: {ccg_file}")
@@ -459,7 +460,7 @@ class ReportGenerator:
 
         ccg_variants = {}
         try:
-            with open(ccg_file, "r") as f:
+            with open(ccg_file) as f:
                 reader = csv.DictReader(f, delimiter="\t")
                 for row in reader:
                     annotsv_id = row.get("AnnotSV_ID", "")
@@ -493,9 +494,7 @@ class ReportGenerator:
 
         return ccg_variants
 
-    def _query_mosdepth_region(
-        self, chrom: str, pos: int, ref: str, alt: str, mosdepth_bed: str
-    ) -> Optional[float]:
+    def _query_mosdepth_region(self, chrom: str, pos: int, ref: str, alt: str, mosdepth_bed: str) -> Optional[float]:
         """Query mosdepth bed file for average depth in variant region using tabix.
 
         Args:
@@ -631,9 +630,7 @@ class ReportGenerator:
                         mosdepth_depth = self._query_mosdepth_region(chrom, pos_int, ref, alt, mosdepth_bed)
                         if mosdepth_depth is not None:
                             depth = mosdepth_depth
-                            self.logger.debug(
-                                f"Using mosdepth fallback for {chrom}:{pos}: depth={depth}"
-                            )
+                            self.logger.debug(f"Using mosdepth fallback for {chrom}:{pos}: depth={depth}")
                     except ValueError:
                         self.logger.debug(f"Invalid position for mosdepth query: {pos}")
 
@@ -721,7 +718,7 @@ class ReportGenerator:
 
         return f"resources/plots/{plot_name}.png"
 
-    def _copy_data_files(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> Dict[str, str]:
+    def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
         """Copy all data files to report directory using configuration."""
         file_mapping = {}
         sample_id = sample_data["sample_id"]
@@ -773,10 +770,9 @@ class ReportGenerator:
                         if idx_dest:
                             file_mapping[config["key"] + "_index"] = idx_dest
 
-
         return file_mapping
 
-    def generate_read_qc_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
+    def generate_read_qc_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate read QC HTML report for a sample."""
         template = self.jinja_env.get_template("read-qc-template.html.jinja")
 
@@ -813,15 +809,14 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def generate_variant_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
+    def generate_variant_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
 
-        snv_plot = ""
         snv_plot_path = self._safe_get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
         if snv_plot_path:
             snv_plot_path = self._rewrite_path(snv_plot_path)
-            snv_plot = self._copy_plot_file(
+            self._copy_plot_file(
                 snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution"
             )
 
@@ -835,7 +830,7 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> List[str]:
+    def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> list[str]:
         """Generate per-chromosome CNV rectangle plots using matplotlib."""
         if not file_exists(cnv_bedgraph_path):
             self.logger.warning(f"CNV bedgraph file not found: {cnv_bedgraph_path}")
@@ -940,8 +935,12 @@ class ReportGenerator:
                     linewidth=1,
                     label="Normal (CN=2)",
                 )
-                duprect_handle = plt.Rectangle((0,0), 0, 3, facecolor="blue", alpha=0.7, edgecolor="blue", label="Duplication")
-                delrect_handle = plt.Rectangle((0,0), 0, 3, facecolor="red", alpha=0.7, edgecolor="red", label="Deletion")
+                duprect_handle = plt.Rectangle(
+                    (0, 0), 0, 3, facecolor="blue", alpha=0.7, edgecolor="blue", label="Duplication"
+                )
+                delrect_handle = plt.Rectangle(
+                    (0, 0), 0, 3, facecolor="red", alpha=0.7, edgecolor="red", label="Deletion"
+                )
 
                 # Set axis properties
                 ax.set_xlim(0, chrom_df["end"].max())
@@ -980,7 +979,7 @@ class ReportGenerator:
             self.logger.error(f"Error generating CNV plots for {sample_id}: {e}")
             return []
 
-    def extract_cnv_data(self, sample_idx: int) -> Dict[str, Any]:
+    def extract_cnv_data(self, sample_idx: int) -> dict[str, Any]:
         """Extract CNV data for a sample."""
         sample_data = self.extract_sample_data(sample_idx)
 
@@ -1005,7 +1004,7 @@ class ReportGenerator:
 
         return sample_data
 
-    def _parse_cnv_summary(self, summary_json_path: str) -> Dict[str, Any]:
+    def _parse_cnv_summary(self, summary_json_path: str) -> dict[str, Any]:
         """Parse CNV summary statistics from sv_copynum_summary JSON."""
         default_summary = {
             "total_calls": 0,
@@ -1018,7 +1017,7 @@ class ReportGenerator:
             return default_summary
 
         try:
-            with open(summary_json_path, "r") as f:
+            with open(summary_json_path) as f:
                 data = json.load(f)
 
             total_calls = 0
@@ -1028,7 +1027,7 @@ class ReportGenerator:
 
             # Iterate through chromosomes and count CNV regions
             chromosomes = data.get("chromosomes", {})
-            for chrom, chrom_data in chromosomes.items():
+            for _chrom, chrom_data in chromosomes.items():
                 bases_per_cn = chrom_data.get("bases_per_copy_number", {})
 
                 # Count deletions (CN < 2) and duplications (CN > 2)
@@ -1054,7 +1053,7 @@ class ReportGenerator:
             self.logger.warning(f"Error parsing CNV summary {summary_json_path}: {e}")
             return default_summary
 
-    def generate_edit_validation_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> Dict[str, Any]:
+    def generate_edit_validation_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, Any]:
         """Generate edit validation HTML report for a sample and return QC status."""
         template = self.jinja_env.get_template("edit-validation-template.html.jinja")
 
@@ -1074,7 +1073,7 @@ class ReportGenerator:
             self.logger.warning(f"Expected edit file not found: {expect_edit_path}")
             return {"report_path": None, "qc_status": qc_status}
 
-        with open(expect_edit_path, "r") as f:
+        with open(expect_edit_path) as f:
             expect_edit_data = json.load(f)
 
         # Get edit QC TSV path
@@ -1147,7 +1146,7 @@ class ReportGenerator:
 
         return {"report_path": str(output_file), "qc_status": qc_status}
 
-    def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> Dict[str, Any]:
+    def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> dict[str, Any]:
         """
         Analyze read-level CRISPR integration from edit_qc_wide_faithful TSV.
 
@@ -1253,7 +1252,7 @@ class ReportGenerator:
                 "faithful_percentage": 0.0,
             }
 
-    def _check_faithful_integration(self, parts_data: Dict[str, Dict], target_len: int) -> bool:
+    def _check_faithful_integration(self, parts_data: dict[str, dict], target_len: int) -> bool:
         """
         Check if a read shows faithful integration based on CRISPR parts.
 
@@ -1305,7 +1304,7 @@ class ReportGenerator:
                             pass  # Can't parse, assume it's OK
 
         # Criterion 3: Check coverage >= 0.980 for found parts
-        for part_name, part_data in parts_data.items():
+        for _part_name, part_data in parts_data.items():
             if part_data["num_hits"] > 0:
                 if part_data["cov"] < MIN_COVERAGE:
                     return False
@@ -1321,8 +1320,8 @@ class ReportGenerator:
         return True
 
     def _process_expected_edit(
-        self, edit: Dict[str, Any], sample_data: Dict[str, Any], edit_qc_tsv: str = None
-    ) -> Dict[str, Any]:
+        self, edit: dict[str, Any], sample_data: dict[str, Any], edit_qc_tsv: str = None
+    ) -> dict[str, Any]:
         """Process expected edit and find matching variants."""
         target = edit["target"]
         edit_info = edit["edit"]
@@ -1380,12 +1379,12 @@ class ReportGenerator:
 
     def _search_variants_in_region(
         self,
-        sample_data: Dict[str, Any],
+        sample_data: dict[str, Any],
         vcf_file_key: str,
         chrom: str,
         start: int,
         end: int,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Search for variants in a genomic region using bcftools."""
         vcf_file = sample_data.get(vcf_file_key)
         if not file_exists(vcf_file):
@@ -1398,7 +1397,7 @@ class ReportGenerator:
             self.logger.error(f"Error searching variants in region {chrom}:{start}-{end}: {e}")
             return []
 
-    def _search_off_target_variants(self, sample_data: Dict[str, Any], vcf_file_key: str, bed_file: Path) -> tuple:
+    def _search_off_target_variants(self, sample_data: dict[str, Any], vcf_file_key: str, bed_file: Path) -> tuple:
         """Search for variants in off-target regions defined by BED file."""
         small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
         sv_vcf = sample_data.get("parent_filtered_sv_vcf")
@@ -1411,7 +1410,7 @@ class ReportGenerator:
         all_variants = []
 
         try:
-            with open(bed_file, "r") as f:
+            with open(bed_file) as f:
                 for line in f:
                     line = line.strip()
                     if not line or line.startswith("#"):
@@ -1454,7 +1453,9 @@ class ReportGenerator:
 
         return all_variants, len(offtarget_sites), offtarget_sites
 
-    def _mark_concerning_variants(self, variants: List[Dict[str, Any]], sample_data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _mark_concerning_variants(
+        self, variants: list[dict[str, Any]], sample_data: dict[str, Any]
+    ) -> list[dict[str, Any]]:
         """Mark variants that appear in the concerning variant lists."""
         # Build a set of concerning variant identifiers for quick lookup
         concerning_ids = set()
@@ -1484,7 +1485,7 @@ class ReportGenerator:
 
         return variants
 
-    def _parse_variant_lines(self, lines: List[str]) -> List[Dict[str, Any]]:
+    def _parse_variant_lines(self, lines: list[str]) -> list[dict[str, Any]]:
         """Parse variant lines from bcftools output."""
         variants = []
         for line in lines:
@@ -1518,10 +1519,10 @@ class ReportGenerator:
 
     def generate_summary_report(
         self,
-        sample_data: Dict[str, Any],
+        sample_data: dict[str, Any],
         sample_report_dir: Path,
-        qc_status: Dict[str, str],
-        report_files: List[Dict[str, str]],
+        qc_status: dict[str, str],
+        report_files: list[dict[str, str]],
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
@@ -1534,7 +1535,7 @@ class ReportGenerator:
             expect_edit_path = self.pipeline_dir / expect_edit_file
             if expect_edit_path.exists():
                 try:
-                    with open(expect_edit_path, "r") as f:
+                    with open(expect_edit_path) as f:
                         expect_edit_data = json.load(f)
 
                     edits = expect_edit_data.get("edits", [])
@@ -1567,7 +1568,7 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def generate_cnv_report(self, sample_data: Dict[str, Any], sample_report_dir: Path) -> str:
+    def generate_cnv_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
         template = self.jinja_env.get_template("cnv-report-template.html.jinja")
 
@@ -1602,7 +1603,7 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def generate_sample_reports(self) -> List[str]:
+    def generate_sample_reports(self) -> list[str]:
         """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []

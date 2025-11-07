@@ -2,9 +2,9 @@
 
 import os
 import subprocess
-from pathlib import Path
-from typing import List, Optional
 from contextlib import contextmanager
+from pathlib import Path
+from typing import Optional
 
 
 def file_exists(path: Optional[str]) -> bool:
@@ -16,7 +16,7 @@ class BcftoolsHelper:
     """Utility class for bcftools operations."""
 
     @staticmethod
-    def run_bcftools_view(vcf_file: str, extra_args: List[str] = None) -> str:
+    def run_bcftools_view(vcf_file: str, extra_args: list[str] = None) -> str:
         """Run bcftools view with common arguments."""
         cmd = ["bcftools", "view", "-H"]
         if extra_args:
@@ -40,7 +40,7 @@ class BcftoolsHelper:
             return 0
 
     @staticmethod
-    def search_region(vcf_file: str, chrom: str, start: int, end: int) -> List[str]:
+    def search_region(vcf_file: str, chrom: str, start: int, end: int) -> list[str]:
         """Search variants in genomic region."""
         with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
             region = f"{chrom}:{start}-{end}"
@@ -48,7 +48,7 @@ class BcftoolsHelper:
             return [line for line in output.strip().split("\n") if line.strip()]
 
     @staticmethod
-    def search_bed_regions(vcf_file: str, bed_file: str) -> List[str]:
+    def search_bed_regions(vcf_file: str, bed_file: str) -> list[str]:
         """Search variants in BED file regions."""
         with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
             output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ["-R", bed_file])
@@ -83,7 +83,7 @@ class PlotCache:
         return force_regenerate or not plot_file.exists()
 
     @staticmethod
-    def get_existing_plots(plots_dir: Path, pattern: str, force_regenerate: bool) -> List[str]:
+    def get_existing_plots(plots_dir: Path, pattern: str, force_regenerate: bool) -> list[str]:
         """Get list of existing plots matching pattern."""
         if force_regenerate:
             return []
