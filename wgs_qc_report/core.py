@@ -313,8 +313,19 @@ class ReportGenerator:
 
         return 0
 
-    def _parse_small_variants(self, variant_file: str, max_variants: int = None) -> List[Dict[str, Any]]:
-        """Parse small variants from TSV file."""
+    def _parse_small_variants(
+        self, variant_file: str, max_variants: int = None, mosdepth_bed: str = ""
+    ) -> List[Dict[str, Any]]:
+        """Parse small variants from TSV file.
+
+        Args:
+            variant_file: Path to variants TSV file
+            max_variants: Maximum number of variants to parse
+            mosdepth_bed: Path to mosdepth bed file for depth fallback
+
+        Returns:
+            List of variant dictionaries
+        """
         if not file_exists(variant_file):
             self.logger.warning(f"Small variants file not found: {variant_file}")
             return []
@@ -338,13 +349,20 @@ class ReportGenerator:
 
                     format_field = row.get("FORMAT", "")
                     sample_field = row.get("sample", "")
-                    genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
+                    chrom = row.get("CHROM", "")
+                    pos = row.get("POS", "")
+                    ref = row.get("REF", "")
+                    alt = row.get("ALT", "")
+
+                    genotype, depth, vaf = self._parse_variant_format(
+                        format_field, sample_field, chrom, pos, ref, alt, mosdepth_bed
+                    )
 
                     variant = {
-                        "CHROM": row.get("CHROM", ""),
-                        "POS": row.get("POS", ""),
-                        "REF": row.get("REF", ""),
-                        "ALT": row.get("ALT", ""),
+                        "CHROM": chrom,
+                        "POS": pos,
+                        "REF": ref,
+                        "ALT": alt,
                         "genotype": genotype,
                         "depth": depth,
                         "vaf": vaf,
@@ -363,9 +381,19 @@ class ReportGenerator:
         return variants
 
     def _parse_structural_variants(
-        self, variant_file: str, max_variants: int = None, sample_idx: int = 0
+        self, variant_file: str, max_variants: int = None, sample_idx: int = 0, mosdepth_bed: str = ""
     ) -> List[Dict[str, Any]]:
-        """Parse structural variants from TSV file."""
+        """Parse structural variants from TSV file.
+
+        Args:
+            variant_file: Path to structural variants TSV file
+            max_variants: Maximum number of variants to parse
+            sample_idx: Sample index for identifying sample column
+            mosdepth_bed: Path to mosdepth bed file for depth fallback
+
+        Returns:
+            List of variant dictionaries
+        """
         if not file_exists(variant_file):
             self.logger.warning(f"Structural variants file not found: {variant_file}")
             return []
@@ -384,16 +412,25 @@ class ReportGenerator:
                     format_field = row.get("FORMAT", "")
                     sample_id = self.samples[sample_idx]["sample_id"] if sample_idx < len(self.samples) else ""
                     sample_values = row.get(sample_id, "")
-                    genotype, depth, vaf = self._parse_variant_format(format_field, sample_values)
+
+                    # Extract variant location for mosdepth fallback
+                    chrom = row.get("SV_chrom", "")
+                    pos = row.get("SV_start", "")
+                    ref = row.get("REF", "")
+                    alt = row.get("ALT", "")
+
+                    genotype, depth, vaf = self._parse_variant_format(
+                        format_field, sample_values, chrom, pos, ref, alt, mosdepth_bed
+                    )
 
                     variant = {
                         "AnnotSV_ID": row.get("AnnotSV_ID", ""),
-                        "SV_chrom": row.get("SV_chrom", ""),
-                        "SV_start": row.get("SV_start", ""),
+                        "SV_chrom": chrom,
+                        "SV_start": pos,
                         "SV_length": row.get("SV_length", ""),
                         "SV_type": row.get("SV_type", ""),
-                        "REF": row.get("REF", ""),
-                        "ALT": row.get("ALT", ""),
+                        "REF": ref,
+                        "ALT": alt,
                         "depth": depth,
                         "genotype": genotype,
                         "vaf": vaf,
@@ -456,8 +493,95 @@ class ReportGenerator:
 
         return ccg_variants
 
-    def _parse_variant_format(self, format_field: str, sample_field: str) -> tuple:
-        """Parse FORMAT and sample fields to extract genotype, depth, and VAF."""
+    def _query_mosdepth_region(
+        self, chrom: str, pos: int, ref: str, alt: str, mosdepth_bed: str
+    ) -> Optional[float]:
+        """Query mosdepth bed file for average depth in variant region using tabix.
+
+        Args:
+            chrom: Chromosome
+            pos: Position (1-based)
+            ref: Reference allele
+            alt: Alternate allele
+            mosdepth_bed: Path to mosdepth bed file (must be bgzipped and indexed)
+
+        Returns:
+            Average depth for the region, or None if unavailable
+        """
+        if not mosdepth_bed or not file_exists(mosdepth_bed):
+            return None
+
+        # Calculate variant length - for deletions use ref length, for insertions treat as single position
+        var_len = len(ref) if len(ref) > len(alt) else 1
+
+        # Query the variant region (1-based coordinates for tabix)
+        # For single position variants, query that position
+        # For longer variants, query the span of the variant
+        start_pos = pos
+        end_pos = pos + var_len - 1 if var_len > 1 else pos
+
+        try:
+            import subprocess
+
+            # Use tabix to query the region, assume "chr" naming (wrong if ref update)
+            cmd = ["tabix", mosdepth_bed, f"chr{chrom}:{start_pos}-{end_pos}"]
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+
+            if result.returncode != 0:
+                self.logger.debug(f"tabix query failed for chr{chrom}:{start_pos}-{end_pos}")
+                return None
+
+            if not result.stdout.strip():
+                self.logger.debug(f"No depth data found for chr{chrom}:{start_pos}-{end_pos}")
+                return None
+
+            # Parse the BED output and calculate average depth
+            # Format: chrom start end depth
+            depths = []
+            for line in result.stdout.strip().split("\n"):
+                fields = line.split("\t")
+                if len(fields) >= 4:
+                    try:
+                        depth_val = float(fields[3])
+                        depths.append(depth_val)
+                    except ValueError:
+                        continue
+
+            if depths:
+                avg_depth = sum(depths) / len(depths)
+                return round(avg_depth, 2)
+
+        except (subprocess.TimeoutExpired, FileNotFoundError) as e:
+            self.logger.debug(f"Error querying mosdepth: {e}")
+        except Exception as e:
+            self.logger.debug(f"Unexpected error querying mosdepth: {e}")
+
+        return None
+
+    def _parse_variant_format(
+        self,
+        format_field: str,
+        sample_field: str,
+        chrom: str = "",
+        pos: str = "",
+        ref: str = "",
+        alt: str = "",
+        mosdepth_bed: str = "",
+    ) -> tuple:
+        """Parse FORMAT and sample fields to extract genotype, depth, and VAF.
+
+        Args:
+            format_field: VCF FORMAT field
+            sample_field: Sample-specific values
+            chrom: Chromosome (for mosdepth fallback)
+            pos: Position (for mosdepth fallback)
+            ref: Reference allele (for mosdepth fallback)
+            alt: Alternate allele (for mosdepth fallback)
+            mosdepth_bed: Path to mosdepth bed file (for depth fallback)
+
+        Returns:
+            Tuple of (genotype, depth, vaf)
+        """
         genotype = "N/A"
         depth = "N/A"
         vaf = "N/A"
@@ -488,6 +612,30 @@ class ReportGenerator:
                     except (ValueError, ZeroDivisionError) as e:
                         self.logger.debug(f"Error calculating VAF: {e}")
                         vaf = "N/A"
+                elif ad_field and ad_field != "N/A":
+                    try:
+                        ad_values = ad_field.split(",")
+                        depth = sum(int(val) for val in ad_values[0:] if val.isdigit())
+
+                        if len(ad_values) >= 2:
+                            alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
+                            vaf = round(alt_depth / depth, 3)
+                    except (ValueError, ZeroDivisionError) as e:
+                        self.logger.debug(f"Error calculating VAF: {e}")
+                        vaf = "N/A"
+
+                # Fallback to mosdepth if DP and AD are both unavailable
+                if depth == "N/A" and mosdepth_bed and chrom and pos:
+                    try:
+                        pos_int = int(pos)
+                        mosdepth_depth = self._query_mosdepth_region(chrom, pos_int, ref, alt, mosdepth_bed)
+                        if mosdepth_depth is not None:
+                            depth = mosdepth_depth
+                            self.logger.debug(
+                                f"Using mosdepth fallback for {chrom}:{pos}: depth={depth}"
+                            )
+                    except ValueError:
+                        self.logger.debug(f"Invalid position for mosdepth query: {pos}")
 
         except Exception as e:
             self.logger.debug(f"Error parsing variant format: {e}")
@@ -526,33 +674,6 @@ class ReportGenerator:
                 length = max(ref_len, alt_len)
 
         return length, var_type
-
-    def extract_variant_data(self, sample_idx: int) -> Dict[str, Any]:
-        """Extract variant data for a sample."""
-        sample_data = self.extract_sample_data(sample_idx)
-
-        sample_data["sample_idx"] = sample_idx
-        sample_data["expect_edit"] = self.samples[sample_idx].get("expected_edit")
-
-        sample_data["small_variants"] = self._parse_small_variants(sample_data.get("small_variants_concerning"))
-
-        ccg_data = self._parse_ccg_ranked_variants(
-            sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
-        )
-
-        sample_data["structural_variants"] = self._parse_structural_variants(
-            sample_data.get("structural_variants_concerning"),
-            sample_idx=sample_idx,
-        )
-
-        for variant in sample_data["structural_variants"]:
-            annotsv_id = variant.get("AnnotSV_ID", "")
-            if annotsv_id in ccg_data:
-                variant["ccg_details"] = ccg_data[annotsv_id]
-
-        sample_data.update(self._calculate_parent_filtering_stats(sample_data))
-
-        return sample_data
 
     def _create_report_directories(self, sample_report_dir: Path) -> None:
         """Create complete report directory structure."""
@@ -631,14 +752,27 @@ class ReportGenerator:
 
                 if config.get("has_index"):
                     idx_ext = config.get("index_ext", ".tbi")
-                    idx_path = source_path + idx_ext
+
+                    # Try to get index path from outputs.json first
+                    idx_path = None
+                    if "output_key" in config:
+                        idx_output_key = config["output_key"] + "_index"
+                        idx_path = self._safe_get_output(
+                            idx_output_key, sample_idx if config.get("use_sample_idx") else -1
+                        )
+                        if idx_path:
+                            idx_path = self._rewrite_path(idx_path)
+
                     if file_exists(idx_path):
                         idx_dest_pattern = dest_pattern + idx_ext
                         if "{basename}" in config["dest_pattern"]:
-                            idx_dest_pattern = dest_pattern.replace(
-                                os.path.basename(source_path), os.path.basename(idx_path)
-                            )
-                        self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
+                            idx_dest_pattern = config["dest_pattern"].replace("{basename}", os.path.basename(idx_path))
+                            idx_dest_pattern = idx_dest_pattern.replace("{sample_id}", sample_id)
+                            idx_dest_pattern = idx_dest_pattern.replace("{father_id}", father_id)
+                        idx_dest = self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
+                        if idx_dest:
+                            file_mapping[config["key"] + "_index"] = idx_dest
+
 
         return file_mapping
 
@@ -1033,7 +1167,6 @@ class ReportGenerator:
             }
 
         try:
-            # Read TSV file
             df = pl.read_csv(edit_qc_tsv_path, separator="\t")
 
             # Find columns for this edit
@@ -1085,7 +1218,6 @@ class ReportGenerator:
             for row in df.iter_rows(named=True):
                 target_len = row.get("target_len", 0)
 
-                # Get part data
                 parts_data = {}
                 for part in part_names:
                     col_base = f"{edit_prefix}_{part}"
@@ -1096,7 +1228,6 @@ class ReportGenerator:
                         "hit_coords": row.get(f"{col_base}_hit_coordinates", ""),
                     }
 
-                # Check integration criteria
                 is_faithful = self._check_faithful_integration(parts_data, target_len)
 
                 if is_faithful:
@@ -1328,7 +1459,6 @@ class ReportGenerator:
         # Build a set of concerning variant identifiers for quick lookup
         concerning_ids = set()
 
-        # Add small variants if they exist
         if "small_variants" in sample_data:
             for var in sample_data["small_variants"]:
                 # Use chrom:pos as identifier for small variants
@@ -1337,7 +1467,6 @@ class ReportGenerator:
                 if chrom and pos:
                     concerning_ids.add(f"{chrom}:{pos}")
 
-        # Add structural variants if they exist
         if "structural_variants" in sample_data:
             for var in sample_data["structural_variants"]:
                 # Use chrom:start for structural variants
@@ -1421,7 +1550,6 @@ class ReportGenerator:
                 except Exception as e:
                     self.logger.warning(f"Error reading expected edit file: {e}")
 
-        # Prepare template context
         context = {
             "sample": sample_data,
             "edit_info": edit_info,
@@ -1430,11 +1558,9 @@ class ReportGenerator:
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-        # Render template
         html_content = template.render(context)
         html_content = self._add_version_metadata(html_content)
 
-        # Write to file
         output_file = sample_report_dir / "summary.html"
         with open(output_file, "w") as f:
             f.write(html_content)
@@ -1459,7 +1585,6 @@ class ReportGenerator:
             sample_data.get("cnv_bedgraph"), sample_data["sample_id"], sample_report_dir
         )
 
-        # Prepare template context
         context = {
             "sample": sample_data,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
@@ -1468,11 +1593,9 @@ class ReportGenerator:
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
 
-        # Render template
         html_content = template.render(context)
         html_content = self._add_version_metadata(html_content)
 
-        # Write to file
         output_file = sample_report_dir / "cnv-report.html"
         with open(output_file, "w") as f:
             f.write(html_content)
@@ -1485,7 +1608,10 @@ class ReportGenerator:
         generated_reports = []
 
         for sample_idx in range(len(self.samples)):
-            sample_data = self.extract_variant_data(sample_idx)
+            # Extract basic sample data first (without parsing variants)
+            sample_data = self.extract_sample_data(sample_idx)
+            sample_data["sample_idx"] = sample_idx
+            sample_data["expect_edit"] = self.samples[sample_idx].get("expected_edit")
             sample_id = sample_data["sample_id"]
 
             self.logger.info(f"Generating reports for sample: {sample_id}")
@@ -1495,18 +1621,40 @@ class ReportGenerator:
             sample_report_dir.mkdir(exist_ok=True)
             self._create_report_directories(sample_report_dir)
 
-            # Copy data files
+            # Copy data files first
             try:
                 file_mapping = self._copy_data_files(sample_data, sample_report_dir)
                 self.logger.info(f"Copied {len(file_mapping)} data files to report directory")
+
+                # Update sample_data with destination paths for files that need to be queried
+                if "depth_bed" in file_mapping:
+                    sample_data["mosdepth_region_bed"] = str(sample_report_dir / file_mapping["depth_bed"])
             except Exception as e:
                 self.logger.error(f"Error copying data files for {sample_id}: {e}")
+
+            # Now parse variants with the destination mosdepth bed path
+            mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+            sample_data["small_variants"] = self._parse_small_variants(
+                sample_data.get("small_variants_concerning"), mosdepth_bed=mosdepth_bed
+            )
+            ccg_data = self._parse_ccg_ranked_variants(
+                sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
+            )
+            sample_data["structural_variants"] = self._parse_structural_variants(
+                sample_data.get("structural_variants_concerning"),
+                sample_idx=sample_idx,
+                mosdepth_bed=mosdepth_bed,
+            )
+            for variant in sample_data["structural_variants"]:
+                annotsv_id = variant.get("AnnotSV_ID", "")
+                if annotsv_id in ccg_data:
+                    variant["ccg_details"] = ccg_data[annotsv_id]
+            sample_data.update(self._calculate_parent_filtering_stats(sample_data))
 
             # Track generated report files for summary
             report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
 
-            # Generate reports based on configuration
             for report_config in REPORT_GENERATORS:
                 # Check if report should be generated
                 if not report_config.get("required", True):
@@ -1515,13 +1663,11 @@ class ReportGenerator:
                         continue
 
                 try:
-                    # Prepare data for the report generator
                     if report_config.get("needs_cnv_data"):
                         data = self.extract_cnv_data(sample_idx)
                     else:
                         data = sample_data
 
-                    # Call the report generation method
                     method = getattr(self, report_config["method"])
                     result = method(data, sample_report_dir)
 

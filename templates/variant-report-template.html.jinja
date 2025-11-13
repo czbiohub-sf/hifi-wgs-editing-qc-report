@@ -330,7 +330,6 @@
 						{% else %}
 							{{ variant.Gene_name | default('N/A') }}
 						{% endif %}
-
                       <td>{{ variant.ACMG_class | default('N/A') }}
                       <td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
                       <td>{{ variant.LOEUF_bin | default('N/A') }}
@@ -350,7 +349,16 @@
 					{% for detail in variant.ccg_details %}
 					<tr class=genedetails>
                       <td class=cell-hide>
-                      <td>{{ detail.Gene_name | default('N/A') }}
+                      <td>
+						{% if detail.Gene_name %}
+							{% if detail.Gene_name.startswith('LOC') %}
+								<a href="https://www.ncbi.nlm.nih.gov/gene/{{ detail.Gene_name[3:] }}" target="_blank">{{ detail.Gene_name }}</a>
+							{% else %}
+								<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ detail.Gene_name }}" target="_blank">{{ detail.Gene_name }}</a>
+							{% endif %}
+						{% else %}
+							{{ detail.Gene_name | default('N/A') }}
+						{% endif %}
                       <td>{{ detail.Location | default('N/A') }}
                       <td>{{ detail.Frameshift | default('N/A') }}
                       <td>{{ detail.Overlapped_CDS_length | default('N/A') }}
