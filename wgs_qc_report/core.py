@@ -1603,12 +1603,15 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def generate_sample_reports(self) -> list[str]:
+    def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
         """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []
 
-        for sample_idx in range(len(self.samples)):
+        if sample_indexes is None:
+            sample_indexes = range(len(self.samples))
+
+        for sample_idx in sample_indexes:
             # Extract basic sample data first (without parsing variants)
             sample_data = self.extract_sample_data(sample_idx)
             sample_data["sample_idx"] = sample_idx
