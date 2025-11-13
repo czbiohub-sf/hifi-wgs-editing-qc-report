@@ -13,7 +13,7 @@ THRESHOLDS = {
 }
 
 # Integration and variant limits
-MIN_COVERAGE = 0.980  # Minimum coverage for "faithful" CRISPR integration
+MIN_COVERAGE = 0.975  # Minimum coverage for "faithful" CRISPR integration
 INTEGRATION_PASS_THRESHOLD = 80  # Percent faithful integrations required for QC PASS
 
 MAX_SMALL_VARIANTS = 1000000  # Maximum small variants to parse

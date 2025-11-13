@@ -731,17 +731,17 @@ class ReportGenerator:
 
     def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
         """Determine if parent quality warning should be shown.
-        
+
         Warning is shown when:
         - No parent sample is specified, OR
         - Parent sample has mean depth < 20x
         """
         parent_sample_id = self._find_parent_sample_id(sample_data)
-        
+
         # No parent specified
         if not parent_sample_id:
             return True
-        
+
         # Find parent sample index and check depth
         for idx, sample in enumerate(self.samples):
             if sample["sample_id"] == parent_sample_id:
@@ -754,7 +754,7 @@ class ReportGenerator:
                     except (ValueError, TypeError):
                         return True
                 break
-        
+
         return False
 
     def _copy_plot_file(self, source_path: str, sample_report_dir: Path, plot_name: str) -> str:
@@ -869,9 +869,7 @@ class ReportGenerator:
         snv_plot_path = self._safe_get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
         if snv_plot_path:
             snv_plot_path = self._rewrite_path(snv_plot_path)
-            self._copy_plot_file(
-                snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution"
-            )
+            self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
         context = {
             "sample": sample_data,
@@ -1206,18 +1204,20 @@ class ReportGenerator:
         """
         Analyze read-level CRISPR integration from edit_qc_wide_faithful TSV.
 
-        Integration criteria:
-        1. Each part must have num_hits == 1 or 0 (if at read end)
-        2. If num_hits == 0, other parts must be within part_len bases of read end
-        3. Coverage >= 0.980 for all found parts
-        4. If both left_HA and right_HA present, payload MUST be present
+        Categorizes reads into:
+        1. Faithful integration: left_HA + payload + right_HA with HDR template
+        2. Failed integration: left_HA + right_HA + WT_template (no payload)
+        3. Misintegration: partial/multiple occurrences of parts
+        4. Insufficient evidence: parts too close to read ends
         """
         if not file_exists(edit_qc_tsv_path):
             self.logger.warning(f"Edit QC TSV not found: {edit_qc_tsv_path}")
             return {
                 "total_reads": 0,
                 "faithful_integration": 0,
+                "failed_integration": 0,
                 "misintegration": 0,
+                "insufficient_evidence": 0,
                 "faithful_percentage": 0.0,
             }
 
@@ -1225,49 +1225,33 @@ class ReportGenerator:
             df = pl.read_csv(edit_qc_tsv_path, separator="\t")
 
             # Find columns for this edit
-            part_names = ["HDR_template", "left_HA", "payload", "right_HA"]
+            part_names = ["HDR_template", "WT_template", "left_HA", "payload", "right_HA"]
             edit_prefix = edit_id.replace(" ", "_").replace("-", "_")
 
-            # Check if columns exist
-            expected_cols = []
-            for part in part_names:
-                col_base = f"{edit_prefix}_{part}"
-                expected_cols.extend(
-                    [
-                        f"{col_base}_len",
-                        f"{col_base}_cov",
-                        f"{col_base}_num_hits",
-                        f"{col_base}_hit_coordinates",
-                    ]
-                )
-
-            # Verify columns exist
+            # Detect actual edit prefix if columns don't match
             df_cols = set(df.columns)
-            missing_cols = [col for col in expected_cols if col not in df_cols]
-            if missing_cols:
-                self.logger.warning(f"Missing expected columns: {missing_cols[:3]}... (showing first 3)")
-                # Try to find matching columns with different edit ID
-                # Look for any columns ending with the part names
-                found_prefix = None
+            test_col = f"{edit_prefix}_HDR_template_len"
+            if test_col not in df_cols:
                 for col in df_cols:
                     if "_HDR_template_len" in col:
-                        found_prefix = col.split("_HDR_template_len")[0]
+                        edit_prefix = col.split("_HDR_template_len")[0]
+                        self.logger.info(f"Using detected edit prefix: {edit_prefix}")
                         break
-
-                if found_prefix:
-                    self.logger.info(f"Using detected edit prefix: {found_prefix}")
-                    edit_prefix = found_prefix
                 else:
                     return {
                         "total_reads": len(df),
                         "faithful_integration": 0,
-                        "misintegration": len(df),
+                        "failed_integration": 0,
+                        "misintegration": 0,
+                        "insufficient_evidence": len(df),
                         "faithful_percentage": 0.0,
                     }
 
             total_reads = len(df)
             faithful_count = 0
+            failed_count = 0
             misintegration_count = 0
+            insufficient_count = 0
 
             # Analyze each read
             for row in df.iter_rows(named=True):
@@ -1276,26 +1260,37 @@ class ReportGenerator:
                 parts_data = {}
                 for part in part_names:
                     col_base = f"{edit_prefix}_{part}"
+                    # Handle None and empty string for numeric fields
+                    len_val = row.get(f"{col_base}_len")
+                    cov_val = row.get(f"{col_base}_cov")
+                    hits_val = row.get(f"{col_base}_num_hits")
+
                     parts_data[part] = {
-                        "len": row.get(f"{col_base}_len", 0) or 0,
-                        "cov": row.get(f"{col_base}_cov", 0) or 0,
-                        "num_hits": row.get(f"{col_base}_num_hits", 0) or 0,
-                        "hit_coords": row.get(f"{col_base}_hit_coordinates", ""),
+                        "len": int(len_val) if len_val not in (None, "", 0) else 0,
+                        "cov": float(cov_val) if cov_val not in (None, "", 0) else 0.0,
+                        "num_hits": int(hits_val) if hits_val not in (None, "", 0) else 0,
+                        "hit_coords": row.get(f"{col_base}_hit_coordinates", "") or "",
                     }
 
-                is_faithful = self._check_faithful_integration(parts_data, target_len)
-
-                if is_faithful:
+                category = self._categorize_integration(parts_data, target_len)
+                print(row["target_name"], category)
+                if category == "faithful":
                     faithful_count += 1
-                else:
+                elif category == "failed":
+                    failed_count += 1
+                elif category == "misintegration":
                     misintegration_count += 1
+                else:  # insufficient
+                    insufficient_count += 1
 
             faithful_percentage = (faithful_count / total_reads * 100) if total_reads > 0 else 0.0
 
             return {
                 "total_reads": total_reads,
                 "faithful_integration": faithful_count,
+                "failed_integration": failed_count,
                 "misintegration": misintegration_count,
+                "insufficient_evidence": insufficient_count,
                 "faithful_percentage": round(faithful_percentage, 2),
             }
 
@@ -1304,76 +1299,200 @@ class ReportGenerator:
             return {
                 "total_reads": 0,
                 "faithful_integration": 0,
+                "failed_integration": 0,
                 "misintegration": 0,
+                "insufficient_evidence": 0,
                 "faithful_percentage": 0.0,
             }
 
-    def _check_faithful_integration(self, parts_data: dict[str, dict], target_len: int) -> bool:
+    def _categorize_integration(self, parts_data: dict[str, dict], target_len: int) -> str:
         """
-        Check if a read shows faithful integration based on CRISPR parts.
+        Categorize a read based on CRISPR part integration evidence.
 
-        Criteria:
-        1. num_hits == 1 or 0 for all parts
-        2. If num_hits == 0, check if part could be off read end
-        3. cov >= MIN_COVERAGE for all found parts
-        4. If both HAs present, payload MUST be present
+        Returns: "faithful", "failed", "misintegration", or "insufficient"
         """
-        # Criterion 1 & 2: Check num_hits
-        for part_name, part_data in parts_data.items():
-            num_hits = part_data["num_hits"]
+        GAP_TOLERANCE = 25
 
-            # Must be exactly 0 or 1
-            if num_hits > 1:
+        left_ha = parts_data.get("left_HA", {})
+        right_ha = parts_data.get("right_HA", {})
+        payload = parts_data.get("payload", {})
+        hdr_template = parts_data.get("HDR_template", {})
+
+        # Misintegration: any part has > 1 hit
+        for part_name, part in parts_data.items():
+            if "template" not in part_name.lower() and part.get("num_hits", 0) > 1:
+                return "misintegration"
+
+        # Parse coordinates
+        left_coords = self._parse_coords(left_ha.get("hit_coords", ""))
+        right_coords = self._parse_coords(right_ha.get("hit_coords", ""))
+        payload_coords = self._parse_coords(payload.get("hit_coords", ""))
+        hdr_coords = self._parse_coords(hdr_template.get("hit_coords", ""))
+
+        # Get strand from any available part
+        strand_coord = hdr_coords or left_coords or payload_coords or right_coords
+        is_negative = strand_coord["strand"] == "-" if strand_coord else False
+
+        # Failed integration: both arms present with <50bp gap AND no payload
+        if (
+            left_coords
+            and right_coords
+            and left_ha.get("cov", 0) >= MIN_COVERAGE
+            and right_ha.get("cov", 0) >= MIN_COVERAGE
+            and not (payload_coords and payload.get("cov", 0) >= MIN_COVERAGE)
+        ):
+            if is_negative:
+                gap = right_coords["start"] - left_coords["end"]
+            else:
+                gap = right_coords["start"] - left_coords["end"]
+            if gap < 50:
+                return "failed"
+
+        # Faithful: payload + at least one arm with good coverage
+        if payload_coords and payload.get("cov", 0) >= MIN_COVERAGE:
+            has_left = left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE
+            has_right = right_coords and right_ha.get("cov", 0) >= MIN_COVERAGE
+
+            if has_left or has_right:
+                # Check order expectations
+                if self._check_integration_order(left_coords, payload_coords, right_coords, is_negative, GAP_TOLERANCE):
+                    if has_left and has_right:
+                        return "faithful"
+
+                    # Missing arm excused if offcut or covered by HDR template
+                    hdr_has_good_cov = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
+
+                    if has_left and not has_right:
+                        offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                        hdr_excuses = hdr_has_good_cov and hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                        if offcut or hdr_excuses:
+                            return "faithful"
+
+                    if has_right and not has_left:
+                        offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
+                        # HDR excuses missing left_HA if it extends beyond payload to cover left_HA region
+                        if is_negative:
+                            # Negative: left_HA should be after payload
+                            hdr_excuses = (
+                                hdr_has_good_cov and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
+                            )
+                        else:
+                            # Positive: left_HA should be before payload
+                            hdr_excuses = (
+                                hdr_has_good_cov and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                            )
+                        if offcut or hdr_excuses:
+                            return "faithful"
+
+        # Insufficient: one arm present but other parts would be offcut
+        if left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not right_coords:
+            if self._would_parts_be_offcut_from_arm(
+                left_coords,
+                "left",
+                payload.get("len", 0),
+                right_ha.get("len", 0),
+                target_len,
+                is_negative,
+                GAP_TOLERANCE,
+            ):
+                return "insufficient"
+
+        if right_coords and right_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not left_coords:
+            offcut_result = self._would_parts_be_offcut_from_arm(
+                right_coords,
+                "right",
+                payload.get("len", 0),
+                left_ha.get("len", 0),
+                target_len,
+                is_negative,
+                GAP_TOLERANCE,
+            )
+            if offcut_result:
+                return "insufficient"
+
+        # Insufficient: payload partially offcut with appropriate coverage for observed length
+        if payload_coords and payload.get("cov", 0) < MIN_COVERAGE:
+            observed_len = payload_coords["end"] - payload_coords["start"]
+            expected_cov = observed_len / payload.get("len", 1)
+            if abs(payload.get("cov", 0) - expected_cov) < 0.05:  # Coverage matches observed length
+                at_boundary = (
+                    payload_coords["start"] < GAP_TOLERANCE or payload_coords["end"] > target_len - GAP_TOLERANCE
+                )
+                if at_boundary:
+                    return "insufficient"
+
+        return "misintegration"
+
+    def _check_integration_order(
+        self,
+        left_coords: Optional[dict],
+        payload_coords: dict,
+        right_coords: Optional[dict],
+        is_negative: bool,
+        gap_tol: int,
+    ) -> bool:
+        """Check if parts follow expected order based on strand direction."""
+        if is_negative:
+            # Negative strand: right_HA, payload, left_HA
+            if right_coords and payload_coords["start"] - right_coords["end"] > gap_tol:
                 return False
-
-            # If 0 hits, verify it could be off the read end
-            if num_hits == 0:
-                part_len = part_data["len"]
-                # Check if other parts' coordinates suggest this part is off the end
-                # If part length > distance from end of read, it's acceptable
-                # This is a simplified check - real implementation might parse coordinates
-                if part_len > 0:
-                    # If part has non-zero length but no hits, check if it's plausibly missing
-                    # Look at hit coordinates of other parts
-                    other_coords = []
-                    for other_part, other_data in parts_data.items():
-                        if other_part != part_name and other_data["hit_coords"]:
-                            other_coords.append(other_data["hit_coords"])
-
-                    # If we have coordinates from other parts, check distance to read end
-                    if other_coords and target_len > 0:
-                        # Parse last coordinate to see if part could extend beyond read
-                        try:
-                            # Format: "0-750:12778-13528:+"
-                            last_coord = other_coords[-1]
-                            if ":" in last_coord:
-                                parts_coords = last_coord.split(":")
-                                if len(parts_coords) >= 2:
-                                    dest_range = parts_coords[1]
-                                    if "-" in dest_range:
-                                        dest_end = int(dest_range.split("-")[1])
-                                        distance_to_end = target_len - dest_end
-                                        # If distance to end < part length, part could be truncated
-                                        if distance_to_end >= part_len:
-                                            return False  # Part should have been found
-                        except (ValueError, IndexError):
-                            pass  # Can't parse, assume it's OK
-
-        # Criterion 3: Check coverage >= 0.980 for found parts
-        for _part_name, part_data in parts_data.items():
-            if part_data["num_hits"] > 0:
-                if part_data["cov"] < MIN_COVERAGE:
-                    return False
-
-        # Criterion 4: If both HAs present, payload MUST be present
-        left_ha_present = parts_data["left_HA"]["num_hits"] > 0
-        right_ha_present = parts_data["right_HA"]["num_hits"] > 0
-        payload_present = parts_data["payload"]["num_hits"] > 0
-
-        if left_ha_present and right_ha_present and not payload_present:
-            return False
-
+            if left_coords and left_coords["start"] - payload_coords["end"] > gap_tol:
+                return False
+        else:
+            # Positive strand: left_HA, payload, right_HA
+            if left_coords and payload_coords["start"] - left_coords["end"] > gap_tol:
+                return False
+            if right_coords and right_coords["start"] - payload_coords["end"] > gap_tol:
+                return False
         return True
+
+    def _would_parts_be_offcut_from_arm(
+        self,
+        arm_coords: dict,
+        arm_type: str,
+        payload_len: int,
+        other_arm_len: int,
+        target_len: int,
+        is_negative: bool,
+        gap_tol: int,
+    ) -> bool:
+        """Check if missing parts would fall off template end given one arm present."""
+        # Negative strand: right_HA, payload, left_HA order on template
+        # Positive strand: left_HA, payload, right_HA order on template
+
+        if arm_type == "left":
+            if is_negative:
+                # Negative: left is 3' end, parts before it toward template start
+                available = arm_coords["start"]
+            else:
+                # Positive: left is 5' end, parts after it toward template end
+                available = target_len - arm_coords["end"]
+        else:  # right arm
+            if is_negative:
+                # Negative: right is 5' end, parts after it toward template end
+                available = target_len - arm_coords["end"]
+            else:
+                # Positive: right is 3' end, parts before it toward template start
+                available = arm_coords["start"]
+
+        return available < payload_len + other_arm_len + gap_tol
+
+    def _parse_coords(self, coords_str: str) -> Optional[dict]:
+        """Parse coordinate string: 'query_start-query_end:target_start-target_end:strand'"""
+        if not coords_str:
+            return None
+        try:
+            parts = coords_str.split(":")
+            if len(parts) >= 2:
+                target_coords = parts[1].split("-")
+                return {
+                    "start": int(target_coords[0]),
+                    "end": int(target_coords[1]),
+                    "strand": parts[2] if len(parts) > 2 else "+",
+                }
+        except (ValueError, IndexError):
+            pass
+        return None
 
     def _process_expected_edit(
         self, edit: dict[str, Any], sample_data: dict[str, Any], edit_qc_tsv: str = None
@@ -1629,12 +1748,30 @@ class ReportGenerator:
         """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
         # HG38 chromosome sizes
         chrom_sizes = {
-            "chr1": 248956422, "chr2": 242193529, "chr3": 198295559, "chr4": 190214555,
-            "chr5": 181538259, "chr6": 170805979, "chr7": 159345973, "chr8": 145138636,
-            "chr9": 138394717, "chr10": 133797422, "chr11": 135086622, "chr12": 133275309,
-            "chr13": 114364328, "chr14": 107043718, "chr15": 101991189, "chr16": 90338345,
-            "chr17": 83257441, "chr18": 80373285, "chr19": 58617616, "chr20": 64444167,
-            "chr21": 46709983, "chr22": 50818468, "chrX": 156040895, "chrY": 57227415,
+            "chr1": 248956422,
+            "chr2": 242193529,
+            "chr3": 198295559,
+            "chr4": 190214555,
+            "chr5": 181538259,
+            "chr6": 170805979,
+            "chr7": 159345973,
+            "chr8": 145138636,
+            "chr9": 138394717,
+            "chr10": 133797422,
+            "chr11": 135086622,
+            "chr12": 133275309,
+            "chr13": 114364328,
+            "chr14": 107043718,
+            "chr15": 101991189,
+            "chr16": 90338345,
+            "chr17": 83257441,
+            "chr18": 80373285,
+            "chr19": 58617616,
+            "chr20": 64444167,
+            "chr21": 46709983,
+            "chr22": 50818468,
+            "chrX": 156040895,
+            "chrY": 57227415,
         }
 
         if not file_exists(cnv_bedgraph_path):
@@ -1665,23 +1802,27 @@ class ReportGenerator:
                 size = end - start
 
                 chrom_size = chrom_sizes[chrom]
-                pct_of_chrom = (size / chrom_size * 100)
+                pct_of_chrom = size / chrom_size * 100
 
-                cnv_calls.append({
-                    "chrom": chrom,
-                    "start": start,
-                    "end": end,
-                    "size": size,
-                    "copy_number": copy_number,
-                    "pct_of_chrom": pct_of_chrom,
-                })
+                cnv_calls.append(
+                    {
+                        "chrom": chrom,
+                        "start": start,
+                        "end": end,
+                        "size": size,
+                        "copy_number": copy_number,
+                        "pct_of_chrom": pct_of_chrom,
+                    }
+                )
 
         except Exception as e:
             self.logger.error(f"Error parsing CNV calls from {cnv_bedgraph_path}: {e}")
 
         return cnv_calls
 
-    def _calculate_overlap_coverage(self, call: dict[str, Any], parent_calls: list[dict[str, Any]]) -> tuple[float, Optional[int]]:
+    def _calculate_overlap_coverage(
+        self, call: dict[str, Any], parent_calls: list[dict[str, Any]]
+    ) -> tuple[float, Optional[int]]:
         """Calculate maximum coverage of a CNV call by overlapping parent CNV calls.
 
         Returns:
