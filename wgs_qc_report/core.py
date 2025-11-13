@@ -1568,6 +1568,62 @@ class ReportGenerator:
 
         return str(output_file)
 
+    def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
+        """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
+        # HG38 chromosome sizes
+        chrom_sizes = {
+            "chr1": 248956422, "chr2": 242193529, "chr3": 198295559, "chr4": 190214555,
+            "chr5": 181538259, "chr6": 170805979, "chr7": 159345973, "chr8": 145138636,
+            "chr9": 138394717, "chr10": 133797422, "chr11": 135086622, "chr12": 133275309,
+            "chr13": 114364328, "chr14": 107043718, "chr15": 101991189, "chr16": 90338345,
+            "chr17": 83257441, "chr18": 80373285, "chr19": 58617616, "chr20": 64444167,
+            "chr21": 46709983, "chr22": 50818468, "chrX": 156040895, "chrY": 57227415,
+        }
+
+        if not file_exists(cnv_bedgraph_path):
+            return []
+
+        cnv_calls = []
+        try:
+            df = pl.read_csv(
+                cnv_bedgraph_path,
+                separator="\t",
+                has_header=False,
+                new_columns=["chrom", "start", "end", "copy_number"],
+            )
+
+            # Filter to non-diploid regions only
+            df = df.filter(pl.col("copy_number") != 2)
+
+            for row in df.iter_rows(named=True):
+                chrom = row["chrom"]
+                
+                # Skip non-main chromosomes
+                if chrom not in chrom_sizes:
+                    continue
+                
+                start = row["start"]
+                end = row["end"]
+                copy_number = row["copy_number"]
+                size = end - start
+
+                chrom_size = chrom_sizes[chrom]
+                pct_of_chrom = (size / chrom_size * 100)
+
+                cnv_calls.append({
+                    "chrom": chrom,
+                    "start": start,
+                    "end": end,
+                    "size": size,
+                    "copy_number": copy_number,
+                    "pct_of_chrom": pct_of_chrom,
+                })
+
+        except Exception as e:
+            self.logger.error(f"Error parsing CNV calls from {cnv_bedgraph_path}: {e}")
+
+        return cnv_calls
+
     def generate_cnv_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
         template = self.jinja_env.get_template("cnv-report-template.html.jinja")
@@ -1581,15 +1637,13 @@ class ReportGenerator:
                 f"{sample_data['sample_id']}.cnvpytor.manhattan",
             )
 
-        # Generate per-chromosome CNV plots from bedgraph
-        cnv_plots = self._generate_cnv_plots(
-            sample_data.get("cnv_bedgraph"), sample_data["sample_id"], sample_report_dir
-        )
+        # Parse CNV calls from bedgraph
+        cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
 
         context = {
             "sample": sample_data,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
-            "cnv_plots": cnv_plots,
+            "cnv_calls": cnv_calls,
             "cnv_summary": sample_data.get("cnv_summary", {}),
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         }
