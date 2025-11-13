@@ -88,6 +88,18 @@
 		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
 			display: block;
 		}
+		.warning-box {
+			background-color: #fff3cd;
+			border: 2px solid #ffc107;
+			border-radius: 5px;
+			padding: 15px;
+			margin: 20px 0;
+			color: #856404;
+		}
+		.warning-box strong {
+			display: block;
+			margin-bottom: 8px;
+		}
 	</style>
 </head>
 <body>
@@ -96,6 +108,13 @@
 			<h1>{{ sample.sample_id }} WGS Edit QC Report</h1>
 			<p><strong>Report Generated:</strong> {{ generation_date }}</p>
 		</section>
+
+		{% if show_parent_warning %}
+		<div class="warning-box">
+			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
+			<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample. Specifically, small, structural, and copy number variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
+		</div>
+		{% endif %}
 
 		<section id="sample-info">
 			<h2>Sample Information</h2>

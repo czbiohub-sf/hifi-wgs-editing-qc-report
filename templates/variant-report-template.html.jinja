@@ -158,6 +158,18 @@
             text-align: left;
             min-width: 60px;
         }
+		.warning-box {
+			background-color: #fff3cd;
+			border: 2px solid #ffc107;
+			border-radius: 5px;
+			padding: 15px;
+			margin: 20px 0;
+			color: #856404;
+		}
+		.warning-box strong {
+			display: block;
+			margin-bottom: 8px;
+		}
 		@media print {
 			#header,
 			#footer,
@@ -193,6 +205,15 @@
   <article id="concerning-variants">
 	<section id="variant-report" class="result">
 		<h1>Concerning Genomic Variants</h1>
+        <p>For copy number variant (CNV) tables, see: <a href="cnv-report.html">cnv-report.html</a></p>
+        
+		{% if show_parent_warning %}
+		<div class="warning-box">
+			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
+			<p>A parent sample was not specified or is too low quality. Specifically, small and structural variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
+		</div>
+		{% endif %}
+
         <table>
             <tr>
                 <th>Parent SVs filtered
