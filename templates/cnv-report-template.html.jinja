@@ -19,15 +19,15 @@
 			color: #721c24;
 		}
 		/* table styling */
-		td.val-good {
+        td.val-good, tr.val-good td {
 			background-color: #d4edda;
 		}
-		td.val-caution {
+		td.val-caution, tr.val-caution td {
 			background-color: #fff3cd;
 		}
-		td.val-bad {
-			background-color: #f8d7da;
-		}
+        td.val-bad, tr.val-bad td {
+            background-color: #f8d7da;
+        }
 		table tr {
 			text-align: left;
 		}
@@ -88,10 +88,29 @@
 		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
 			display: block;
 		}
+		.warning-box {
+			background-color: #fff3cd;
+			border: 2px solid #ffc107;
+			border-radius: 5px;
+			padding: 15px;
+			margin: 20px 0;
+			color: #856404;
+		}
+		.warning-box strong {
+			display: block;
+			margin-bottom: 8px;
+		}
 	</style>
 </head>
 <body>
 	<article id="cnv-report">
+		{% if show_parent_warning %}
+		<div class="warning-box">
+			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
+			<p>A parent sample was not specified or is too low quality. Interpretability of copy number may be limited without a high quality parent sample. Copy number variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
+		</div>
+		{% endif %}
+
 		<section id="sample-info" class="result">
 			<h1>Sample Information</h1>
 			<table>
@@ -151,23 +170,44 @@
 		</section>
 		{% endif %}
 
-		<section id="chromosome-plots" class="result">
-			<h1>Copy Number Variation by Chromosome</h1>
-			<p>Copy number plotted from CNVs called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
-			Copy number (CN) calibration assumes a diploid baseline (genome-wide CN=2, except sex chromosomes).  Blue indicates duplication, red indicates deletion.  Larger regions of CN variation may indicate karyotypic abnormality.
-			CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference (centromeres/telomeres) manifest as apparent deletions (CN=0).</p>
+		<section id="cnv-calls" class="result">
+			<h1>Copy Number Variation Calls</h1>
+			<p>Copy number calls from Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
+			Copy number (CN) calibration assumes a diploid baseline (genome-wide CN=2, except sex chromosomes). Larger regions of CN variation may indicate karyotypic abnormality.
+			CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference (centromeres/telomeres) manifest as apparent deletions (CN=0).
+			<strong>Calls affecting ≥15% of chromosome length are highlighted in red. CNVs with &lt;50% overlap with parent CNVs are highlighted in yellow.</strong></p>
 
-			{% for plot_path in cnv_plots %}
-			{% set filename = plot_path.split('/')[-1] %}
-			{% set chromosome = filename.split('_')[-2] %}
-			<div class=plot-ctn>
-				<h2>Chr{{ chromosome.replace('chr', '') }}</h2>
-				<img src="{{ plot_path }}" alt="Copy number plot for chromosome {{ chromosome.replace('chr', '') }}">
-			</div>
-			{% endfor %}
-
-			{% if not cnv_plots %}
-			<p>No HiFiCNV copy number plots available for this sample.</p>
+			{% if cnv_calls %}
+			<table>
+				<tr>
+					<th>Chromosome</th>
+					<th>Start</th>
+					<th>End</th>
+					<th>Size (bp)</th>
+					<th>Copy Number</th>
+					<th>% of Chromosome</th>
+					{% if parent_sample_id %}
+					<th>Parent CN</th>
+					<th>Parent Coverage</th>
+					{% endif %}
+				</tr>
+				{% for call in cnv_calls %}
+				<tr{% if call.pct_of_chrom >= 15.0 %} class="val-bad"{% elif call.parent_coverage is defined and call.parent_coverage < 50.0 %} class="val-caution"{% endif %}>
+					<td>{{ call.chrom }}</td>
+					<td>{{ call.start }}</td>
+					<td>{{ call.end }}</td>
+					<td>{{ call.size }}</td>
+					<td>{{ call.copy_number }}</td>
+					<td>{{ "%.2f" | format(call.pct_of_chrom) }}%</td>
+					{% if parent_sample_id %}
+					<td>{{ call.parent_copy_number if call.parent_copy_number != None else "" }}</td>
+					<td>{{ "%.1f" | format(call.parent_coverage) if call.parent_coverage is defined else "" }}%</td>
+					{% endif %}
+				</tr>
+				{% endfor %}
+			</table>
+			{% else %}
+			<p>No copy number variant calls available for this sample.</p>
 			{% endif %}
 		</section>
 	</article>

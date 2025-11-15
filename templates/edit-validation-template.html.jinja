@@ -19,10 +19,10 @@
             color: #721c24;
         }
         /* table styling */
-        td.val-good {
+        td.val-good, tr.val-good td {
 			background-color: #d4edda;
 		}
-		td.val-caution {
+		td.val-caution, tr.val-caution td {
 			background-color: #fff3cd;
 		}
         td.val-bad, tr.val-bad td {
@@ -112,6 +112,7 @@
 
         {% if integration_stats and integration_stats.total_reads > 0 %}
         <h2>Read-Level Integration Analysis</h2>
+        <p>Faithful integration was assessed by checking single-copy insertion and the correct arrangement of the 5′/3′ homology arms flanking the payload.</p>
         <table>
             <tr>
                 <th>Total Reads Analyzed</th>

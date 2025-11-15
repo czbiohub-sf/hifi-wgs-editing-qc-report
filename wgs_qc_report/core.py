@@ -704,6 +704,59 @@ class ReportGenerator:
             self.logger.warning(f"Error copying {source_path}: {e}")
             return ""
 
+    def _find_parent_sample_id(self, sample_data: dict[str, Any]) -> Optional[str]:
+        """Find appropriate parent sample ID, preferring same-sex parent."""
+        father_id = sample_data.get("father_id")
+        mother_id = sample_data.get("mother_id")
+        sample_sex = sample_data.get("sex", "").upper()
+
+        # If no parents, return None
+        if not father_id and not mother_id:
+            return None
+
+        # If only one parent, use that
+        if father_id and not mother_id:
+            return father_id
+        if mother_id and not father_id:
+            return mother_id
+
+        # If both parents exist, prefer same sex
+        if sample_sex == "MALE" and father_id:
+            return father_id
+        if sample_sex == "FEMALE" and mother_id:
+            return mother_id
+
+        # Default to father if sex unknown or doesn't match
+        return father_id
+
+    def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
+        """Determine if parent quality warning should be shown.
+        
+        Warning is shown when:
+        - No parent sample is specified, OR
+        - Parent sample has mean depth < 20x
+        """
+        parent_sample_id = self._find_parent_sample_id(sample_data)
+        
+        # No parent specified
+        if not parent_sample_id:
+            return True
+        
+        # Find parent sample index and check depth
+        for idx, sample in enumerate(self.samples):
+            if sample["sample_id"] == parent_sample_id:
+                parent_depth = self._safe_get_output("humanwgs_family.stat_depth_mean", idx)
+                if parent_depth:
+                    try:
+                        depth_value = float(parent_depth)
+                        if depth_value < 20.0:
+                            return True
+                    except (ValueError, TypeError):
+                        return True
+                break
+        
+        return False
+
     def _copy_plot_file(self, source_path: str, sample_report_dir: Path, plot_name: str) -> str:
         """Copy plot file to sample report directory and return relative path."""
         if not file_exists(source_path):
@@ -723,7 +776,7 @@ class ReportGenerator:
         file_mapping = {}
         sample_id = sample_data["sample_id"]
         sample_idx = sample_data.get("sample_idx", 0)
-        father_id = sample_data.get("father_id") or "parent"
+        parent_id = self._find_parent_sample_id(sample_data) or "parent"
 
         for config in FILE_COPY_CONFIG:
             if "output_key" in config:
@@ -741,7 +794,7 @@ class ReportGenerator:
             dest_pattern = config["dest_pattern"]
             dest_pattern = dest_pattern.replace("{basename}", os.path.basename(source_path))
             dest_pattern = dest_pattern.replace("{sample_id}", sample_id)
-            dest_pattern = dest_pattern.replace("{father_id}", father_id)
+            dest_pattern = dest_pattern.replace("{father_id}", parent_id)
 
             dest = self._copy_file_to_report(source_path, sample_report_dir, dest_pattern)
             if dest:
@@ -765,7 +818,7 @@ class ReportGenerator:
                         if "{basename}" in config["dest_pattern"]:
                             idx_dest_pattern = config["dest_pattern"].replace("{basename}", os.path.basename(idx_path))
                             idx_dest_pattern = idx_dest_pattern.replace("{sample_id}", sample_id)
-                            idx_dest_pattern = idx_dest_pattern.replace("{father_id}", father_id)
+                            idx_dest_pattern = idx_dest_pattern.replace("{father_id}", parent_id)
                         idx_dest = self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
                         if idx_dest:
                             file_mapping[config["key"] + "_index"] = idx_dest
@@ -820,7 +873,10 @@ class ReportGenerator:
                 snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution"
             )
 
-        context = {"sample": sample_data}
+        context = {
+            "sample": sample_data,
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
+        }
         html_content = template.render(context)
         html_content = self._add_version_metadata(html_content)
 
@@ -1557,6 +1613,7 @@ class ReportGenerator:
             "qc_status": qc_status,
             "report_files": report_files,
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
         }
 
         html_content = template.render(context)
@@ -1567,6 +1624,98 @@ class ReportGenerator:
             f.write(html_content)
 
         return str(output_file)
+
+    def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
+        """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
+        # HG38 chromosome sizes
+        chrom_sizes = {
+            "chr1": 248956422, "chr2": 242193529, "chr3": 198295559, "chr4": 190214555,
+            "chr5": 181538259, "chr6": 170805979, "chr7": 159345973, "chr8": 145138636,
+            "chr9": 138394717, "chr10": 133797422, "chr11": 135086622, "chr12": 133275309,
+            "chr13": 114364328, "chr14": 107043718, "chr15": 101991189, "chr16": 90338345,
+            "chr17": 83257441, "chr18": 80373285, "chr19": 58617616, "chr20": 64444167,
+            "chr21": 46709983, "chr22": 50818468, "chrX": 156040895, "chrY": 57227415,
+        }
+
+        if not file_exists(cnv_bedgraph_path):
+            return []
+
+        cnv_calls = []
+        try:
+            df = pl.read_csv(
+                cnv_bedgraph_path,
+                separator="\t",
+                has_header=False,
+                new_columns=["chrom", "start", "end", "copy_number"],
+            )
+
+            # Filter to non-diploid regions only
+            df = df.filter(pl.col("copy_number") != 2)
+
+            for row in df.iter_rows(named=True):
+                chrom = row["chrom"]
+
+                # Skip non-main chromosomes
+                if chrom not in chrom_sizes:
+                    continue
+
+                start = row["start"]
+                end = row["end"]
+                copy_number = row["copy_number"]
+                size = end - start
+
+                chrom_size = chrom_sizes[chrom]
+                pct_of_chrom = (size / chrom_size * 100)
+
+                cnv_calls.append({
+                    "chrom": chrom,
+                    "start": start,
+                    "end": end,
+                    "size": size,
+                    "copy_number": copy_number,
+                    "pct_of_chrom": pct_of_chrom,
+                })
+
+        except Exception as e:
+            self.logger.error(f"Error parsing CNV calls from {cnv_bedgraph_path}: {e}")
+
+        return cnv_calls
+
+    def _calculate_overlap_coverage(self, call: dict[str, Any], parent_calls: list[dict[str, Any]]) -> tuple[float, Optional[int]]:
+        """Calculate maximum coverage of a CNV call by overlapping parent CNV calls.
+
+        Returns:
+            Tuple of (coverage_percentage, parent_copy_number)
+            parent_copy_number is the CN of the maximally overlapping parent call, or None if no overlap
+        """
+        if not parent_calls:
+            return 0.0, None
+
+        call_chrom = call["chrom"]
+        call_start = call["start"]
+        call_end = call["end"]
+        call_size = call["size"]
+
+        max_overlap = 0
+        best_parent_cn = None
+
+        for parent_call in parent_calls:
+            # Only check same chromosome
+            if parent_call["chrom"] != call_chrom:
+                continue
+
+            # Calculate overlap
+            overlap_start = max(call_start, parent_call["start"])
+            overlap_end = min(call_end, parent_call["end"])
+
+            if overlap_start < overlap_end:
+                overlap_size = overlap_end - overlap_start
+                if overlap_size > max_overlap:
+                    max_overlap = overlap_size
+                    best_parent_cn = parent_call["copy_number"]
+
+        coverage_pct = (max_overlap / call_size * 100) if call_size > 0 else 0.0
+        return coverage_pct, best_parent_cn
 
     def generate_cnv_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
@@ -1581,17 +1730,42 @@ class ReportGenerator:
                 f"{sample_data['sample_id']}.cnvpytor.manhattan",
             )
 
-        # Generate per-chromosome CNV plots from bedgraph
-        cnv_plots = self._generate_cnv_plots(
-            sample_data.get("cnv_bedgraph"), sample_data["sample_id"], sample_report_dir
-        )
+        # Parse CNV calls from bedgraph
+        cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
+
+        # Find parent and calculate overlap coverage
+        parent_sample_id = self._find_parent_sample_id(sample_data)
+        parent_cnv_calls = []
+
+        if parent_sample_id:
+            # Find parent sample index
+            parent_idx = None
+            for idx, sample in enumerate(self.samples):
+                if sample["sample_id"] == parent_sample_id:
+                    parent_idx = idx
+                    break
+
+            if parent_idx is not None:
+                # Get parent CNV bedgraph
+                parent_cnv_bedgraph = self._safe_get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
+                if parent_cnv_bedgraph:
+                    parent_cnv_bedgraph = self._rewrite_path(parent_cnv_bedgraph)
+                    parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
+
+        # Calculate parent coverage and copy number for each CNV call
+        for call in cnv_calls:
+            parent_coverage, parent_cn = self._calculate_overlap_coverage(call, parent_cnv_calls)
+            call["parent_coverage"] = parent_coverage
+            call["parent_copy_number"] = parent_cn
 
         context = {
             "sample": sample_data,
+            "parent_sample_id": parent_sample_id,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
-            "cnv_plots": cnv_plots,
+            "cnv_calls": cnv_calls,
             "cnv_summary": sample_data.get("cnv_summary", {}),
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
         }
 
         html_content = template.render(context)
@@ -1603,12 +1777,15 @@ class ReportGenerator:
 
         return str(output_file)
 
-    def generate_sample_reports(self) -> list[str]:
+    def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
         """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []
 
-        for sample_idx in range(len(self.samples)):
+        if sample_indexes is None:
+            sample_indexes = range(len(self.samples))
+
+        for sample_idx in sample_indexes:
             # Extract basic sample data first (without parsing variants)
             sample_data = self.extract_sample_data(sample_idx)
             sample_data["sample_idx"] = sample_idx

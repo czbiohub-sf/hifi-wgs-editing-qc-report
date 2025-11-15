@@ -32,6 +32,12 @@ def main():
         action="store_true",
         help="Force regeneration of depth plots even if they exist",
     )
+    parser.add_argument(
+        "--sample-indexes",
+        type=int,
+        nargs="+",
+        help="Generate reports only for specified sample indexes (0-based, space-separated)",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
         "--version",
@@ -53,7 +59,7 @@ def main():
             version=__version__,
         )
 
-        reports = generator.generate_sample_reports()
+        reports = generator.generate_sample_reports(sample_indexes=args.sample_indexes)
 
         print(f"Generated {len(reports)} reports")
         for report in reports:
