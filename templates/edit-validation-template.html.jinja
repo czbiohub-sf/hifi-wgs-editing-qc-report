@@ -55,17 +55,43 @@
 			max-width: 100%;
 			height: auto;
 		}
-		@media print {
-			#header,
-			#footer,
-			#nav {
-				display: none !important;
+			@media print {
+				#header,
+				#footer,
+				#nav {
+					display: none !important;
+				}
+				section {
+					page-break-inside: avoid;
+					page-break-after: always;
+				}
+				.tipbtn {
+					display: none;
+				}
+				[role=tooltip] {
+					display: none;
+				}
 			}
-			section {
-				page-break-inside: avoid;
-				page-break-after: always;
+			[role=tooltip] {
+				display: none;
+				position: absolute;
+				background-color: #fff3cd;
+				border: 1px solid #ccc;
+				padding: 5px;
+				z-index: 100;
 			}
-		}
+			button.tipbtn {
+				background: none;
+				border: none;
+				color: #007bff;
+				cursor: pointer;
+				font-size: 1em;
+				padding: 0;
+				position: relative;
+			}
+			button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+				display: block;
+			}
 	</style>
   </head>
 
@@ -76,7 +102,7 @@
         <p><strong>Edit ID:</strong> {{ edit_id }}</p>
         {% endif %}
 
-        <h2>Variants at the intended edit site</h2>
+        <h2>Variants called at intended edit site</h2>
         <p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
         Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.</p>
         {% if edit_confirmed %}
@@ -93,7 +119,7 @@
                 <th>Change</th>
                 <th>Length</th>
                 <th>Type</th>
-                <th>Genotype</th>
+                <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>format: allele/allele&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = unknown phasing (e.g. 0/1)&#10;| = phased call (e.g. 1|0)</p></th>
             </tr>
             {% for variant in on_target_variants %}
             <tr>
@@ -111,34 +137,34 @@
         {% endif %}
 
         {% if integration_stats and integration_stats.total_reads > 0 %}
-        <h2>Read-Level Integration Analysis</h2>
-        <p>Integration outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
+        <h2>Read-Level Payload Integration Analysis</h2>
+        <p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
         <table>
             <tr>
                 <th>Total Reads Analyzed</th>
                 <td>{{ integration_stats.total_reads }}</td>
             </tr>
             <tr>
-                <th>Faithful Integration</th>
-                <td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% else %}val-bad{% endif %}">
+                <th>Faithful Edit</th>
+                <td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
                     {{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.total_reads * 100) }}%)
                 </td>
             </tr>
             <tr>
-                <th>Failed Integration</th>
-                <td class="{% if integration_stats.failed_integration == 0 %}val-good{% else %}val-caution{% endif %}">
+                <th>No Edit</th>
+                <td class="{% if integration_stats.failed_integration == 0 %}{% else %}val-caution{% endif %}">
                     {{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.total_reads * 100) }}%)
                 </td>
             </tr>
             <tr>
                 <th>Misintegration</th>
-                <td class="{% if integration_stats.misintegration == 0 %}val-good{% else %}val-bad{% endif %}">
+                <td class="{% if integration_stats.misintegration == 0 %}{% else %}val-bad{% endif %}">
                     {{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.total_reads * 100) }}%)
                 </td>
             </tr>
             <tr>
-                <th>Insufficient Evidence</th>
-                <td class="{% if integration_stats.insufficient_evidence == 0 %}val-good{% else %}val-caution{% endif %}">
+                <th>Inconclusive</th>
+                <td>
                     {{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}%)
                 </td>
             </tr>
@@ -146,10 +172,10 @@
 
         <h3>Integration Category Definitions</h3>
         <ul>
-            <li><strong>Faithful Integration:</strong> Correct arrangement with left_HA + payload + right_HA + HDR_template (single-copy, ≥97.5% coverage)</li>
-            <li><strong>Failed Integration:</strong> Left_HA + right_HA + WT_template present, but no payload (attempted integration that failed)</li>
-            <li><strong>Misintegration:</strong> Partial, multiple, or incorrect arrangement of CRISPR parts (unexpected integration pattern)</li>
-            <li><strong>Insufficient Evidence:</strong> Critical parts at read boundaries or missing (partial read observation, cannot determine outcome)</li>
+            <li><strong>Faithful Edit:</strong> HDR template match; single copy homology arms and payload present in correct order (≥97.5% coverage)</li>
+            <li><strong>No Edit:</strong> WT template match; evidence of single left and right homology arms but no payload</li>
+            <li><strong>Misintegration:</strong> Partial, multiple, missing, or misarrangement of homology arms and payload</li>
+            <li><strong>Inconclusive:</strong> Critical parts at read boundaries (partial read observation, cannot determine outcome)</li>
         </ul>
         {% endif %}
 
@@ -228,7 +254,7 @@
               <th>Change</th>
               <th>Length</th>
               <th>Type</th>
-              <th>Genotype</th>
+              <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>format: allele/allele&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = unknown phasing (e.g. 0/1)&#10;| = phased call (e.g. 1|0)</p></th>
               <th>Depth</th>
               <th>VAF</th>
           </tr>

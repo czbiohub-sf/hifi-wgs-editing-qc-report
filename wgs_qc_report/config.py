@@ -143,7 +143,7 @@ REPORT_GENERATORS = [
         "name": "Edit Validation Report",
         "method": "generate_edit_validation_report",
         "filename": "edit-validation.html",
-        "description": "CRISPR edit integration analysis and variant validation",
+        "description": "CRISPR edit integration and off-target analysis",
         "required": False,
         "condition": lambda sd: sd.get("expect_edit") is not None,
         "needs_sample_data": True,
