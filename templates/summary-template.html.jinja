@@ -105,7 +105,7 @@
 <body>
 	<article id="summary">
 		<section id="title">
-			<h1>{{ sample.sample_id }} WGS Edit QC Report</h1>
+			<h1>Whole Genome Sequencing-Based Genome Integrity and CRISPR Edit Report for Sample {{ sample.sample_id }}</h1>
 			<p><strong>Report Generated:</strong> {{ generation_date }}</p>
 		</section>
 
@@ -147,12 +147,16 @@
 					<th>Sequencing Depth</th>
 					<td>{{ sample.mean_depth | default('N/A') }}x</td>
 				</tr>
+				<tr>
+					<th>Median Read Length (bp)</th>
+					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}</td>
+				</tr>
 			</table>
 		</section>
 
 		{% if edit_info.has_expected_edit %}
 		<section id="qc-status">
-			<h2>Quality Control Status</h2>
+			<h2>CRISPR Edit QC Overview</h2>
 			<h3>On-Target Edit QC</h3>
 			{% if qc_status.on_target == 'PASS' %}
 			<p class="result-good">✓ PASS</p>
