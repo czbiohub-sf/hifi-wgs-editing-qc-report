@@ -177,7 +177,14 @@
 				display: none !important;
 			}
 			section {
-				break-after: page;
+				page-break-inside: avoid;
+				page-break-after: always;
+			}
+			.tipbtn {
+				display: none;
+			}
+			[role=tooltip] {
+				display: none;
 			}
 			tbody {
 				break-before: auto;
@@ -200,13 +207,33 @@
 				position: initial;
 			}
 		}
+		[role=tooltip] {
+			display: none;
+			position: absolute;
+			background-color: #fff3cd;
+			border: 1px solid #ccc;
+			padding: 5px;
+			z-index: 100;
+		}
+		button.tipbtn {
+			background: none;
+			border: none;
+			color: #007bff;
+			cursor: pointer;
+			font-size: 1em;
+			padding: 0;
+			position: relative;
+		}
+		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+			display: block;
+		}
 	</style>
   </head>
   <article id="concerning-variants">
 	<section id="variant-report" class="result">
 		<h1>Concerning Genomic Variants</h1>
         <p>For copy number variant (CNV) tables, see: <a href="cnv-report.html">cnv-report.html</a></p>
-        
+
 		{% if show_parent_warning %}
 		<div class="warning-box">
 			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
@@ -247,7 +274,7 @@
                             <th>Chrom
                             <th>Pos
                             <th>Change
-                            <th>Genotype
+                            <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>format: allele/allele&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = unknown phasing (e.g. 0/1)&#10;| = phased call (e.g. 1|0)</p>
                             <th>Depth
                             <th>VAF
                             <th>gnomAD AF
@@ -323,7 +350,7 @@
                       <th>Start
                       <th>Length
                       <th>Type
-                      <th>Genotype
+                      <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>format: allele/allele&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = unknown phasing (e.g. 0/1)&#10;| = phased call (e.g. 1|0)</p>
                       <th>Depth
                       <th>VAF
                       <th>Gene
