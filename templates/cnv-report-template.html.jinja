@@ -19,13 +19,13 @@
 			color: #721c24;
 		}
 		/* table styling */
-        td.val-good, tr.val-good td {
+        td.val-good, tr.val-good td, span.val-good {
 			background-color: #d4edda;
 		}
-		td.val-caution, tr.val-caution td {
+		td.val-caution, tr.val-caution td, span.val-caution {
 			background-color: #fff3cd;
 		}
-        td.val-bad, tr.val-bad td {
+        td.val-bad, tr.val-bad td, span.val-bad {
             background-color: #f8d7da;
         }
 		table tr {
@@ -152,7 +152,7 @@
 					<td>{{ cnv_summary.duplications }}</td>
 				</tr>
 				<tr>
-					<th>Total BP Affected</th>
+					<th>Total Length Affected</th>
 					<td>{{ cnv_summary.total_bp | int }}</td>
 				</tr>
 			</table>
@@ -175,7 +175,7 @@
 			<p>Copy number calls from Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
 			Copy number (CN) calibration assumes a diploid baseline (genome-wide CN=2, except sex chromosomes). Larger regions of CN variation may indicate karyotypic abnormality.
 			CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference (centromeres/telomeres) manifest as apparent deletions (CN=0).
-			<strong>Calls affecting ≥15% of chromosome length are highlighted in red. CNVs with &lt;50% overlap with parent CNVs are highlighted in yellow.</strong></p>
+			<strong>Calls affecting ≥15% of chromosome length are highlighted in <span class=val-bad>red</span>. CNVs with &lt;50% overlap with parent CNVs are highlighted in <span class=val-caution>yellow</span>.</strong></p>
 
 			{% if cnv_calls %}
 			<table>
@@ -185,10 +185,10 @@
 					<th>End</th>
 					<th>Size (bp)</th>
 					<th>Copy Number</th>
-					<th>% of Chromosome</th>
+					<th>% of Respective Chromosome</th>
 					{% if parent_sample_id %}
 					<th>Parent CN</th>
-					<th>Parent Coverage</th>
+					<th>% Overlap with Parent CNV</th>
 					{% endif %}
 				</tr>
 				{% for call in cnv_calls %}
