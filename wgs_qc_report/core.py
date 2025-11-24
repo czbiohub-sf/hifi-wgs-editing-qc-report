@@ -1567,12 +1567,32 @@ class ReportGenerator:
 
         concerning_off_target_count = sum(1 for v in off_target_variants if v.get("is_concerning", False))
 
+        # Determine off-target activity based on edit type
+        # For large INS/DEL edits: flag if any SVs found at off-target sites
+        # For SNV edits: flag if any SVs found OR concerning small variants found at off-target sites
+        off_target_activity = False
+        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"] 
+                                   for v in off_target_variants)
+        concerning_small_variants_found = any(v.get("is_concerning", False) and 
+                                             v.get("type") not in ["INS", "DEL", "DUP", "INV", "BND"]
+                                             for v in off_target_variants)
+        
+        if edit_type in ["INS", "DEL"] and payload_length >= 50:
+            # Large INS/DEL: flag if any SVs found
+            off_target_activity = sv_found_at_offtarget
+        elif edit_type == "SNV":
+            # SNV: flag if any SVs found OR concerning small variants found
+            off_target_activity = sv_found_at_offtarget or concerning_small_variants_found
+        else:
+            # Default/fallback: use concerning variant count
+            off_target_activity = concerning_off_target_count > 0
+
         return {
             "edit_id": edit_id,
             "edit_confirmed": edit_confirmed,
             "multiple_variants_found": multiple_variants_found,
             "on_target_variants": on_target_variants,
-            "off_target_activity": concerning_off_target_count > 0,
+            "off_target_activity": off_target_activity,
             "guide_sequence": edit_info.get("guide", "N/A"),
             "off_target_sites_checked": off_target_sites_checked,
             "off_target_hits": len(off_target_variants),
