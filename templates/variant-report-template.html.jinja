@@ -265,7 +265,8 @@
                 <label for=tab-snv>Small Variants</label>
                 <div id=tab-content-snv class=tab-content>
                     <p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase.
-                    Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).  Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.  Variants are normalized with Truvari, and parent variants are removed according to Truvari consistency results.
+                    Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).  Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.
+                    Normalized variants are filtered against variants shared by the parent sample if available.
                     Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
                     <em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
                     <table>
@@ -341,7 +342,8 @@
                 <label for=tab-sv>SVs</label>
                 <div id=tab-content-sv class=tab-content>
                   <p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.  Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.  These variant sources are merged and phased with Hiphase.
-                  Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.  Variants are normalized with Truvari, and parent variants are removed according to Truvari consistency results.  Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.
+                  Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.
+                  Normalized variants are filtered against variants shared by the parent sample if available.  Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.
                   Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score &ge; 0.30 are shown.</p>
                   <table>
 					<thead>
