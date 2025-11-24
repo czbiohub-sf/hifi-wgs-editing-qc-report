@@ -162,6 +162,8 @@
 			<p class="result-good">✓ PASS</p>
 			{% elif qc_status.on_target == 'FAIL' %}
 			<p class="result-bad">✗ FAIL</p>
+			{% elif qc_status.on_target == 'MULTIPLE VARIANTS FOUND AT TARGET SITE' %}
+			<p class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</p>
 			{% else %}
 			<p class="result-warning">? {{ qc_status.on_target }}</p>
 			{% endif %}

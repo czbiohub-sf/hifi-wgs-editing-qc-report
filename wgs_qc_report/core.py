@@ -1183,8 +1183,11 @@ class ReportGenerator:
             context["parent_genbank_path"] = parent_genbank
 
             # Determine QC status
+            # Check if multiple variants found first
+            if context.get("multiple_variants_found", False):
+                qc_status["on_target"] = "MULTIPLE VARIANTS FOUND AT TARGET SITE"
             # PASS if faithful integration >= threshold
-            if context.get("integration_stats", {}).get("faithful_percentage", 0) >= INTEGRATION_PASS_THRESHOLD:
+            elif context.get("integration_stats", {}).get("faithful_percentage", 0) >= INTEGRATION_PASS_THRESHOLD:
                 qc_status["on_target"] = "PASS"
             else:
                 qc_status["on_target"] = "FAIL"
@@ -1541,8 +1544,13 @@ class ReportGenerator:
         on_target_variants = self._search_variants_in_region(
             sample_data, vcf_file_key, target["chr"], target["start"], target["end"]
         )
-        # Look for a single insert with roughly same length as payload.
-        edit_confirmed = len(on_target_variants) > 0 and abs(on_target_variants[0]["length"] - payload_length) < 5
+        # Check all variants for length matching (within 5bp tolerance)
+        length_matching_variants = [
+            v for v in on_target_variants 
+            if abs(v["length"] - payload_length) < 5
+        ]
+        edit_confirmed = len(length_matching_variants) > 0
+        multiple_variants_found = len(length_matching_variants) > 1
 
         # Search for off-target variants using pipeline output
         off_target_variants = []
@@ -1562,6 +1570,7 @@ class ReportGenerator:
         return {
             "edit_id": edit_id,
             "edit_confirmed": edit_confirmed,
+            "multiple_variants_found": multiple_variants_found,
             "on_target_variants": on_target_variants,
             "off_target_activity": concerning_off_target_count > 0,
             "guide_sequence": edit_info.get("guide", "N/A"),
