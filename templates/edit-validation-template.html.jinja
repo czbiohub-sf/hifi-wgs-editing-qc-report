@@ -234,12 +234,12 @@
               <th>SV Count</th>
           </tr>
           {% for site in offtarget_sites %}
-          <tr class="{% if site.small_variant_count > 0 or site.sv_count > 0 %}val-bad{% else %}val-good{% endif %}">
+          <tr>
               <td>{{ site.chrom }}</td>
               <td>{{ site.start }}</td>
               <td>{{ site.end }}</td>
-              <td>{{ site.small_variant_count }}</td>
-              <td>{{ site.sv_count }}</td>
+              <td class="{% if site.small_variant_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.small_variant_count }}</td>
+              <td class="{% if site.sv_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.sv_count }}</td>
           </tr>
           {% endfor %}
       </table>
