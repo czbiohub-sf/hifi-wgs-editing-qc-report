@@ -1138,15 +1138,21 @@ class ReportGenerator:
         if edit_qc_tsv:
             edit_qc_tsv = self._rewrite_path(edit_qc_tsv)
 
-        # Get genbank file paths
-        edit_genbank = self._safe_get_output("humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0))
-        parent_genbank = self._safe_get_output(
+        # Get genbank file paths - use relative paths for portability
+        edit_genbank = None
+        parent_genbank = None
+        
+        edit_genbank_output = self._safe_get_output("humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0))
+        if edit_genbank_output:
+            # Use relative path to copied file in report directory
+            edit_genbank = f"data/edit_qc/{sample_data['sample_id']}_edit_annotations.gbk"
+        
+        parent_genbank_output = self._safe_get_output(
             "humanwgs_family.parent_consensus_genbank", sample_data.get("sample_idx", 0)
         )
-        if edit_genbank:
-            edit_genbank = self._rewrite_path(edit_genbank)
-        if parent_genbank:
-            parent_genbank = self._rewrite_path(parent_genbank)
+        if parent_genbank_output and sample_data.get("father_id"):
+            # Use relative path to copied file in report directory
+            parent_genbank = f"data/edit_qc/{sample_data['father_id']}_edit_annotations.gbk"
 
         # Process each edit
         edit_results = []
