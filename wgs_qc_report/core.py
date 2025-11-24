@@ -640,35 +640,50 @@ class ReportGenerator:
         return genotype, depth, vaf
 
     def _calculate_variant_length_and_type(self, ref: str, alt: str, info: str) -> tuple:
-        """Calculate variant length and type from REF/ALT or INFO fields."""
+        """Calculate variant length and type from REF/ALT or INFO fields.
+        
+        For complex breakends and structural variants without SVLEN in INFO, 
+        returns None for length rather than calculating from alt/ref lengths.
+        """
         info_dict = {}
         for info_item in info.split(";"):
             if "=" in info_item:
                 key, value = info_item.split("=", 1)
                 info_dict[key] = value
 
-        if "SVTYPE" in info_dict and "SVLEN" in info_dict:
-            var_type = info_dict["SVTYPE"]
+        # Get SVTYPE if present
+        var_type = info_dict.get("SVTYPE", "")
+        
+        # Get SVLEN if present
+        length = None
+        if "SVLEN" in info_dict:
             try:
                 length = abs(int(info_dict["SVLEN"]))
             except ValueError:
-                length = 0
-        else:
-            ref_len = len(ref)
-            alt_len = len(alt)
+                length = None
+        
+        # If we have SVTYPE but no SVLEN, don't calculate from alt/ref for complex variants
+        if var_type:
+            # For structural variants with SVTYPE, only use SVLEN
+            # Don't fallback to alt/ref length for complex breakends
+            return length, var_type
+        
+        # For simple variants without SVTYPE, calculate from REF/ALT
+        ref_len = len(ref)
+        alt_len = len(alt)
 
-            if ref_len == alt_len == 1:
-                var_type = "SNV"
-                length = 1
-            elif ref_len > alt_len:
-                var_type = "DEL"
-                length = ref_len - alt_len
-            elif alt_len > ref_len:
-                var_type = "INS"
-                length = alt_len - ref_len
-            else:
-                var_type = "COMPLEX"
-                length = max(ref_len, alt_len)
+        if ref_len == alt_len == 1:
+            var_type = "SNV"
+            length = 1
+        elif ref_len > alt_len:
+            var_type = "DEL"
+            length = ref_len - alt_len
+        elif alt_len > ref_len:
+            var_type = "INS"
+            length = alt_len - ref_len
+        else:
+            var_type = "COMPLEX"
+            length = None  # Complex variants without SVLEN have unknown length
 
         return length, var_type
 
