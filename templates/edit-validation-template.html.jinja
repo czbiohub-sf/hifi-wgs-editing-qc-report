@@ -216,11 +216,11 @@
               <td>{{ off_target_sites_checked }}</td>
           </tr>
           <tr>
-              <th>Putative off-target mutations</th>
+              <th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
               <td>{{ off_target_hits }}</td>
           </tr>
           <tr>
-              <th>Concerning putative off-target mutations</th>
+              <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
               <td>{{ concerning_off_target_hits }}</td>
           </tr>
       </table>
@@ -232,8 +232,8 @@
               <th>Chrom</th>
               <th>Start</th>
               <th>End</th>
-              <th>Small Variant Count</th>
-              <th>SV Count</th>
+              <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+              <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
           </tr>
           {% for site in offtarget_sites %}
           <tr>
