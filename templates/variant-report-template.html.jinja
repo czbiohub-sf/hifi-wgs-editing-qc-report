@@ -243,7 +243,7 @@
 
         <table>
             <tr>
-                <th>Parent SVs filtered
+                <th>Parent Structural Variants (SVs) filtered
                 <td>{{ sample.parent_sv_filtered | default('N/A') }}
             </tr>
             <tr>
@@ -274,16 +274,16 @@
                         <tr>
                             <th>Chrom
                             <th>Pos
-                            <th>Change
-                            <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>Genotype Legend#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
-                            <th>Depth
-                            <th>VAF
-                            <th>gnomAD AF
-                            <th>Consequence
-                            <th>Impact
+                            <th>Change<button class=tipbtn>🛈</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
+                            <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+                            <th>Depth<button class=tipbtn>🛈</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)</p>
+                            <th>VAF<button class=tipbtn>🛈</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele</p>
+                            <th>gnomAD AF<button class=tipbtn>🛈</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants</p>
+                            <th>Consequence<button class=tipbtn>🛈</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
+                            <th>Impact<button class=tipbtn>🛈</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)</p>
                             <th>Gene
-                            <th>Amino acid change
-                            <th>Existing variation
+                            <th>Amino acid change<button class=tipbtn>🛈</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT</p>
+                            <th>Existing variation<button class=tipbtn>🛈</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
                         </tr>
 					  <tbody>
                         {% for variant in sample.small_variants %}
@@ -339,7 +339,7 @@
             </li>
 
             <li><input id=tab-sv type=radio name=variant-tabs>
-                <label for=tab-sv>SVs</label>
+                <label for=tab-sv>Structural Variants</label>
                 <div id=tab-content-sv class=tab-content>
                   <p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.  Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.  These variant sources are merged and phased with Hiphase.
                   Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.
@@ -351,14 +351,14 @@
                       <th>Chrom
                       <th>Start
                       <th>Length
-                      <th>Type
-                      <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>Genotype Legend#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
-                      <th>Depth
-                      <th>VAF
+                      <th>Type<button class=tipbtn>🛈</button><p role=tooltip>Structural variant type: DEL (deletion), DUP (duplication), INS (insertion), INV (inversion), BND (breakend)</p>
+                      <th>Genotype<button class=tipbtn>🛈</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+                      <th>Depth<button class=tipbtn>🛈</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls</p>
+                      <th>VAF<button class=tipbtn>🛈</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
                       <th>Gene
-                      <th>ACMG Class
-                      <th>AnnotSV Score
-                      <th>LOEUF Bin
+                      <th>ACMG Class<button class=tipbtn>🛈</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign</p>
+                      <th>AnnotSV Score<button class=tipbtn>🛈</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown</p>
+                      <th>LOEUF Bin<button class=tipbtn>🛈</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)</p>
                     </tr>
 					{% for variant in sample.structural_variants %}
 					<tbody>
@@ -388,13 +388,13 @@
 					<tr class=genedetails>
                       <th class=cell-hide>
                       <th>Gene Name
-                      <th>Location
-                      <th>Frameshift
-                      <th>CDS Overlap
-                      <th>Depth
-                      <th>VAF
-                      <th colspan=2>GenCC Disease
-                      <th colspan=2>GenCC Classification
+                      <th>Location<button class=tipbtn>🛈</button><p role=tooltip>Location of the SV relative to gene structure (e.g., txStart-txEnd, exonic, intronic)</p>
+                      <th>Frameshift<button class=tipbtn>🛈</button><p role=tooltip>Whether this SV causes a frameshift in the gene coding sequence</p>
+                      <th>CDS Overlap<button class=tipbtn>🛈</button><p role=tooltip>Length of coding sequence (CDS) overlapped by this structural variant in base pairs</p>
+                      <th>Depth<button class=tipbtn>🛈</button><p role=tooltip>Read depth for this gene-SV overlap. May be estimated from average depth bins for assembly-based calls</p>
+                      <th>VAF<button class=tipbtn>🛈</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
+                      <th colspan=2>GenCC Disease<button class=tipbtn>🛈</button><p role=tooltip>Disease(s) associated with this gene according to the Gene Curation Coalition database</p>
+                      <th colspan=2>GenCC Classification<button class=tipbtn>🛈</button><p role=tooltip>Strength of gene-disease association: Definitive, Strong, Moderate, Limited, Disputed, Refuted</p>
 					</tr>
 					{% for detail in variant.ccg_details %}
 					<tr class=genedetails>

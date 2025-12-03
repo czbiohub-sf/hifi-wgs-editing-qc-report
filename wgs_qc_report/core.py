@@ -600,14 +600,47 @@ class ReportGenerator:
                 ad_field = field_map.get("AD", "")
                 dp_field = field_map.get("DP", "")
 
-                if ad_field and dp_field and ad_field != "N/A" and dp_field != "N/A":
+                if ad_field and dp_field:
                     try:
                         ad_values = ad_field.split(",")
                         dp_value = int(dp_field)
 
-                        if len(ad_values) >= 2 and dp_value > 0:
-                            alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
-                            vaf = round(alt_depth / dp_value, 3)
+                        if len(ad_values) >= 2:
+                            # Check if this is an MNP (multi-nucleotide polymorphism) with missing ref AD
+                            # MNPs can have depth information lost during GLnexus joint calling when
+                            # they overlap other variants, then get mangled further by multi-allelic splitting
+                            ref_ad_missing = ad_values[0] == "."
+                            is_mnp = ref and len(ref) > 1
+
+                            if is_mnp and ref_ad_missing:
+                                # For MNPs with missing ref AD, depth and VAF are unreliable
+                                depth = "N/A"
+                                vaf = "N/A"
+                                self.logger.warning(
+                                    f"MNP at {chrom}:{pos} has missing reference AD (likely from GLnexus joint calling). "
+                                    f"Depth and VAF set to N/A."
+                                )
+                            else:
+                                # Calculate alt depth from all alternate alleles
+                                alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
+
+                                # Calculate total depth from AD values (handles missing ref with '.')
+                                total_ad_depth = sum(int(val) for val in ad_values if val.isdigit())
+
+                                # NOTE: VCF spec states DP >= sum(AD) because DP includes uninformative reads.
+                                # However, some VCFs have inconsistent data (e.g., AD=.,16 with DP=3).
+                                # In these cases, use max(DP, sum(AD)) to avoid VAF > 1.0.
+                                # This is a workaround for malformed VCF data and may not reflect true biology.
+                                if total_ad_depth > dp_value:
+                                    self.logger.warning(
+                                        f"VCF spec violation at {chrom}:{pos}: sum(AD)={total_ad_depth} > DP={dp_value}. "
+                                        f"Using sum(AD) as denominator for VAF calculation."
+                                    )
+
+                                denominator = max(dp_value, total_ad_depth) if total_ad_depth > 0 else dp_value
+
+                                if denominator > 0:
+                                    vaf = round(alt_depth / denominator, 3)
                     except (ValueError, ZeroDivisionError) as e:
                         self.logger.debug(f"Error calculating VAF: {e}")
                         vaf = "N/A"
@@ -616,7 +649,7 @@ class ReportGenerator:
                         ad_values = ad_field.split(",")
                         depth = sum(int(val) for val in ad_values[0:] if val.isdigit())
 
-                        if len(ad_values) >= 2:
+                        if len(ad_values) >= 2 and depth > 0:
                             alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
                             vaf = round(alt_depth / depth, 3)
                     except (ValueError, ZeroDivisionError) as e:
@@ -641,8 +674,8 @@ class ReportGenerator:
 
     def _calculate_variant_length_and_type(self, ref: str, alt: str, info: str) -> tuple:
         """Calculate variant length and type from REF/ALT or INFO fields.
-        
-        For complex breakends and structural variants without SVLEN in INFO, 
+
+        For complex breakends and structural variants without SVLEN in INFO,
         returns None for length rather than calculating from alt/ref lengths.
         """
         info_dict = {}
@@ -653,7 +686,7 @@ class ReportGenerator:
 
         # Get SVTYPE if present
         var_type = info_dict.get("SVTYPE", "")
-        
+
         # Get SVLEN if present
         length = None
         if "SVLEN" in info_dict:
@@ -661,13 +694,13 @@ class ReportGenerator:
                 length = abs(int(info_dict["SVLEN"]))
             except ValueError:
                 length = None
-        
+
         # If we have SVTYPE but no SVLEN, don't calculate from alt/ref for complex variants
         if var_type:
             # For structural variants with SVTYPE, only use SVLEN
             # Don't fallback to alt/ref length for complex breakends
             return length, var_type
-        
+
         # For simple variants without SVTYPE, calculate from REF/ALT
         ref_len = len(ref)
         alt_len = len(alt)
@@ -1156,12 +1189,12 @@ class ReportGenerator:
         # Get genbank file paths - use relative paths for portability
         edit_genbank = None
         parent_genbank = None
-        
+
         edit_genbank_output = self._safe_get_output("humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0))
         if edit_genbank_output:
             # Use relative path to copied file in report directory
             edit_genbank = f"data/edit_qc/{sample_data['sample_id']}_edit_annotations.gbk"
-        
+
         parent_genbank_output = self._safe_get_output(
             "humanwgs_family.parent_consensus_genbank", sample_data.get("sample_idx", 0)
         )
@@ -1546,7 +1579,7 @@ class ReportGenerator:
         )
         # Check all variants for length matching (within 5bp tolerance)
         length_matching_variants = [
-            v for v in on_target_variants 
+            v for v in on_target_variants
             if abs(v["length"] - payload_length) < 5
         ]
         edit_confirmed = len(length_matching_variants) > 0
@@ -1571,12 +1604,12 @@ class ReportGenerator:
         # For large INS/DEL edits: flag if any SVs found at off-target sites
         # For SNV edits: flag if any SVs found OR concerning small variants found at off-target sites
         off_target_activity = False
-        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"] 
+        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"]
                                    for v in off_target_variants)
-        concerning_small_variants_found = any(v.get("is_concerning", False) and 
+        concerning_small_variants_found = any(v.get("is_concerning", False) and
                                              v.get("type") not in ["INS", "DEL", "DUP", "INV", "BND"]
                                              for v in off_target_variants)
-        
+
         if edit_type in ["INS", "DEL"] and payload_length >= 50:
             # Large INS/DEL: flag if any SVs found
             off_target_activity = sv_found_at_offtarget
