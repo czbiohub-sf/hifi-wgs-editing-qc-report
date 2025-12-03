@@ -82,8 +82,10 @@
 			border: none;
 			color: #007bff;
 			cursor: pointer;
-			font-size: 1em;
-			padding: 0;
+			font-size: 0.8em;
+			padding: 0 0 0 1px;
+			vertical-align: text-top;
+			font-weight:bold;
 			position: relative;
 		}
 		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
@@ -191,16 +193,16 @@
 					{% endif %}
 				</tr>
 				{% for call in cnv_calls %}
-				<tr{% if call.pct_of_chrom >= 15.0 %} class="val-bad"{% elif call.parent_coverage is defined and call.parent_coverage < 50.0 %} class="val-caution"{% endif %}>
+				<tr>
 					<td>{{ call.chrom }}</td>
 					<td>{{ call.start }}</td>
 					<td>{{ call.end }}</td>
 					<td>{{ call.size }}</td>
 					<td>{{ call.copy_number }}</td>
-					<td>{{ "%.2f" | format(call.pct_of_chrom) }}%</td>
+					<td{% if call.pct_of_chrom >= 15.0 %} class="val-bad"{% endif %}>{{ "%.2f" | format(call.pct_of_chrom) }}%</td>
 					{% if parent_sample_id %}
 					<td>{{ call.parent_copy_number if call.parent_copy_number != None else "" }}</td>
-					<td>{{ "%.1f" | format(call.parent_coverage) if call.parent_coverage is defined else "" }}%</td>
+					<td{% if call.parent_coverage is defined and call.parent_coverage < 50.0 %} class="val-caution"{% endif %}>{{ "%.1f" | format(call.parent_coverage) if call.parent_coverage is defined else "" }}%</td>
 					{% endif %}
 				</tr>
 				{% endfor %}

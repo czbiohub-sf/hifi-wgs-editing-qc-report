@@ -101,19 +101,19 @@
 					<td>{{ sample.num_reads | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>Median Read Length (bp)<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 15000–18000</p></th>
+					<th>Median Read Length (bp)<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 15000–18000</p></th>
 					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>Median Read Quality<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 30+</p></th>
+					<th>Median Read Quality<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 30+</p></th>
 					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>Mapped Percent<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 99+%</p></th>
+					<th>Mapped Percent<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 99+%</p></th>
 					<td class="{{ sample.mapped_percent_class | default('') }}">{{ sample.mapped_percent | default('N/A') }}%</td>
 				</tr>
 				<tr>
-					<th>Mean Depth<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 30+</p></th>
+					<th>Mean Depth<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 30+</p></th>
 					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}</td>
 				</tr>
 			</table>
@@ -150,15 +150,15 @@
 					<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
 				</tr>
 				<tr>
-					<th>Yield Percentage<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 95+%</p></th>
+					<th>Yield Percentage<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 95+%</p></th>
 					<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
 				</tr>
 				<tr>
-					<th>Q20+ Mean Polymerase Passes<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 6+</p></th>
+					<th>Q20+ Mean Polymerase Passes<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 6+</p></th>
 					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
 				</tr>
 				<tr>
-					<th>Q20+ Mean Length<button class=tipbtn>🛈</button><p role=tooltip>optimal range: 15000+ bp</p></th>
+					<th>Q20+ Mean Length<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 15000+ bp</p></th>
 					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
 				</tr>
 			</table>
