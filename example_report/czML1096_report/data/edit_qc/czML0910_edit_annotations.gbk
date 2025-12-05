@@ -1,4 +1,4 @@
-LOCUS       RAB11A-201_hap1_       32499 bp    DNA     linear   UNK 23-OCT-2025
+LOCUS       RAB11A-201_hap1_       32499 bp    DNA     linear   UNK 05-DEC-2025
 DEFINITION  czML0910 RAB11A-201 hap1 consensus chr15:65869491-65891989.
 ACCESSION   RAB11A-201_hap1_realigned
 VERSION     RAB11A-201_hap1_realigned
@@ -580,7 +580,7 @@ ORIGIN
     32401 tactttaagc agtgtaaact tgctgtatcc acatttgtcc aatttcctgt atacttttag
     32461 gtttcatact acgtcaatct caagatttat gaagaactt
 //
-LOCUS       RAB11A-201_hap2_       32496 bp    DNA     linear   UNK 23-OCT-2025
+LOCUS       RAB11A-201_hap2_       32496 bp    DNA     linear   UNK 05-DEC-2025
 DEFINITION  czML0910 RAB11A-201 hap2 consensus chr15:65869491-65891989.
 ACCESSION   RAB11A-201_hap2_realigned
 VERSION     RAB11A-201_hap2_realigned
