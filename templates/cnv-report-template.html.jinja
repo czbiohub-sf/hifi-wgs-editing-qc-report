@@ -1,11 +1,9 @@
 <!DOCTYPE html>
 <html lang=en>
-<head>
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} CNV Report</title>
-	{% include 'base-styles.html.jinja' %}
-</head>
-<body>
+	{%+ include 'base-styles.html.jinja' %}
+
 	<article id="cnv-report">
 		{% if show_parent_warning %}
 		<div class="warning-box">

@@ -1,17 +1,14 @@
 <!DOCTYPE html>
 <html lang=en>
-<head>
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Expected Edit Report</title>
-	{% include 'base-styles.html.jinja' %}
+	{%+ include 'base-styles.html.jinja' %}
 	<style>
 		/* Template-specific override: wider cells for edit validation tables */
 		th, td {
 			max-width: 28ch;
 		}
 	</style>
-</head>
-<body>
 
   <article id="edit-validation">
 	<section id="on-targets" class="result">
