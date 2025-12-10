@@ -2,12 +2,9 @@
 
 import base64
 import gzip
-import json
 import logging
-import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any, Optional
 
@@ -54,7 +51,7 @@ def build_notable_regions_bed(
     output_path: Path,
     padding: int = IGV_PADDING,
     cnv_edge_padding: int = IGV_CNV_EDGE_PADDING,
-    logger: Optional[logging.Logger] = None
+    logger: Optional[logging.Logger] = None,
 ) -> Path:
     """
     Build BED file of notable regions from variants, CNVs, and edit sites.
@@ -78,24 +75,24 @@ def build_notable_regions_bed(
     regions = []
 
     # Add small variants
-    for variant in sample_data.get('small_variants', []):
-        chrom = variant['CHROM']
-        pos = int(variant['POS'])
+    for variant in sample_data.get("small_variants", []):
+        chrom = variant["CHROM"]
+        pos = int(variant["POS"])
         regions.append((chrom, max(0, pos - padding), pos + padding))
 
     # Add structural variants
-    for variant in sample_data.get('structural_variants', []):
-        chrom = variant['SV_chrom']
-        start = int(variant['SV_start'])
-        length = int(variant.get('SV_length', 1))
+    for variant in sample_data.get("structural_variants", []):
+        chrom = variant["SV_chrom"]
+        start = int(variant["SV_start"])
+        length = int(variant.get("SV_length", 1))
         end = start + length
         regions.append((chrom, max(0, start - padding), end + padding))
 
     # Add CNV regions - ONLY BREAKPOINTS (start and end with smaller padding)
-    for cnv in sample_data.get('cnv_calls', []):
-        chrom = cnv['chrom']
-        start = int(cnv['start'])
-        end = int(cnv['end'])
+    for cnv in sample_data.get("cnv_calls", []):
+        chrom = cnv["chrom"]
+        start = int(cnv["start"])
+        end = int(cnv["end"])
 
         # Add start breakpoint
         regions.append((chrom, max(0, start - cnv_edge_padding), start + cnv_edge_padding))
@@ -104,18 +101,18 @@ def build_notable_regions_bed(
         regions.append((chrom, max(0, end - cnv_edge_padding), end + cnv_edge_padding))
 
     # Add off-target sites
-    for site in sample_data.get('offtarget_sites', []):
-        chrom = site['chrom']
-        start = int(site['start'])
-        end = int(site['end'])
+    for site in sample_data.get("offtarget_sites", []):
+        chrom = site["chrom"]
+        start = int(site["start"])
+        end = int(site["end"])
         regions.append((chrom, max(0, start - padding), end + padding))
 
     # Add edit site if present
-    if sample_data.get('edit_site'):
-        edit_site = sample_data['edit_site']
-        chrom = edit_site['chrom']
-        start = int(edit_site['start'])
-        end = int(edit_site['end'])
+    if sample_data.get("edit_site"):
+        edit_site = sample_data["edit_site"]
+        chrom = edit_site["chrom"]
+        start = int(edit_site["start"])
+        end = int(edit_site["end"])
         regions.append((chrom, max(0, start - padding), end + padding))
 
     # Merge overlapping regions
@@ -125,7 +122,7 @@ def build_notable_regions_bed(
 
     # Write BED file
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_path, 'w') as f:
+    with open(output_path, "w") as f:
         for chrom, start, end in merged_regions:
             f.write(f"{chrom}\t{start}\t{end}\n")
 
@@ -135,12 +132,7 @@ def build_notable_regions_bed(
 class IGVTrackBuilder:
     """Builds filtered genomic tracks for igv.js embedding."""
 
-    def __init__(
-        self,
-        sample_data: dict[str, Any],
-        sample_report_dir: Path,
-        logger: Optional[logging.Logger] = None
-    ):
+    def __init__(self, sample_data: dict[str, Any], sample_report_dir: Path, logger: Optional[logging.Logger] = None):
         """
         Initialize track builder.
 
@@ -169,95 +161,92 @@ class IGVTrackBuilder:
         tracks = {}
 
         try:
-            # Filter small variant VCF
-            small_vcf = self.sample_data.get('small_variant_vcf')
+            small_vcf = self.sample_data.get("small_variant_vcf")
             if small_vcf:
                 self.logger.info(f"Processing small variant VCF: {small_vcf}")
                 if file_exists(small_vcf):
-                    vcf_url, index_url = self._filter_vcf(
-                        small_vcf,
-                        notable_regions_bed,
-                        "small_variants"
-                    )
+                    size_before = self.total_size
+                    vcf_url, index_url = self._filter_vcf(small_vcf, notable_regions_bed, "small_variants")
                     if vcf_url:
-                        tracks['small_variant_vcf'] = vcf_url
-                        tracks['small_variant_index'] = index_url
+                        tracks["small_variant_vcf"] = vcf_url
+                        tracks["small_variant_index"] = index_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ Small variant VCF track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Small variant VCF file not found: {small_vcf}")
 
-            # Filter SV VCF
-            sv_vcf = self.sample_data.get('sv_vcf')
+            sv_vcf = self.sample_data.get("sv_vcf")
             if sv_vcf:
                 self.logger.info(f"Processing SV VCF: {sv_vcf}")
                 if file_exists(sv_vcf):
-                    vcf_url, index_url = self._filter_vcf(
-                        sv_vcf,
-                        notable_regions_bed,
-                        "sv"
-                    )
+                    size_before = self.total_size
+                    vcf_url, index_url = self._filter_vcf(sv_vcf, notable_regions_bed, "sv")
                     if vcf_url:
-                        tracks['sv_vcf'] = vcf_url
-                        tracks['sv_index'] = index_url
+                        tracks["sv_vcf"] = vcf_url
+                        tracks["sv_index"] = index_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ SV VCF track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"SV VCF file not found: {sv_vcf}")
 
-            # Filter depth BED
-            depth_bed = self.sample_data.get('depth_bed')
+            depth_bed = self.sample_data.get("depth_bed")
             if depth_bed:
                 self.logger.info(f"Processing depth BED: {depth_bed}")
                 if file_exists(depth_bed):
-                    bed_url = self._filter_bed(
-                        depth_bed,
-                        notable_regions_bed,
-                        "depth"
-                    )
+                    size_before = self.total_size
+                    bed_url = self._filter_bed(depth_bed, notable_regions_bed, "depth")
                     if bed_url:
-                        tracks['depth_bed'] = bed_url
+                        tracks["depth_bed"] = bed_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ Depth BED track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Depth BED file not found: {depth_bed}")
 
-            # Filter CNV bedgraph
-            cnv_bedgraph = self.sample_data.get('cnv_bedgraph')
+            cnv_bedgraph = self.sample_data.get("cnv_bedgraph")
             if cnv_bedgraph:
                 self.logger.info(f"Processing CNV bedgraph: {cnv_bedgraph}")
                 if file_exists(cnv_bedgraph):
-                    bedgraph_url = self._filter_bedgraph(
-                        cnv_bedgraph,
-                        notable_regions_bed,
-                        "cnv"
-                    )
+                    size_before = self.total_size
+                    bedgraph_url = self._filter_bedgraph(cnv_bedgraph, notable_regions_bed, "cnv")
                     if bedgraph_url:
-                        tracks['cnv_bedgraph'] = bedgraph_url
+                        tracks["cnv_bedgraph"] = bedgraph_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ CNV bedgraph track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"CNV bedgraph file not found: {cnv_bedgraph}")
 
-            # Filter parent CNV bedgraph
-            parent_cnv_bedgraph = self.sample_data.get('parent_cnv_bedgraph')
+            parent_cnv_bedgraph = self.sample_data.get("parent_cnv_bedgraph")
             if parent_cnv_bedgraph:
                 self.logger.info(f"Processing parent CNV bedgraph: {parent_cnv_bedgraph}")
                 if file_exists(parent_cnv_bedgraph):
-                    parent_bedgraph_url = self._filter_bedgraph(
-                        parent_cnv_bedgraph,
-                        notable_regions_bed,
-                        "parent_cnv"
-                    )
+                    size_before = self.total_size
+                    parent_bedgraph_url = self._filter_bedgraph(parent_cnv_bedgraph, notable_regions_bed, "parent_cnv")
                     if parent_bedgraph_url:
-                        tracks['parent_cnv_bedgraph'] = parent_bedgraph_url
+                        tracks["parent_cnv_bedgraph"] = parent_bedgraph_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ Parent CNV bedgraph track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
-            # Add GIAB segmental duplications (unfiltered - show all segdups for context)
             from .config import IGV_GIAB_SEGDUP_FILE
+
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):
                 self.logger.info(f"Processing GIAB segmental duplications: {IGV_GIAB_SEGDUP_FILE}")
                 if self.total_size < IGV_MAX_EMBEDDED_SIZE * 0.8:  # Only if under 80% capacity
+                    size_before = self.total_size
                     segdup_url = self._encode_full_bed(IGV_GIAB_SEGDUP_FILE, "giab_segdup")
                     if segdup_url:
-                        tracks['giab_segdup_bed'] = segdup_url
+                        tracks["giab_segdup_bed"] = segdup_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  ✓ GIAB segdup track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning("Skipping GIAB segmental duplications track - size limit reached")
 
-            self.logger.info(f"Generated {len(tracks)} IGV tracks, total size: {self.total_size / 1024:.1f} KB")
+            total_size_mb = self.total_size / (1024 * 1024)
+            limit_mb = IGV_MAX_EMBEDDED_SIZE / (1024 * 1024)
+            self.logger.info(
+                f"Generated {len(tracks)} IGV tracks, total size: {total_size_mb:.2f} MB / {limit_mb:.2f} MB limit"
+            )
 
         except Exception as e:
             self.logger.error(f"Error generating IGV tracks: {e}", exc_info=True)
@@ -265,12 +254,75 @@ class IGVTrackBuilder:
 
         return tracks
 
-    def _filter_vcf(
+    def _filter_and_encode_genomic_file(
         self,
-        vcf_file: str,
+        input_file: str,
         regions_bed: Path,
-        prefix: str
+        prefix: str,
+        file_type: str,
+        filter_cmd_builder: callable,
+        needs_indexing: bool = False,
     ) -> tuple[Optional[str], Optional[str]]:
+        """
+        Generic method to filter, compress, and encode genomic files to data URLs.
+
+        Args:
+            input_file: Path to input file
+            regions_bed: BED file with regions to include
+            prefix: Prefix for output filename
+            file_type: File type ('vcf', 'bed', 'bedgraph')
+            filter_cmd_builder: Function that returns (command_list, output_file) for filtering
+            needs_indexing: Whether file needs indexing before filtering (VCF only)
+
+        Returns:
+            Tuple of (data_url, index_url) - index_url is None for non-VCF files
+        """
+        try:
+            input_to_use = input_file
+
+            if needs_indexing and file_type == "vcf":
+                vcf_index = Path(str(input_file) + ".tbi")
+                if not vcf_index.exists():
+                    self.logger.info(f"Input VCF not indexed, copying to temp directory: {input_file}")
+                    temp_vcf = self.temp_dir / f"{prefix}_input.vcf.gz"
+                    shutil.copy2(input_file, temp_vcf)
+
+                    index_cmd = ["tabix", "-f", "-p", "vcf", str(temp_vcf)]
+                    result = subprocess.run(index_cmd, capture_output=True, text=True, timeout=120)
+                    if result.returncode != 0:
+                        self.logger.warning(f"Failed to index {file_type.upper()} {prefix}: {result.stderr}")
+                        return None, None
+
+                    input_to_use = str(temp_vcf)
+
+            filter_cmd, output_file = filter_cmd_builder(input_to_use, regions_bed, prefix)
+
+            if file_type == "vcf":
+                result = subprocess.run(filter_cmd, capture_output=True, text=True, timeout=300)
+            else:
+                with open(output_file, "w") as outf:
+                    result = subprocess.run(filter_cmd, stdout=outf, stderr=subprocess.PIPE, text=True, timeout=300)
+
+            if result.returncode != 0:
+                self.logger.warning(f"Filter command failed for {prefix} {file_type.upper()}: {result.stderr}")
+                return None, None
+
+            file_size = output_file.stat().st_size
+            estimated_compressed = int(file_size * 0.2)
+            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
+                self.logger.warning(f"Skipping {prefix} {file_type.upper()} - would exceed size limit")
+                return None, None
+
+            data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
+            self.total_size += estimated_compressed
+
+            return data_url, None
+
+        except Exception as e:
+            self.logger.error(f"Error filtering {file_type.upper()} {prefix}: {e}")
+            return None, None
+
+    def _filter_vcf(self, vcf_file: str, regions_bed: Path, prefix: str) -> tuple[Optional[str], Optional[str]]:
         """
         Filter VCF file to notable regions and encode as data URL.
 
@@ -282,66 +334,17 @@ class IGVTrackBuilder:
         Returns:
             Tuple of (vcf_data_url, index_data_url) or (None, None) on failure
         """
-        try:
-            # Check if input VCF has an index
-            vcf_index = Path(str(vcf_file) + ".tbi")
-            vcf_to_use = vcf_file
 
-            if not vcf_index.exists():
-                # Copy VCF to temp directory and index it there (don't modify source)
-                self.logger.info(f"Input VCF not indexed, copying to temp directory: {vcf_file}")
-                temp_vcf = self.temp_dir / f"{prefix}_input.vcf.gz"
-                self.logger.info(f"temp file: {temp_vcf}")
-                shutil.copy2(vcf_file, temp_vcf)
+        def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
+            output_file = self.temp_dir / f"{prefix}_filtered.vcf"
+            cmd = ["bcftools", "view", "-R", str(regions_bed), "-o", str(output_file), input_file]
+            return cmd, output_file
 
-                # Create index for temp copy (force overwrite if exists)
-                index_cmd = ["tabix", "-f", "-p", "vcf", str(temp_vcf)]
-                result = subprocess.run(index_cmd, capture_output=True, text=True, timeout=120)
-                if result.returncode != 0:
-                    self.logger.warning(f"Failed to index VCF {prefix}: {result.stderr}")
-                    return None, None
+        return self._filter_and_encode_genomic_file(
+            vcf_file, regions_bed, prefix, "vcf", vcf_filter_cmd_builder, needs_indexing=True
+        )
 
-                vcf_to_use = str(temp_vcf)
-
-            filtered_vcf = self.temp_dir / f"{prefix}_filtered.vcf"
-
-            # Use bcftools to filter VCF (output uncompressed - will be gzip compressed in data URL)
-            cmd = [
-                "bcftools", "view",
-                "-R", str(regions_bed),
-                "-o", str(filtered_vcf),
-                vcf_to_use
-            ]
-
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
-            if result.returncode != 0:
-                self.logger.warning(f"bcftools view failed for {prefix}: {result.stderr}")
-                return None, None
-
-            # Check size (estimate gzip will compress to ~20% of original)
-            vcf_size = filtered_vcf.stat().st_size
-            estimated_compressed = int(vcf_size * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
-                self.logger.warning(f"Skipping {prefix} VCF - would exceed size limit")
-                return None, None
-
-            # Convert to data URL (compress=True applies standard gzip, no index needed for data URLs)
-            vcf_url = self._file_to_base64_url(filtered_vcf, "application/gzip", compress=True)
-
-            self.total_size += estimated_compressed
-
-            return vcf_url, None
-
-        except Exception as e:
-            self.logger.error(f"Error filtering VCF {prefix}: {e}")
-            return None, None
-
-    def _filter_bed(
-        self,
-        bed_file: str,
-        regions_bed: Path,
-        prefix: str
-    ) -> Optional[str]:
+    def _filter_bed(self, bed_file: str, regions_bed: Path, prefix: str) -> Optional[str]:
         """
         Filter BED file to notable regions and encode as data URL.
 
@@ -353,47 +356,26 @@ class IGVTrackBuilder:
         Returns:
             BED data URL or None on failure
         """
-        try:
-            filtered_bed = self.temp_dir / f"{prefix}_filtered.bed"
 
-            # Use bedtools intersect to filter
+        def bed_filter_cmd_builder(input_file, regions_bed, prefix):
+            output_file = self.temp_dir / f"{prefix}_filtered.bed"
             cmd = [
-                "bedtools", "intersect",
-                "-a", bed_file,
-                "-b", str(regions_bed),
-                "-wa"  # Write original A entry
+                "bedtools",
+                "intersect",
+                "-a",
+                input_file,
+                "-b",
+                str(regions_bed),
+                "-wa",  # Write original A entry
             ]
+            return cmd, output_file
 
-            with open(filtered_bed, 'w') as outf:
-                result = subprocess.run(cmd, stdout=outf, stderr=subprocess.PIPE, text=True, timeout=300)
+        data_url, _ = self._filter_and_encode_genomic_file(
+            bed_file, regions_bed, prefix, "bed", bed_filter_cmd_builder, needs_indexing=False
+        )
+        return data_url
 
-            if result.returncode != 0:
-                self.logger.warning(f"bedtools intersect failed for {prefix}: {result.stderr}")
-                return None
-
-            # Check size (estimate gzip will compress to ~20% of original)
-            bed_size = filtered_bed.stat().st_size
-            estimated_compressed = int(bed_size * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
-                self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
-                return None
-
-            # Convert to data URL (compress=True applies standard gzip compression)
-            bed_url = self._file_to_base64_url(filtered_bed, "application/gzip", compress=True)
-            self.total_size += estimated_compressed
-
-            return bed_url
-
-        except Exception as e:
-            self.logger.error(f"Error filtering BED {prefix}: {e}")
-            return None
-
-    def _filter_bedgraph(
-        self,
-        bedgraph_file: str,
-        regions_bed: Path,
-        prefix: str
-    ) -> Optional[str]:
+    def _filter_bedgraph(self, bedgraph_file: str, regions_bed: Path, prefix: str) -> Optional[str]:
         """
         Filter BEDGRAPH file to notable regions and encode as data URL.
 
@@ -405,77 +387,53 @@ class IGVTrackBuilder:
         Returns:
             BEDGRAPH data URL or None on failure
         """
-        try:
-            filtered_bedgraph = self.temp_dir / f"{prefix}_filtered.bedgraph"
 
-            # Use bedtools intersect
-            cmd = [
-                "bedtools", "intersect",
-                "-a", bedgraph_file,
-                "-b", str(regions_bed),
-                "-wa"
-            ]
+        def bedgraph_filter_cmd_builder(input_file, regions_bed, prefix):
+            output_file = self.temp_dir / f"{prefix}_filtered.bedgraph"
+            cmd = ["bedtools", "intersect", "-a", input_file, "-b", str(regions_bed), "-wa"]
+            return cmd, output_file
 
-            with open(filtered_bedgraph, 'w') as outf:
-                result = subprocess.run(cmd, stdout=outf, stderr=subprocess.PIPE, text=True, timeout=300)
-
-            if result.returncode != 0:
-                self.logger.warning(f"bedtools intersect failed for {prefix}: {result.stderr}")
-                return None
-
-            # Check size (estimate gzip will compress to ~20% of original)
-            bedgraph_size = filtered_bedgraph.stat().st_size
-            estimated_compressed = int(bedgraph_size * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
-                self.logger.warning(f"Skipping {prefix} BEDGRAPH - would exceed size limit")
-                return None
-
-            # Convert to data URL (compress=True applies standard gzip compression)
-            bedgraph_url = self._file_to_base64_url(filtered_bedgraph, "application/gzip", compress=True)
-            self.total_size += estimated_compressed
-
-            return bedgraph_url
-
-        except Exception as e:
-            self.logger.error(f"Error filtering BEDGRAPH {prefix}: {e}")
-            return None
+        data_url, _ = self._filter_and_encode_genomic_file(
+            bedgraph_file, regions_bed, prefix, "bedgraph", bedgraph_filter_cmd_builder, needs_indexing=False
+        )
+        return data_url
 
     def _encode_full_bed(self, bed_file: str, prefix: str) -> Optional[str]:
         """
         Encode full BED file (no filtering) as data URL with gzip compression.
-        
+
         Args:
             bed_file: Path to BED file (can be gzipped)
             prefix: Prefix for logging
-            
+
         Returns:
             BED data URL or None on failure
         """
         try:
             bed_path = Path(bed_file)
-            
+
             # Read and decompress if needed
-            if bed_file.endswith('.gz'):
-                with gzip.open(bed_path, 'rb') as f:
+            if bed_file.endswith(".gz"):
+                with gzip.open(bed_path, "rb") as f:
                     data = f.read()
             else:
-                with open(bed_path, 'rb') as f:
+                with open(bed_path, "rb") as f:
                     data = f.read()
-            
+
             # Check size (estimate after compression ~20%)
             estimated_compressed = int(len(data) * 0.2)
             if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
                 self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
                 return None
-            
+
             # Compress with standard gzip and encode
             compressed_data = gzip.compress(data)
-            b64_data = base64.b64encode(compressed_data).decode('ascii')
-            
+            b64_data = base64.b64encode(compressed_data).decode("ascii")
+
             self.total_size += len(compressed_data)
-            
+
             return f"data:application/gzip;base64,{b64_data}"
-            
+
         except Exception as e:
             self.logger.error(f"Error encoding full BED {prefix}: {e}")
             return None
@@ -492,14 +450,14 @@ class IGVTrackBuilder:
         Returns:
             Base64-encoded data URL
         """
-        with open(file_path, 'rb') as f:
+        with open(file_path, "rb") as f:
             data = f.read()
 
         # igv.js requires standard gzip compression for data URLs, not bgzip
         if compress:
             data = gzip.compress(data)
 
-        b64_data = base64.b64encode(data).decode('ascii')
+        b64_data = base64.b64encode(data).decode("ascii")
         return f"data:{mime_type};base64,{b64_data}"
 
     def cleanup(self):
