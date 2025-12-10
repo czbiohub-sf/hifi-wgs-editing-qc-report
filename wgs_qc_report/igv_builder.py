@@ -227,7 +227,7 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
-            from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_FILE
+            from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_URL
 
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):
                 self.logger.info(f"Processing GIAB segmental duplications: {IGV_GIAB_SEGDUP_FILE}")
@@ -243,9 +243,8 @@ class IGVTrackBuilder:
 
             # Use direct URL for lowmap+segdup to avoid size issues
             # Reference: GIAB genome stratifications v3.6
-            lowmap_segdup_url = "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"
-            tracks["lowmap_segdup_bed"] = lowmap_segdup_url
-            self.logger.info(f"Using direct URL for Low Map + SegDup track: {lowmap_segdup_url}")
+            tracks["lowmap_segdup_bed"] = IGV_LOWMAP_SEGDUP_URL
+            self.logger.info(f"Using direct URL for Low Map + SegDup track: {IGV_LOWMAP_SEGDUP_URL}")
 
             total_size_mb = self.total_size / (1024 * 1024)
             limit_mb = IGV_MAX_EMBEDDED_SIZE / (1024 * 1024)

@@ -177,8 +177,8 @@ IGV_JS_CDN = f"https://cdn.jsdelivr.net/npm/igv@{IGV_JS_VERSION}/dist/igv.min.js
 IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB segmental duplication reference (optional)
 # Download using: ./download_giab_segdup.sh
 # Then set path: IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"
-IGV_LOWMAP_SEGDUP_FILE = (
-    "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"  # Path to Low Map + SegDup reference (optional)
+IGV_LOWMAP_SEGDUP_URL = (
+    "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"  # URL for Low Map + SegDup reference
 )
 
 # IGV bookmark thresholds
