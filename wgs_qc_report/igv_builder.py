@@ -313,14 +313,19 @@ class IGVTrackBuilder:
                 self.logger.warning(f"Filter command failed for {prefix} {file_type.upper()}: {result.stderr}")
                 return None, None
 
-            file_size = output_file.stat().st_size
-            estimated_compressed = int(file_size * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
+            # Create data URL first to get actual compressed+encoded size
+            data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
+            
+            # Calculate actual size of base64-encoded compressed data
+            # data_url format: "data:application/gzip;base64,<encoded_data>"
+            encoded_size = len(data_url) - len("data:application/gzip;base64,")
+            actual_compressed_size = (encoded_size * 3) // 4  # base64 decoding gives ~75% of encoded size
+            
+            if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                 self.logger.warning(f"Skipping {prefix} {file_type.upper()} - would exceed size limit")
                 return None, None
 
-            data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
-            self.total_size += estimated_compressed
+            self.total_size += actual_compressed_size
 
             return data_url, None
 
@@ -514,13 +519,18 @@ class IGVTrackBuilder:
                 if multires_bed:
                     # Encode the multi-resolution BED
                     try:
-                        file_size = multires_bed.stat().st_size
-                        estimated_compressed = int(file_size * 0.2)
-                        if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
+                        # Create data URL first to get actual compressed+encoded size
+                        data_url = self._file_to_base64_url(multires_bed, "application/gzip", compress=True)
+                        
+                        # Calculate actual size of base64-encoded compressed data
+                        # data_url format: "data:application/gzip;base64,<encoded_data>"
+                        encoded_size = len(data_url) - len("data:application/gzip;base64,")
+                        actual_compressed_size = (encoded_size * 3) // 4  # base64 decoding gives ~75% of encoded size
+                        
+                        if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                             self.logger.warning(f"Skipping multi-res depth BED - would exceed size limit")
                         else:
-                            data_url = self._file_to_base64_url(multires_bed, "application/gzip", compress=True)
-                            self.total_size += estimated_compressed
+                            self.total_size += actual_compressed_size
                             return data_url
                     except Exception as e:
                         self.logger.error(f"Error encoding multi-resolution depth BED: {e}")
@@ -589,17 +599,17 @@ class IGVTrackBuilder:
                 with open(bed_path, "rb") as f:
                     data = f.read()
 
-            # Check size (estimate after compression ~20%)
-            estimated_compressed = int(len(data) * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
-                self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
-                return None
-
             # Compress with standard gzip and encode
             compressed_data = gzip.compress(data)
             b64_data = base64.b64encode(compressed_data).decode("ascii")
+            
+            # Check size based on actual compressed+encoded size
+            actual_compressed_size = len(compressed_data)
+            if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
+                self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
+                return None
 
-            self.total_size += len(compressed_data)
+            self.total_size += actual_compressed_size
 
             return f"data:application/gzip;base64,{b64_data}"
 
