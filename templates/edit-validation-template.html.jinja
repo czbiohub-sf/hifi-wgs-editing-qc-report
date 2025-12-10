@@ -116,6 +116,7 @@
         {% if on_target_variants %}
         <table>
             <tr>
+                {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
                 <th>Chrom</th>
                 <th>Pos</th>
                 <th>Change</th>
@@ -125,6 +126,14 @@
             </tr>
             {% for variant in on_target_variants %}
             <tr>
+                {% if has_igv %}
+                <td>
+                    <button class="igv-view-btn"
+                            onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'On-Target: {{ variant.chrom }}:{{ variant.pos }}')">
+                        &#x1F441;&#xFE0E;
+                    </button>
+                </td>
+                {% endif %}
                 <td>{{ variant.chrom }}</td>
                 <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
                 <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
@@ -229,6 +238,7 @@
       <h2>Off-Target Sites Analyzed</h2>
       <table>
           <tr>
+              {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
               <th>Chrom</th>
               <th>Start</th>
               <th>End</th>
@@ -237,6 +247,14 @@
           </tr>
           {% for site in offtarget_sites %}
           <tr>
+              {% if has_igv %}
+              <td>
+                  <button class="igv-view-btn"
+                          onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">
+                      &#x1F441;&#xFE0E;
+                  </button>
+              </td>
+              {% endif %}
               <td>{{ site.chrom }}</td>
               <td>{{ site.start }}</td>
               <td>{{ site.end }}</td>
@@ -276,4 +294,174 @@
       {% endif %}
     </section>
   </article>
+
+{# IGV.js Integration #}
+{% if has_igv %}
+<script src="{{ igv_js_cdn }}"></script>
+
+<style>
+/* IGV Dialog Styling */
+.igv-dialog {
+    border: 2px solid #333;
+    border-radius: 8px;
+    padding: 0;
+    max-width: 95vw;
+    max-height: 90vh;
+    width: 1400px;
+}
+.igv-dialog::backdrop {
+    background-color: rgba(0, 0, 0, 0.7);
+}
+.igv-dialog-header {
+    background-color: #f2f2f2;
+    border-bottom: 1px solid #ddd;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.igv-close-btn {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    border-radius: 4px;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+.igv-close-btn:hover {
+    background-color: #c82333;
+}
+.igv-container {
+    padding: 10px;
+    height: 70vh;
+}
+.igv-view-btn {
+    background: none;
+    border: none;
+    cursor: pointer;
+    font-size: 1.2em;
+    padding: 0 4px;
+}
+.igv-view-btn:hover {
+    background-color: #e9ecef;
+}
+.igv-bookmarks {
+    margin: 10px 0;
+    padding: 8px;
+    background-color: #f8f9fa;
+    border-bottom: 1px solid #ddd;
+}
+.igv-bookmarks label {
+    margin-right: 8px;
+    font-weight: bold;
+}
+.igv-bookmarks select {
+    padding: 4px 8px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+}
+@media print {
+    .igv-view-btn,
+    .igv-view-col { display: none; }
+}
+</style>
+
+<!-- IGV Dialog -->
+<dialog id="igv-dialog" class="igv-dialog">
+    <div class="igv-dialog-header">
+        <span id="igv-region-title">Genome Browser</span>
+        <button class="igv-close-btn" onclick="closeIGV()">Close</button>
+    </div>
+    {% if igv_regions and igv_regions|length > 0 %}
+    <div class="igv-bookmarks">
+        <label for="igv-bookmark-select">Jump to:</label>
+        <select id="igv-bookmark-select" onchange="jumpToBookmark()">
+            <option value="">-- Select Region --</option>
+            {% for region in igv_regions %}
+            <option value="{{ loop.index0 }}">{{ region.label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+    <div id="igv-container" class="igv-container"></div>
+</dialog>
+
+<script>
+let igvBrowser = null;
+const igvTracks = {{ igv_tracks | tojson }};
+const igvRegions = {{ igv_regions | tojson }};
+const igvROI = {{ igv_roi | tojson }};
+
+async function initIGV() {
+    if (igvBrowser) return igvBrowser;
+
+    const options = {
+        genome: "hg38",
+        locus: "chr1:1-1000000",
+        tracks: igvTracks,
+        roi: igvROI,
+        showNavigation: true,
+        showRuler: true,
+    };
+
+    try {
+        igvBrowser = await igv.createBrowser(
+            document.getElementById("igv-container"),
+            options
+        );
+        return igvBrowser;
+    } catch (error) {
+        console.error("IGV initialization error:", error);
+        const errorMsg = error && error.message ? error.message : String(error);
+        alert("Failed to initialize genome browser: " + errorMsg);
+        return null;
+    }
+}
+
+async function openIGV(chrom, start, end, label) {
+    document.getElementById("igv-dialog").showModal();
+    document.getElementById("igv-region-title").textContent =
+        label || `${chrom}:${start.toLocaleString()}-${end.toLocaleString()}`;
+
+    const browser = await initIGV();
+    if (browser) {
+        try {
+            await browser.search(`${chrom}:${start}-${end}`);
+        } catch (error) {
+            console.error("IGV navigation error:", error);
+        }
+    }
+}
+
+async function jumpToBookmark() {
+    const select = document.getElementById("igv-bookmark-select");
+    const idx = parseInt(select.value);
+
+    if (isNaN(idx) || idx < 0 || idx >= igvRegions.length) return;
+
+    const region = igvRegions[idx];
+    const browser = await initIGV();
+    if (browser) {
+        try {
+            document.getElementById("igv-region-title").textContent = region.label;
+            await browser.search(`${region.chrom}:${region.start}-${region.end}`);
+        } catch (error) {
+            console.error("IGV bookmark navigation error:", error);
+        }
+    }
+}
+
+function closeIGV() {
+    document.getElementById("igv-dialog").close();
+    const select = document.getElementById("igv-bookmark-select");
+    if (select) select.value = "";
+}
+
+document.getElementById("igv-dialog").addEventListener("click", function(event) {
+    if (event.target === this) {
+        closeIGV();
+    }
+});
+</script>
+{% endif %}
 </html>

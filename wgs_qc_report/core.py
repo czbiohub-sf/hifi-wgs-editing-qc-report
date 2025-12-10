@@ -801,6 +801,358 @@ class ReportGenerator:
 
         return False
 
+    def _get_parent_cnv_bedgraph(self, sample_data: dict[str, Any]) -> Optional[str]:
+        """Get parent CNV bedgraph file path using parent sample matching."""
+        parent_sample_id = self._find_parent_sample_id(sample_data)
+
+        if not parent_sample_id:
+            return None
+
+        # Find parent sample index
+        for idx, sample in enumerate(self.samples):
+            if sample["sample_id"] == parent_sample_id:
+                parent_cnv = self._safe_get_output("humanwgs_family.sv_copynum_bedgraph", idx)
+                if parent_cnv:
+                    return self._rewrite_path(parent_cnv)
+                break
+
+        return None
+
+    def _get_edit_site_location(self, sample_data: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Extract edit site genomic location from expected_edit JSON file."""
+        expect_edit_file = sample_data.get("expect_edit")
+
+        if not expect_edit_file:
+            return None
+
+        expect_edit_path = self.pipeline_dir / expect_edit_file
+        if not expect_edit_path.exists():
+            return None
+
+        try:
+            with open(expect_edit_path) as f:
+                expect_edit_data = json.load(f)
+
+            edits = expect_edit_data.get("edits", [])
+            if not edits:
+                return None
+
+            # Use first edit (assuming single edit per sample)
+            edit = edits[0]
+
+            # Extract target location
+            target = edit.get("target", {})
+            chrom = target.get("chrom")
+            start = target.get("start")
+            end = target.get("end")
+
+            if chrom and start is not None and end is not None:
+                return {
+                    "chrom": chrom,
+                    "start": int(start),
+                    "end": int(end),
+                    "edit_id": edit.get("id", "edit")
+                }
+
+        except Exception as e:
+            self.logger.warning(f"Failed to extract edit site location: {e}")
+
+        return None
+
+    def _prepare_igv_tracks(self, sample_data: dict[str, Any], sample_report_dir: Path, exclude_tracks: list[str] = None) -> dict[str, Any]:
+        """
+        Generate and embed IGV tracks for sample.
+
+        Args:
+            sample_data: Sample data dict
+            sample_report_dir: Report directory
+            exclude_tracks: List of track types to exclude (e.g., ['small_variants'])
+
+        Returns:
+            Dict with 'tracks' (igv.js track configurations) and 'regions' (notable regions)
+        """
+        from .config import IGV_JS_CDN
+        from .igv_builder import IGVTrackBuilder, build_notable_regions_bed
+
+        if exclude_tracks is None:
+            exclude_tracks = []
+
+        try:
+            # Add parent CNV bedgraph to sample data
+            parent_cnv = self._get_parent_cnv_bedgraph(sample_data)
+            if parent_cnv:
+                sample_data['parent_cnv_bedgraph'] = parent_cnv
+
+            # Add edit site location to sample data
+            edit_site = self._get_edit_site_location(sample_data)
+            if edit_site:
+                sample_data['edit_site'] = edit_site
+
+            # Build notable regions BED
+            temp_dir = sample_report_dir / "temp_igv"
+            temp_dir.mkdir(parents=True, exist_ok=True)
+            notable_regions_bed = temp_dir / "notable_regions.bed"
+
+            build_notable_regions_bed(sample_data, notable_regions_bed, logger=self.logger)
+
+            # Prepare track file mapping for IGVTrackBuilder
+            # Map sample_data keys to the keys expected by IGVTrackBuilder
+            igv_sample_data = {
+                'small_variant_vcf': sample_data.get('parent_filtered_small_variant_vcf'),
+                'sv_vcf': sample_data.get('parent_filtered_sv_vcf'),
+                'depth_bed': sample_data.get('mosdepth_region_bed'),
+                'cnv_bedgraph': sample_data.get('cnv_bedgraph'),
+                'parent_cnv_bedgraph': sample_data.get('parent_cnv_bedgraph'),
+                # Keep the variant/CNV lists for notable regions
+                'small_variants': sample_data.get('small_variants'),
+                'structural_variants': sample_data.get('structural_variants'),
+                'cnv_calls': sample_data.get('cnv_calls'),
+                'offtarget_sites': sample_data.get('offtarget_sites'),
+                'edit_site': sample_data.get('edit_site'),
+            }
+
+            # Generate filtered tracks
+            builder = IGVTrackBuilder(igv_sample_data, sample_report_dir, self.logger)
+            track_data = builder.generate_tracks(notable_regions_bed)
+
+            # Build track configurations for igv.js
+            tracks = []
+
+            if 'small_variant_vcf' in track_data and 'small_variants' not in exclude_tracks:
+                tracks.append({
+                    'name': 'Small Variants',
+                    'type': 'variant',
+                    'format': 'vcf',
+                    'url': track_data['small_variant_vcf'],
+                    'displayMode': 'EXPANDED',
+                })
+
+            if 'sv_vcf' in track_data and 'structural_variants' not in exclude_tracks:
+                tracks.append({
+                    'name': 'Structural Variants',
+                    'type': 'variant',
+                    'format': 'vcf',
+                    'url': track_data['sv_vcf'],
+                    'displayMode': 'EXPANDED',
+                })
+
+            if 'depth_bed' in track_data:
+                tracks.append({
+                    'name': 'Read Depth',
+                    'type': 'wig',
+                    'format': 'bedgraph',
+                    'url': track_data['depth_bed'],
+                    'color': 'rgb(0,0,150)',
+                    'min': 0,
+                    'max': 100,
+                })
+
+            if 'cnv_bedgraph' in track_data:
+                tracks.append({
+                    'name': 'Copy Number (Sample)',
+                    'type': 'wig',
+                    'format': 'bedgraph',
+                    'url': track_data['cnv_bedgraph'],
+                    'color': 'rgb(255,0,0)',
+                    'height': 25,
+                    'min': 0,
+                    'max': 4,
+                })
+
+            if 'parent_cnv_bedgraph' in track_data:
+                tracks.append({
+                    'name': 'Copy Number (Parent)',
+                    'type': 'wig',
+                    'format': 'bedgraph',
+                    'url': track_data['parent_cnv_bedgraph'],
+                    'color': 'rgb(150,150,150)',
+                    'height': 25,
+                    'min': 0,
+                    'max': 4,
+                })
+
+            if 'giab_segdup_bed' in track_data:
+                tracks.append({
+                    'name': 'GIAB Segmental Duplications',
+                    'type': 'annotation',
+                    'format': 'bed',
+                    'url': track_data['giab_segdup_bed'],
+                    'color': 'rgb(200,200,0)',
+                    'height': 50,
+                })
+
+            # Extract all regions with labels
+            all_regions = self._extract_notable_regions(sample_data, include_all=True)
+
+            # Build ROI from merged BED file (non-overlapping) with descriptions from overlapping labels
+            roi = []
+            if notable_regions_bed.exists() and all_regions:
+                roi_features = []
+                with open(notable_regions_bed, 'r') as f:
+                    for line in f:
+                        parts = line.strip().split('\t')
+                        if len(parts) >= 3:
+                            bed_chrom = parts[0]
+                            bed_start = int(parts[1])
+                            bed_end = int(parts[2])
+
+                            # Find all notable regions that overlap this merged region
+                            overlapping_labels = []
+                            for region in all_regions:
+                                if region['chrom'] == bed_chrom:
+                                    # Check for overlap
+                                    if not (region['end'] < bed_start or region['start'] > bed_end):
+                                        overlapping_labels.append(region.get('label', ''))
+
+                            # Create description from overlapping labels
+                            description = '; '.join(overlapping_labels) if overlapping_labels else f"{bed_chrom}:{bed_start}-{bed_end}"
+
+                            roi_features.append({
+                                'chr': bed_chrom,
+                                'start': bed_start,
+                                'end': bed_end,
+                                'name': description
+                            })
+
+                if roi_features:
+                    roi.append({
+                        'name': 'Notable Regions',
+                        'color': 'rgba(255, 255, 0, 0.15)',
+                        'features': roi_features
+                    })
+
+            # Filter regions for bookmarks (only those marked bookmark=True)
+            regions = [r for r in all_regions if r.get('bookmark', False)]
+            
+            # Cleanup temp directory
+            builder.cleanup()
+
+            return {
+                'tracks': tracks,
+                'regions': regions,
+                'roi': roi,
+                'has_tracks': len(tracks) > 0,
+            }
+
+        except Exception as e:
+            self.logger.error(f"Error preparing IGV tracks: {e}", exc_info=True)
+            # Cleanup temp directory on error
+            try:
+                temp_dir = sample_report_dir / "temp_igv"
+                if temp_dir.exists():
+                    import shutil
+                    shutil.rmtree(temp_dir)
+            except:
+                pass
+            return {'tracks': [], 'regions': [], 'roi': roi if 'roi' in locals() else [], 'has_tracks': False}
+
+    def _extract_notable_regions(self, sample_data: dict[str, Any], include_all: bool = False) -> list[dict[str, Any]]:
+        """
+        Extract notable regions with labels.
+
+        Args:
+            sample_data: Sample data dict
+            include_all: If True, include all regions. If False, limit by category for bookmarks.
+
+        Returns:
+            List of region dicts with chrom, start, end, label, bookmark fields
+        """
+        from .config import IGV_CNV_SIZE_THRESHOLD, IGV_CNV_PERCENT_THRESHOLD
+
+        regions = []
+
+        # Add small variants (all if include_all, else only HIGH impact, limit 50)
+        small_variants = sample_data.get('small_variants', [])
+        if not include_all:
+            small_variants = [v for v in small_variants if v.get('IMPACT') == 'HIGH'][:50]
+
+        for variant in small_variants:
+            chrom = variant['CHROM']
+            pos = int(variant['POS'])
+            gene = variant.get('SYMBOL', variant.get('Gene', 'Unknown'))
+            impact = variant.get('IMPACT', '')
+            is_high = impact == 'HIGH'
+            regions.append({
+                'label': f"{impact} Impact SNV: {gene} ({chrom}:{pos})" if impact else f"SNV: {gene} ({chrom}:{pos})",
+                'chrom': chrom,
+                'start': max(0, pos - 1000),
+                'end': pos + 1000,
+                'category': 'small_variant',
+                'bookmark': is_high,
+            })
+
+        # Add structural variants (all if include_all, else limit 50)
+        sv_list = sample_data.get('structural_variants', [])
+        if not include_all:
+            sv_list = sv_list[:50]
+
+        for variant in sv_list:
+            chrom = variant['SV_chrom']
+            start = int(variant['SV_start'])
+            length = int(variant.get('SV_length', 1000))
+            sv_type = variant.get('SV_type', 'SV')
+            gene = variant.get('Gene_name', 'Unknown')
+            regions.append({
+                'label': f"{sv_type}: {gene} ({chrom}:{start})",
+                'chrom': chrom,
+                'start': max(0, start - 1000),
+                'end': start + length + 1000,
+                'category': 'structural_variant',
+                'bookmark': True,
+            })
+
+        # Add CNVs (all if include_all, else only large ones)
+        for cnv in sample_data.get('cnv_calls', []):
+            chrom = cnv['chrom']
+            start = int(cnv['start'])
+            end = int(cnv['end'])
+            size = end - start
+            pct = float(cnv.get('pct_of_chrom', 0))
+            cn = cnv.get('copy_number', '?')
+            is_large = size >= IGV_CNV_SIZE_THRESHOLD or pct >= IGV_CNV_PERCENT_THRESHOLD
+
+            if include_all or is_large:
+                regions.append({
+                    'label': f"CNV (CN={cn}): {chrom}:{start}-{end} ({size/1e6:.1f}Mb)",
+                    'chrom': chrom,
+                    'start': max(0, start - 10000),
+                    'end': end + 10000,
+                    'category': 'cnv',
+                    'bookmark': is_large,
+                })
+
+        # Add edit site if present
+        if sample_data.get('edit_site'):
+            edit = sample_data['edit_site']
+            regions.append({
+                'label': f"Edit Site: {edit.get('edit_id', 'edit')} ({edit['chrom']}:{edit['start']})",
+                'chrom': edit['chrom'],
+                'start': max(0, edit['start'] - 5000),
+                'end': edit['end'] + 5000,
+                'category': 'edit_site',
+                'bookmark': True,
+            })
+
+        # Add off-target sites (all if include_all, else limit 20)
+        offtarget_list = sample_data.get('offtarget_sites', [])
+        if not include_all:
+            offtarget_list = offtarget_list[:20]
+
+        for i, site in enumerate(offtarget_list):
+            chrom = site['chrom']
+            start = int(site['start'])
+            end = int(site['end'])
+            regions.append({
+                'label': f"Off-target Site {i+1}: {chrom}:{start}-{end}",
+                'chrom': chrom,
+                'start': max(0, start - 2000),
+                'end': end + 2000,
+                'category': 'offtarget_site',
+                'bookmark': True,
+            })
+
+        return regions
+
     def _copy_plot_file(self, source_path: str, sample_report_dir: Path, plot_name: str) -> str:
         """Copy plot file to sample report directory and return relative path."""
         if not file_exists(source_path):
@@ -908,6 +1260,8 @@ class ReportGenerator:
 
     def generate_variant_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
+        from .config import IGV_JS_CDN
+
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
 
         snv_plot_path = self._safe_get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
@@ -915,9 +1269,17 @@ class ReportGenerator:
             snv_plot_path = self._rewrite_path(snv_plot_path)
             self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
+        # Prepare IGV tracks
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+
         context = {
             "sample": sample_data,
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "igv_tracks": igv_data.get('tracks', []),
+            "igv_regions": igv_data.get('regions', []),
+            "igv_roi": igv_data.get('roi', []),
+            "has_igv": igv_data.get('has_tracks', False),
+            "igv_js_cdn": IGV_JS_CDN,
         }
         html_content = template.render(context)
         html_content = self._add_version_metadata(html_content)
@@ -1153,6 +1515,8 @@ class ReportGenerator:
 
     def generate_edit_validation_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, Any]:
         """Generate edit validation HTML report for a sample and return QC status."""
+        from .config import IGV_JS_CDN
+
         template = self.jinja_env.get_template("edit-validation-template.html.jinja")
 
         # Default QC status
@@ -1243,6 +1607,14 @@ class ReportGenerator:
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
             }
+
+        # Prepare IGV tracks
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+        context["igv_tracks"] = igv_data.get('tracks', [])
+        context["igv_regions"] = igv_data.get('regions', [])
+        context["igv_roi"] = igv_data.get('roi', [])
+        context["has_igv"] = igv_data.get('has_tracks', False)
+        context["igv_js_cdn"] = IGV_JS_CDN
 
         # Render template
         html_content = template.render(context)
@@ -1942,6 +2314,8 @@ class ReportGenerator:
 
     def generate_cnv_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate CNV HTML report for a sample."""
+        from .config import IGV_JS_CDN
+
         template = self.jinja_env.get_template("cnv-report-template.html.jinja")
 
         # Copy CNVpytor manhattan plot
@@ -1981,6 +2355,12 @@ class ReportGenerator:
             call["parent_coverage"] = parent_coverage
             call["parent_copy_number"] = parent_cn
 
+        # Add cnv_calls to sample_data for IGV track generation
+        sample_data['cnv_calls'] = cnv_calls
+
+        # Prepare IGV tracks
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+
         context = {
             "sample": sample_data,
             "parent_sample_id": parent_sample_id,
@@ -1989,6 +2369,11 @@ class ReportGenerator:
             "cnv_summary": sample_data.get("cnv_summary", {}),
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "igv_tracks": igv_data.get('tracks', []),
+            "igv_regions": igv_data.get('regions', []),
+            "igv_roi": igv_data.get('roi', []),
+            "has_igv": igv_data.get('has_tracks', False),
+            "igv_js_cdn": IGV_JS_CDN,
         }
 
         html_content = template.render(context)
