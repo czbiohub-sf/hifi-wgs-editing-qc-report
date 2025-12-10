@@ -86,6 +86,8 @@ def build_notable_regions_bed(
         start = int(variant["SV_start"])
         length = int(variant.get("SV_length", 1))
         end = start + length
+        if end < start:
+            start, end = end, start # swap for bedtools
         regions.append((chrom, max(0, start - padding), end + padding))
 
     # Add CNV regions - ONLY BREAKPOINTS (start and end with smaller padding)
