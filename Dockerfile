@@ -2,7 +2,7 @@ FROM python:3.11-slim
 RUN groupadd -r myuser && useradd -r -g myuser myuser
 
 LABEL description="Container for CZB HiFi WGS CRISPR Edit QC Report Generation"
-LABEL version="0.1.0"
+LABEL version="0.2.0"
 
 RUN apt-get update && apt-get install -y \
     bcftools \
