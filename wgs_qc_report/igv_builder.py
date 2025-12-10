@@ -227,7 +227,7 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
-            from .config import IGV_GIAB_SEGDUP_FILE
+            from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_FILE
 
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):
                 self.logger.info(f"Processing GIAB segmental duplications: {IGV_GIAB_SEGDUP_FILE}")
@@ -240,6 +240,18 @@ class IGVTrackBuilder:
                         self.logger.info(f"  GIAB segdup track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning("Skipping GIAB segmental duplications track - size limit reached")
+
+            if IGV_LOWMAP_SEGDUP_FILE and file_exists(IGV_LOWMAP_SEGDUP_FILE):
+                self.logger.info(f"Processing Low Map + SegDup regions: {IGV_LOWMAP_SEGDUP_FILE}")
+                if self.total_size < IGV_MAX_EMBEDDED_SIZE * 0.8:  # Only if under 80% capacity
+                    size_before = self.total_size
+                    lowmap_segdup_url = self._encode_full_bed(IGV_LOWMAP_SEGDUP_FILE, "lowmap_segdup")
+                    if lowmap_segdup_url:
+                        tracks["lowmap_segdup_bed"] = lowmap_segdup_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  Low Map + SegDup track: {track_size_kb:.2f} KB")
+                else:
+                    self.logger.warning("Skipping Low Map + SegDup track - size limit reached")
 
             total_size_mb = self.total_size / (1024 * 1024)
             limit_mb = IGV_MAX_EMBEDDED_SIZE / (1024 * 1024)

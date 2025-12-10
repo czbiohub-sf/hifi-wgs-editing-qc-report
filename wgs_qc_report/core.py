@@ -1016,6 +1016,18 @@ class ReportGenerator:
                     }
                 )
 
+            if "lowmap_segdup_bed" in track_data:
+                tracks.append(
+                    {
+                        "name": "Low Map + SegDup",
+                        "type": "annotation",
+                        "format": "bed",
+                        "url": track_data["lowmap_segdup_bed"],
+                        "color": "rgb(255,140,0)",
+                        "height": 50,
+                    }
+                )
+
             all_regions = self._extract_notable_regions(sample_data, include_all=True)
 
             roi = []

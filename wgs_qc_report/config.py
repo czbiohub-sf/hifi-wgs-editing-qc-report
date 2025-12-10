@@ -177,6 +177,7 @@ IGV_JS_CDN = f"https://cdn.jsdelivr.net/npm/igv@{IGV_JS_VERSION}/dist/igv.min.js
 IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB segmental duplication reference (optional)
 # Download using: ./download_giab_segdup.sh
 # Then set path: IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"
+IGV_LOWMAP_SEGDUP_FILE = "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"  # Path to Low Map + SegDup reference (optional)
 
 # IGV bookmark thresholds
 IGV_CNV_SIZE_THRESHOLD = 1000000  # CNVs >= 1Mb included in bookmarks
