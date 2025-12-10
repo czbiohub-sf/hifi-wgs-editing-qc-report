@@ -37,7 +37,7 @@
 }
 .igv-container {
     padding: 10px;
-    height: 70vh;
+    /*height: 70vh;*/
 }
 .igv-view-btn {
     background: none;
@@ -64,6 +64,9 @@
     border: 1px solid #ccc;
     border-radius: 4px;
 }
+.igv-disclaimer {
+    padding: 0 .5em;
+}
 @media print {
     .igv-view-btn,
     .igv-view-col { display: none; }
@@ -88,6 +91,8 @@
     </div>
     {% endif %}
     <div id="igv-container" class="igv-container"></div>
+    <p class="igv-disclaimer"><b>Please note that due to data size constraints, track data is limited only to regions of interest presented in the report (highlighted in yellow).</b><br>
+    To jump to a bookmark in the current report, use the "Jump to" dropdown at the top of the dialog.  To select from a list of all valid report regions, use the "ROI" button in the IGV toolbar.</p>
 </dialog>
 
 <script>

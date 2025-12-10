@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang=en>
   <meta charset=utf-8>
-  <title>{{ sample.sample_id }} Edit Validation Report</title>
+  <title>{{ sample.sample_id }} Expected Edit Report</title>
   <head>
 	<style>
 		section {
@@ -97,7 +97,7 @@
 
   <article id="edit-validation">
 	<section id="on-targets" class="result">
-		<h1>Validation of Edit</h1>
+		<h1>Expected Edit Report</h1>
         {% if edit_id %}
         <p><strong>Edit ID:</strong> {{ edit_id }}</p>
         {% endif %}
@@ -238,6 +238,7 @@
       <h2>Off-Target Sites Analyzed</h2>
       <table>
           <tr>
+              <th>#</th>
               {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
               <th>Chrom</th>
               <th>Start</th>
@@ -247,6 +248,7 @@
           </tr>
           {% for site in offtarget_sites %}
           <tr>
+              <td>{{ loop.index }}</td>
               {% if has_igv %}
               <td>
                   <button class="igv-view-btn"
