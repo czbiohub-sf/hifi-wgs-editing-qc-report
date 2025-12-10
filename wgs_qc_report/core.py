@@ -1023,7 +1023,7 @@ class ReportGenerator:
 
             # Filter regions for bookmarks (only those marked bookmark=True)
             regions = [r for r in all_regions if r.get('bookmark', False)]
-            
+
             # Cleanup temp directory
             builder.cleanup()
 
@@ -1075,8 +1075,8 @@ class ReportGenerator:
             regions.append({
                 'label': f"{impact} Impact SNV: {gene} ({chrom}:{pos})" if impact else f"SNV: {gene} ({chrom}:{pos})",
                 'chrom': chrom,
-                'start': max(0, pos - 1000),
-                'end': pos + 1000,
+                'start': max(0, pos - 100),
+                'end': pos + 100,
                 'category': 'small_variant',
                 'bookmark': is_high,
             })
