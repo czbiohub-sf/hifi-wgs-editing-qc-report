@@ -107,9 +107,8 @@ def build_notable_regions_bed(
         end = int(site["end"])
         regions.append((chrom, max(0, start - padding), end + padding))
 
-    # Add edit site if present
-    if sample_data.get("edit_site"):
-        edit_site = sample_data["edit_site"]
+    # Add edit sites if present
+    for edit_site in sample_data.get("edit_sites", []):
         chrom = edit_site["chrom"]
         start = int(edit_site["start"])
         end = int(edit_site["end"])
@@ -171,7 +170,7 @@ class IGVTrackBuilder:
                         tracks["small_variant_vcf"] = vcf_url
                         tracks["small_variant_index"] = index_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ Small variant VCF track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  Small variant VCF track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Small variant VCF file not found: {small_vcf}")
 
@@ -185,7 +184,7 @@ class IGVTrackBuilder:
                         tracks["sv_vcf"] = vcf_url
                         tracks["sv_index"] = index_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ SV VCF track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  SV VCF track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"SV VCF file not found: {sv_vcf}")
 
@@ -198,7 +197,7 @@ class IGVTrackBuilder:
                     if bed_url:
                         tracks["depth_bed"] = bed_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ Depth BED track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  Depth BED track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Depth BED file not found: {depth_bed}")
 
@@ -211,7 +210,7 @@ class IGVTrackBuilder:
                     if bedgraph_url:
                         tracks["cnv_bedgraph"] = bedgraph_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ CNV bedgraph track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  CNV bedgraph track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"CNV bedgraph file not found: {cnv_bedgraph}")
 
@@ -224,7 +223,7 @@ class IGVTrackBuilder:
                     if parent_bedgraph_url:
                         tracks["parent_cnv_bedgraph"] = parent_bedgraph_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ Parent CNV bedgraph track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  Parent CNV bedgraph track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
@@ -238,7 +237,7 @@ class IGVTrackBuilder:
                     if segdup_url:
                         tracks["giab_segdup_bed"] = segdup_url
                         track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  ✓ GIAB segdup track: {track_size_kb:.2f} KB")
+                        self.logger.info(f"  GIAB segdup track: {track_size_kb:.2f} KB")
                 else:
                     self.logger.warning("Skipping GIAB segmental duplications track - size limit reached")
 

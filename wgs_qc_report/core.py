@@ -816,16 +816,19 @@ class ReportGenerator:
 
         return None
 
-    def _get_edit_site_location(self, sample_data: dict[str, Any]) -> Optional[dict[str, Any]]:
-        """Extract edit site genomic location from expected_edit JSON file."""
-        expect_edit_file = sample_data.get("expect_edit")
+    def _get_edit_site_locations(self, sample_data: dict[str, Any]) -> list[dict[str, Any]]:
+        """Extract edit site genomic locations from expected_edit JSON file.
 
+        Returns:
+            List of edit site dictionaries with chrom, start, end, edit_id fields
+        """
+        expect_edit_file = sample_data.get("expect_edit")
         if not expect_edit_file:
-            return None
+            return []
 
         expect_edit_path = self.pipeline_dir / expect_edit_file
         if not expect_edit_path.exists():
-            return None
+            return []
 
         try:
             with open(expect_edit_path) as f:
@@ -833,24 +836,25 @@ class ReportGenerator:
 
             edits = expect_edit_data.get("edits", [])
             if not edits:
-                return None
+                return []
 
-            # Use first edit (assuming single edit per sample)
-            edit = edits[0]
+            edit_sites = []
+            for edit in edits:
+                target = edit.get("target", {})
+                chrom = target.get("chr")
+                start = target.get("start")
+                end = target.get("end")
 
-            # Extract target location
-            target = edit.get("target", {})
-            chrom = target.get("chrom")
-            start = target.get("start")
-            end = target.get("end")
+                if chrom and start is not None and end is not None:
+                    edit_sites.append(
+                        {"chrom": chrom, "start": int(start), "end": int(end), "edit_id": edit.get("id", "edit")}
+                    )
 
-            if chrom and start is not None and end is not None:
-                return {"chrom": chrom, "start": int(start), "end": int(end), "edit_id": edit.get("id", "edit")}
+            return edit_sites
 
         except Exception as e:
-            self.logger.warning(f"Failed to extract edit site location: {e}")
-
-        return None
+            self.logger.warning(f"Failed to extract edit site locations: {e}")
+            return []
 
     @staticmethod
     def _build_igv_sample_data(sample_data: dict[str, Any]) -> dict[str, Any]:
@@ -874,7 +878,7 @@ class ReportGenerator:
             "structural_variants": sample_data.get("structural_variants"),
             "cnv_calls": sample_data.get("cnv_calls"),
             "offtarget_sites": sample_data.get("offtarget_sites"),
-            "edit_site": sample_data.get("edit_site"),
+            "edit_sites": sample_data.get("edit_sites"),
         }
 
     def _build_igv_context(self, igv_data: dict[str, Any]) -> dict[str, Any]:
@@ -920,9 +924,9 @@ class ReportGenerator:
             if parent_cnv:
                 sample_data["parent_cnv_bedgraph"] = parent_cnv
 
-            edit_site = self._get_edit_site_location(sample_data)
-            if edit_site:
-                sample_data["edit_site"] = edit_site
+            edit_sites = self._get_edit_site_locations(sample_data)
+            if edit_sites:
+                sample_data["edit_sites"] = edit_sites
 
             temp_dir = sample_report_dir / "temp_igv"
             temp_dir.mkdir(parents=True, exist_ok=True)
@@ -1150,14 +1154,13 @@ class ReportGenerator:
                     }
                 )
 
-        if sample_data.get("edit_site"):
-            edit = sample_data["edit_site"]
+        for edit in sample_data.get("edit_sites", []):
             regions.append(
                 {
                     "label": f"Edit Site: {edit.get('edit_id', 'edit')} ({edit['chrom']}:{edit['start']})",
                     "chrom": edit["chrom"],
-                    "start": max(0, edit["start"] - 5000),
-                    "end": edit["end"] + 5000,
+                    "start": max(0, edit["start"] - 1000),
+                    "end": edit["end"] + 1000,
                     "category": "edit_site",
                     "bookmark": True,
                 }
@@ -1175,8 +1178,8 @@ class ReportGenerator:
                 {
                     "label": f"Off-target Site {i + 1}: {chrom}:{start}-{end}",
                     "chrom": chrom,
-                    "start": max(0, start - 2000),
-                    "end": end + 2000,
+                    "start": max(0, start - 100),
+                    "end": end + 100,
                     "category": "offtarget_site",
                     "bookmark": True,
                 }
@@ -1958,15 +1961,24 @@ class ReportGenerator:
         # Search for off-target variants using pipeline output
         off_target_variants = []
         off_target_sites_checked = 0
+        offtarget_sites = []
 
         offtarget_bed = self._safe_get_output("humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0))
-        offtarget_sites = []
         if offtarget_bed:
             offtarget_bed = self._rewrite_path(offtarget_bed)
             if os.path.exists(offtarget_bed):
+                # Parse off-target sites and populate sample_data for use by IGV builder
+                offtarget_sites = self._parse_offtarget_bed(Path(offtarget_bed))
+                sample_data["offtarget_sites"] = offtarget_sites
+
+                # Search for variants in off-target regions
                 off_target_variants, off_target_sites_checked, offtarget_sites = self._search_off_target_variants(
-                    sample_data, vcf_file_key, Path(offtarget_bed)
+                    sample_data, vcf_file_key
                 )
+
+        # Ensure offtarget_sites is always set in sample_data
+        if "offtarget_sites" not in sample_data:
+            sample_data["offtarget_sites"] = []
 
         concerning_off_target_count = sum(1 for v in off_target_variants if v.get("is_concerning", False))
 
@@ -2025,16 +2037,20 @@ class ReportGenerator:
             self.logger.error(f"Error searching variants in region {chrom}:{start}-{end}: {e}")
             return []
 
-    def _search_off_target_variants(self, sample_data: dict[str, Any], vcf_file_key: str, bed_file: Path) -> tuple:
-        """Search for variants in off-target regions defined by BED file."""
-        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
-        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+    def _parse_offtarget_bed(self, bed_file: Path) -> list[dict[str, Any]]:
+        """
+        Parse off-target sites from BED file.
 
+        Args:
+            bed_file: Path to off-target BED file
+
+        Returns:
+            List of off-target site dicts with keys: chrom, start, end
+        """
         if not file_exists(str(bed_file) if bed_file else None):
-            return [], 0, []
+            return []
 
         offtarget_sites = []
-        all_variants = []
 
         try:
             with open(bed_file) as f:
@@ -2049,29 +2065,65 @@ class ReportGenerator:
 
                     chrom, start, end = parts[0], int(parts[1]), int(parts[2])
 
-                    # Count variants in this region
-                    small_var_count = 0
-                    sv_count = 0
-
-                    if file_exists(small_vcf):
-                        small_variants = BcftoolsHelper.search_region(small_vcf, chrom, start, end)
-                        small_var_count = len(small_variants)
-                        all_variants.extend(self._parse_variant_lines(small_variants))
-
-                    if file_exists(sv_vcf):
-                        sv_variants = BcftoolsHelper.search_region(sv_vcf, chrom, start, end)
-                        sv_count = len(sv_variants)
-                        all_variants.extend(self._parse_variant_lines(sv_variants))
-
                     offtarget_sites.append(
                         {
                             "chrom": chrom,
                             "start": start,
                             "end": end,
-                            "small_variant_count": small_var_count,
-                            "sv_count": sv_count,
                         }
                     )
+        except Exception as e:
+            self.logger.error(f"Error parsing off-target BED file: {e}")
+
+        return offtarget_sites
+
+    def _search_off_target_variants(self, sample_data: dict[str, Any], vcf_file_key: str) -> tuple:
+        """
+        Search for variants in off-target regions.
+
+        Uses offtarget_sites from sample_data (should be pre-populated by _parse_offtarget_bed).
+
+        Args:
+            sample_data: Sample data dict with offtarget_sites and VCF paths
+            vcf_file_key: Key for VCF file in sample_data (unused, kept for compatibility)
+
+        Returns:
+            Tuple of (all_variants, sites_checked_count, offtarget_sites)
+        """
+        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
+        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+
+        offtarget_sites = sample_data.get("offtarget_sites", [])
+
+        if not offtarget_sites:
+            return [], 0, []
+
+        all_variants = []
+
+        try:
+            for site in offtarget_sites:
+                chrom = site["chrom"]
+                start = site["start"]
+                end = site["end"]
+
+                # Count variants in this region
+                small_var_count = 0
+                sv_count = 0
+
+                if file_exists(small_vcf):
+                    small_variants = BcftoolsHelper.search_region(small_vcf, chrom, start, end)
+                    small_var_count = len(small_variants)
+                    all_variants.extend(self._parse_variant_lines(small_variants))
+
+                if file_exists(sv_vcf):
+                    sv_variants = BcftoolsHelper.search_region(sv_vcf, chrom, start, end)
+                    sv_count = len(sv_variants)
+                    all_variants.extend(self._parse_variant_lines(sv_variants))
+
+                # Update site with variant counts
+                site["small_variant_count"] = small_var_count
+                site["sv_count"] = sv_count
+
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
 
