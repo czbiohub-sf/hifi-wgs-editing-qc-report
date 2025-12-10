@@ -172,7 +172,7 @@ IGV_PADDING = 10000  # Bases to pad around notable regions
 IGV_CNV_EDGE_PADDING = 5000  # Padding for CNV breakpoints only (not full span)
 IGV_MAX_REGIONS = 100  # Maximum regions per variant type
 IGV_MAX_EMBEDDED_SIZE = 6 * 1024 * 1024  # 6 MB max embedded data size
-IGV_JS_VERSION = "3.4.0"  # igv.js library version
+IGV_JS_VERSION = "3.7.0"  # igv.js library version
 IGV_JS_CDN = f"https://cdn.jsdelivr.net/npm/igv@{IGV_JS_VERSION}/dist/igv.min.js"
 IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB segmental duplication reference (optional)
 # Download using: ./download_giab_segdup.sh
