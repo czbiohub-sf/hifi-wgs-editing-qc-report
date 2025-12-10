@@ -1,58 +1,56 @@
 <!DOCTYPE html>
 <html lang=en>
-  <meta charset=utf-8>
-  <title>{{ sample.sample_id }} Variant Report</title>
-  <head>
-	<style>
+	<meta charset=utf-8>
+	<title>{{ sample.sample_id }} Variant Report</title>
+	<head>
+		<style>
 		section {
 			display: flex;
 			flex-direction: column;
 			align-items: center;
 		}
 		section p {
-            white-space: pre-line;
-        }
-        .result-good {
-            color: #155724;
-        }
-        .result-bad {
-            color: #721c24;
-        }
-        /* table styling */
-        td.val-good {
+			white-space: pre-line;
+		}
+		.result-good {
+			color: #155724;
+		}
+		.result-bad {
+			color: #721c24;
+		}
+		/* table styling */
+		td.val-good {
 			background-color: #d4edda;
 		}
 		td.val-caution {
 			background-color: #fff3cd;
 		}
-        td.val-bad {
-            background-color: #f8d7da;
-        }
+		td.val-bad {
+			background-color: #f8d7da;
+		}
 		table tr {
 			text-align: left;
 		}
-        table {
-            border-collapse: collapse;
-            margin: 20px 0;
-            white-space: initial;
-        }
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            max-width: 20ch;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        td:hover {
-            overflow: auto;
-            text-overflow: initial;
-        }
-        th {
-            position: sticky;
-            top: 0;
-            background-color: #f2f2f2;
-            text-align: left;
-        }
+		table {
+			border-collapse: collapse;
+			margin: 20px 0;
+			white-space: initial;
+		}
+		th, td {
+			border: 1px solid #ddd;
+			padding: 8px;
+			max-width: 20ch;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+		td:hover {
+			overflow: auto;
+			text-overflow: initial;
+		}
+		th {
+			background-color: #f2f2f2;
+			text-align: left;
+		}
 		.genedetails th {
 			background-color: #e8e8f8;
 		}
@@ -63,103 +61,110 @@
 			background: none;
 			border: none
 		}
-        tr:not(.genedetails) td {
-            border-top: 2px solid #bbb;
-        }
+		tr:not(.genedetails) td {
+			border-top: 2px solid #bbb;
+		}
 		img {
 			max-width: 100%;
 			height: auto;
 		}
 
-        /* tabbed content */
-        .tabs {
-            display: block;
-            list-style: none;
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            font-family: sans-serif;
-            white-space: initial;
-        }
-        .tabs li {
-            display: inline-block;
-        }
-        .tabs input[type="radio"] {
-            display: none;
-        }
-        .tabs label {
-            display: block;
-            cursor: pointer;
-            padding: 10px 15px;
-            border: 2px solid black;
-            border-bottom: 0;
-            border-radius: 3px 3px 0 0;
-        }
-        .tabs .tab-content {
-            display: none;
-            overflow: hidden;
-            position: absolute;
-            width: 100%;
-            left: 0;
-            border-top: 2px solid black;
-        }
-        .tabs [id^="tab"]:checked + label {
-            background-color: black;
-            color: #fff;
-        }
-        .tabs [id^="tab"]:checked ~ [id^="tab-content"] {
-            display: block;
-        }
+		/* tabbed content */
+		.tabs {
+			display: block;
+			list-style: none;
+			margin: 0;
+			padding: 0;
+			width: 100%;
+			font-family: sans-serif;
+			white-space: initial;
+		}
+		.tabs li {
+			display: inline-block;
+		}
+		.tabs input[type="radio"] {
+			display: none;
+		}
+		.tabs label {
+			display: block;
+			cursor: pointer;
+			padding: 10px 15px;
+			border: 2px solid black;
+			border-bottom: 0;
+			border-radius: 3px 3px 0 0;
+		}
+		.tabs .tab-content {
+			display: none;
+			content-visibility: hidden;
+			position: absolute;
+			width: 100%;
+			left: 0;
+			border-top: 2px solid black;
+		}
+		.tabs [id^="tab"]:checked + label {
+			background-color: black;
+			color: #fff;
+		}
+		.tabs [id^="tab"]:checked ~ [id^="tab-content"] {
+			display: block;
+			content-visibility: visible;
+		}
+		.tabs th {
+			position: sticky;
+			z-index: 100;
+			top: 0;
+			overflow: visible;
+		}
 
-        /* Details/summary styling for SV accordion */
-        .sv-accordion {
-            width: 100%;
-        }
-        .sv-variant {
-            border: 1px solid #ddd;
-            margin-bottom: 5px;
-        }
-        .sv-variant summary {
-            background-color: #f8f9fa;
-            padding: 8px;
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            border-bottom: 1px solid #ddd;
-        }
-        .sv-variant summary:hover {
-            background-color: #e9ecef;
-        }
-        .sv-variant summary > * {
-            flex: 1;
-            padding: 0 8px;
-            text-align: left;
-            min-width: 60px;
-        }
-        .sv-variant-details {
-            background-color: #e3f2fd;
-            padding: 8px;
-            border-top: 1px solid #ddd;
-        }
-        .sv-variant-details table {
-            width: 100%;
-            border-collapse: collapse;
-            font-size: 0.9em;
-        }
-        .sv-header {
-            display: flex;
-            background-color: #f2f2f2;
-            font-weight: bold;
-            padding: 8px;
-            border: 1px solid #ddd;
-            margin-bottom: 5px;
-        }
-        .sv-header > span {
-            flex: 1;
-            padding: 0 8px;
-            text-align: left;
-            min-width: 60px;
-        }
+		/* Details/summary styling for SV accordion */
+		.sv-accordion {
+			width: 100%;
+		}
+		.sv-variant {
+			border: 1px solid #ddd;
+			margin-bottom: 5px;
+		}
+		.sv-variant summary {
+			background-color: #f8f9fa;
+			padding: 8px;
+			cursor: pointer;
+			display: flex;
+			align-items: center;
+			border-bottom: 1px solid #ddd;
+		}
+		.sv-variant summary:hover {
+			background-color: #e9ecef;
+		}
+		.sv-variant summary > * {
+			flex: 1;
+			padding: 0 8px;
+			text-align: left;
+			min-width: 60px;
+		}
+		.sv-variant-details {
+			background-color: #e3f2fd;
+			padding: 8px;
+			border-top: 1px solid #ddd;
+		}
+		.sv-variant-details table {
+			width: 100%;
+			border-collapse: collapse;
+			font-size: 0.9em;
+		}
+		.sv-header {
+			display: flex;
+			background-color: #f2f2f2;
+			font-weight: bold;
+			padding: 8px;
+			border: 1px solid #ddd;
+			margin-bottom: 5px;
+		}
+		.sv-header > span {
+			flex: 1;
+			padding: 0 8px;
+			text-align: left;
+			min-width: 60px;
+		}
 		.warning-box {
 			background-color: #fff3cd;
 			border: 2px solid #ffc107;
@@ -216,6 +221,7 @@
 			border: 1px solid #ccc;
 			padding: 5px;
 			z-index: 100;
+			min-width: 20ch;
 		}
 		button.tipbtn {
 			background: none;
@@ -228,230 +234,226 @@
 			font-weight:bold;
 			position: relative;
 		}
-		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip], [role=tooltip]:hover {
 			display: block;
 		}
-	</style>
-  </head>
-  <article id="concerning-variants">
-	<section id="variant-report" class="result">
+		</style>
+	</head>
+	<article id="concerning-variants">
+		<section id="variant-report" class="result">
 		<h1>Concerning Genomic Variants</h1>
-        <p>For copy number variant (CNV) tables, see: <a href="cnv-report.html">cnv-report.html</a></p>
-
+		<p>For copy number variant (CNV) tables, see: <a href="cnv-report.html">cnv-report.html</a></p>
 		{% if show_parent_warning %}
 		<div class="warning-box">
 			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
 			<p>A parent sample was not specified or is too low quality. Specifically, small and structural variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
 		</div>
 		{% endif %}
+		<table>
+			<tr>
+			<th>Parent Structural Variants (SVs) filtered
+				<td>{{ sample.parent_sv_filtered | default('N/A') }}
+			</tr>
+			<tr>
+			<th>Parent small variants filtered
+				<td>{{ sample.parent_small_variants_filtered | default('N/A') }}
+			</tr>
+			<tr>
+			<th>Concerning small variants
+				<td>{{ sample.small_variants | length }}
+			</tr>
+			<tr>
+			<th>Concerning structural variants
+				<td>{{ sample.structural_variants | length }}
+			</tr>
+		</table>
 
-        <table>
-            <tr>
-                <th>Parent Structural Variants (SVs) filtered
-                <td>{{ sample.parent_sv_filtered | default('N/A') }}
-            </tr>
-            <tr>
-                <th>Parent small variants filtered
-                <td>{{ sample.parent_small_variants_filtered | default('N/A') }}
-            </tr>
-            <tr>
-                <th>Concerning small variants
-                <td>{{ sample.small_variants | length }}
-            </tr>
-            <tr>
-                <th>Concerning structural variants
-                <td>{{ sample.structural_variants | length }}
-            </tr>
-        </table>
+		<ul class=tabs>
+			<li><input id=tab-snv type=radio name=variant-tabs checked>
+			<label for=tab-snv>Small Variants</label>
+			<div id=tab-content-snv class=tab-content>
+				<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase.
+				Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).	Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.
+				Normalized variants are filtered against variants shared by the parent sample if available.
+				Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
+				<em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
+				<table>
+				<thead>
+					<tr>
+					{% if has_igv %}
+					<th class="igv-view-col">View
+						{% endif %}
+					<th>Chrom
+					<th>Pos
+					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)</p>
+					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele</p>
+					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants</p>
+					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
+					<th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)</p>
+					<th>Gene
+					<th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT</p>
+					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
+					</tr>
+					<tbody>
+					{% for variant in sample.small_variants %}
+					<tr>
+						{% if has_igv %}
+						<td>
+						<button class="igv-view-btn" onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">&#x1F441;&#xFE0E;</button>
+						</td>
+						{% endif %}
+						<td>{{ variant.CHROM }}
+						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a>
+						<td>{{ variant.REF }}&gt;{{ variant.ALT }}
+						<td>{{ variant.genotype }}
+						<td>{{ variant.depth }}
+						<td>{{ variant.vaf | default('N/A') }}
+						<td>{{ variant.gnomADg_AF | default('N/A') }}
+						<td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
+						<td>{{ variant.IMPACT }}
+						<td>
+						{% if variant.SYMBOL %}
+						{% if variant.SYMBOL.startswith('LOC') %}
+						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.SYMBOL[3:] }}" target="_blank">{{ variant.SYMBOL }}</a>
+						{% else %}
+						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target="_blank">{{ variant.SYMBOL }}</a>
+						{% endif %}
+						{% else %}
+						{{ variant.Gene | default('N/A') }}
+						{% endif %}
 
-        <ul class=tabs>
-            <li><input id=tab-snv type=radio name=variant-tabs checked>
-                <label for=tab-snv>Small Variants</label>
-                <div id=tab-content-snv class=tab-content>
-                    <p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase.
-                    Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).  Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.
-                    Normalized variants are filtered against variants shared by the parent sample if available.
-                    Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
-                    <em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
-                    <table>
-					  <thead>
-                        <tr>
-                            {% if has_igv %}<th class="igv-view-col">View{% endif %}
-                            <th>Chrom
-                            <th>Pos
-                            <th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
-                            <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
-                            <th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)</p>
-                            <th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele</p>
-                            <th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants</p>
-                            <th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
-                            <th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)</p>
-                            <th>Gene
-                            <th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT</p>
-                            <th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
-                        </tr>
-					  <tbody>
-                        {% for variant in sample.small_variants %}
-                        <tr>
-                            {% if has_igv %}
-                            <td>
-                                <button class="igv-view-btn"
-                                        onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">
-                                    &#x1F441;&#xFE0E;
-                                </button>
-                            </td>
-                            {% endif %}
-                            <td>{{ variant.CHROM }}
-                            <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a>
-                            <td>{{ variant.REF }}&gt;{{ variant.ALT }}
-                            <td>{{ variant.genotype }}
-                            <td>{{ variant.depth }}
-                            <td>{{ variant.vaf | default('N/A') }}
-                            <td>{{ variant.gnomADg_AF | default('N/A') }}
-                            <td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
-                            <td>{{ variant.IMPACT }}
-                            <td>
-                                {% if variant.SYMBOL %}
-                                    {% if variant.SYMBOL.startswith('LOC') %}
-                                        <a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.SYMBOL[3:] }}" target="_blank">{{ variant.SYMBOL }}</a>
-                                    {% else %}
-                                        <a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target="_blank">{{ variant.SYMBOL }}</a>
-                                    {% endif %}
-                                {% else %}
-                                    {{ variant.Gene | default('N/A') }}
-                                {% endif %}
+						<td>{{ variant.Amino_acids | default('N/A') }}
+						<td>
+						{% if variant.Existing_variation and variant.Existing_variation != '' %}
+						{% set variation_ids = variant.Existing_variation.split('&') %}
+						{% for var_id in variation_ids %}
+						{% set trimmed_id = var_id.strip() %}
+						{% if trimmed_id.startswith('rs') %}
+						<a href="https://www.ncbi.nlm.nih.gov/snp/{{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
+						{% elif trimmed_id.startswith('COSV') or trimmed_id.startswith('CM') or trimmed_id.startswith('CD') %}
+						<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
+						{% else %}
+						{{ trimmed_id }}
+						{% endif %}
+						{% if not loop.last %} & {% endif %}
+						{% endfor %}
+						{% else %}
+						N/A
+						{% endif %}
+					</tr>
+					{% else %}
+					<tr>
+						<td colspan="12">No concerning small variants found
+					</tr>
+					{% endfor %}
+					</tbody>
+				</table>
+			</div>
+			</li>
 
-                            <td>{{ variant.Amino_acids | default('N/A') }}
-                            <td>
-                                {% if variant.Existing_variation and variant.Existing_variation != '' %}
-                                    {% set variation_ids = variant.Existing_variation.split('&') %}
-                                    {% for var_id in variation_ids %}
-                                        {% set trimmed_id = var_id.strip() %}
-                                        {% if trimmed_id.startswith('rs') %}
-                                            <a href="https://www.ncbi.nlm.nih.gov/snp/{{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
-                                        {% elif trimmed_id.startswith('COSV') or trimmed_id.startswith('CM') or trimmed_id.startswith('CD') %}
-                                            <a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
-                                        {% else %}
-                                            {{ trimmed_id }}
-                                        {% endif %}
-                                        {% if not loop.last %} & {% endif %}
-                                    {% endfor %}
-                                {% else %}
-                                    N/A
-                                {% endif %}
-
-                        </tr>
-                        {% else %}
-                        <tr>
-                            <td colspan="12">No concerning small variants found
-                        </tr>
-                        {% endfor %}
-					  </tbody>
-                    </table>
-                </div>
-            </li>
-
-            <li><input id=tab-sv type=radio name=variant-tabs>
-                <label for=tab-sv>Structural Variants</label>
-                <div id=tab-content-sv class=tab-content>
-                  <p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.  Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.  These variant sources are merged and phased with Hiphase.
-                  Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.
-                  Normalized variants are filtered against variants shared by the parent sample if available.  Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.
-                  Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score &ge; 0.30 are shown.</p>
-                  <table>
-					<thead>
-                    <tr>
-                      {% if has_igv %}<th class="igv-view-col">View{% endif %}
-                      <th>Chrom
-                      <th>Start
-                      <th>Length
-                      <th>Type<button class=tipbtn>ⓘ</button><p role=tooltip>Structural variant type: DEL (deletion), DUP (duplication), INS (insertion), INV (inversion), BND (breakend)</p>
-                      <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
-                      <th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls</p>
-                      <th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
-                      <th>Gene
-                      <th>ACMG Class<button class=tipbtn>ⓘ</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign</p>
-                      <th>AnnotSV Score<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown</p>
-                      <th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)</p>
-                    </tr>
+			<li><input id=tab-sv type=radio name=variant-tabs>
+			<label for=tab-sv>Structural Variants</label>
+			<div id=tab-content-sv class=tab-content>
+				<p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.	Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.	These variant sources are merged and phased with Hiphase.
+				Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.
+				Normalized variants are filtered against variants shared by the parent sample if available.	Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.
+				Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score &ge; 0.30 are shown.</p>
+				<table>
+				<thead>
+					<tr>
+					{% if has_igv %}<th class="igv-view-col">View{% endif %}
+					<th>Chrom
+					<th>Start
+					<th>Length
+					<th>Type<button class=tipbtn>ⓘ</button><p role=tooltip>Structural variant type: DEL (deletion), DUP (duplication), INS (insertion), INV (inversion), BND (breakend)</p>
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls</p>
+					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
+					<th>Gene
+					<th>ACMG Class<button class=tipbtn>ⓘ</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign</p>
+					<th>AnnotSV Score<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown</p>
+					<th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)</p>
+					</tr>
 					{% for variant in sample.structural_variants %}
 					<tbody>
 					<tr>
-                      {% if has_igv %}
-                      <td>
-                        <button class="igv-view-btn"
-                                onclick="openIGV('{{ variant.SV_chrom }}', {{ variant.SV_start|int - 1000 }}, {{ (variant.SV_start|int + variant.SV_length|int(1000) + 1000) }}, 'SV: {{ variant.SV_type }} {{ variant.SV_chrom }}:{{ variant.SV_start }}')">
-                            &#x1F441;&#xFE0E;
-                        </button>
-                      </td>
-                      {% endif %}
-                      <td>{{ variant.SV_chrom }}
-                      <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a>
-                      <td>{{ variant.SV_length }}
-                      <td>{{ variant.SV_type }}
-                      <td>{{ variant.genotype | default('') }}
-                      <td>{{ variant.depth | default('') }}
-                      <td>{{ variant.vaf | default('') }}
-                      <td>
-						{% if variant.Gene_name %}
-							{% if variant.Gene_name.startswith('LOC') %}
-								<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.Gene_name[3:] }}" target="_blank">{{ variant.Gene_name }}</a>
-							{% else %}
-								<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target="_blank">{{ variant.Gene_name }}</a>
-							{% endif %}
-						{% else %}
-							{{ variant.Gene_name | default('N/A') }}
+						{% if has_igv %}
+						<td>
+						<button class="igv-view-btn"
+								onclick="openIGV('{{ variant.SV_chrom }}', {{ variant.SV_start|int - 1000 }}, {{ (variant.SV_start|int + variant.SV_length|int(1000) + 1000) }}, 'SV: {{ variant.SV_type }} {{ variant.SV_chrom }}:{{ variant.SV_start }}')">
+							&#x1F441;&#xFE0E;
+						</button>
+						</td>
 						{% endif %}
-                      <td>{{ variant.ACMG_class | default('N/A') }}
-                      <td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
-                      <td>{{ variant.LOEUF_bin | default('N/A') }}
+						<td>{{ variant.SV_chrom }}
+						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a>
+						<td>{{ variant.SV_length }}
+						<td>{{ variant.SV_type }}
+						<td>{{ variant.genotype | default('') }}
+						<td>{{ variant.depth | default('') }}
+						<td>{{ variant.vaf | default('') }}
+						<td>
+						{% if variant.Gene_name %}
+						{% if variant.Gene_name.startswith('LOC') %}
+						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.Gene_name[3:] }}" target="_blank">{{ variant.Gene_name }}</a>
+						{% else %}
+						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target="_blank">{{ variant.Gene_name }}</a>
+						{% endif %}
+						{% else %}
+						{{ variant.Gene_name | default('N/A') }}
+						{% endif %}
+						<td>{{ variant.ACMG_class | default('N/A') }}
+						<td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
+						<td>{{ variant.LOEUF_bin | default('N/A') }}
 					</tr>
 					{% if variant.ccg_details %}
 					<tr class=genedetails>
-                      <th class=cell-hide>
-                      <th>Gene Name
-                      <th>Location<button class=tipbtn>ⓘ</button><p role=tooltip>Location of the SV relative to gene structure (e.g., txStart-txEnd, exonic, intronic)</p>
-                      <th>Frameshift<button class=tipbtn>ⓘ</button><p role=tooltip>Whether this SV causes a frameshift in the gene coding sequence</p>
-                      <th>CDS Overlap<button class=tipbtn>ⓘ</button><p role=tooltip>Length of coding sequence (CDS) overlapped by this structural variant in base pairs</p>
-                      <th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth for this gene-SV overlap. May be estimated from average depth bins for assembly-based calls</p>
-                      <th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
-                      <th colspan=2>GenCC Disease<button class=tipbtn>ⓘ</button><p role=tooltip>Disease(s) associated with this gene according to the Gene Curation Coalition database</p>
-                      <th colspan=2>GenCC Classification<button class=tipbtn>ⓘ</button><p role=tooltip>Strength of gene-disease association: Definitive, Strong, Moderate, Limited, Disputed, Refuted</p>
+						<th class=cell-hide>
+						<th>Gene Name
+						<th>Location<button class=tipbtn>ⓘ</button><p role=tooltip>Location of the SV relative to gene structure (e.g., txStart-txEnd, exonic, intronic)</p>
+						<th>Frameshift<button class=tipbtn>ⓘ</button><p role=tooltip>Whether this SV causes a frameshift in the gene coding sequence</p>
+						<th>CDS Overlap<button class=tipbtn>ⓘ</button><p role=tooltip>Length of coding sequence (CDS) overlapped by this structural variant in base pairs</p>
+						<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth for this gene-SV overlap. May be estimated from average depth bins for assembly-based calls</p>
+						<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
+						<th colspan=2>GenCC Disease<button class=tipbtn>ⓘ</button><p role=tooltip>Disease(s) associated with this gene according to the Gene Curation Coalition database</p>
+						<th colspan=2>GenCC Classification<button class=tipbtn>ⓘ</button><p role=tooltip>Strength of gene-disease association: Definitive, Strong, Moderate, Limited, Disputed, Refuted</p>
 					</tr>
 					{% for detail in variant.ccg_details %}
 					<tr class=genedetails>
-                      <td class=cell-hide>
-                      <td>
+						<td class=cell-hide>
+						<td>
 						{% if detail.Gene_name %}
-							{% if detail.Gene_name.startswith('LOC') %}
-								<a href="https://www.ncbi.nlm.nih.gov/gene/{{ detail.Gene_name[3:] }}" target="_blank">{{ detail.Gene_name }}</a>
-							{% else %}
-								<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ detail.Gene_name }}" target="_blank">{{ detail.Gene_name }}</a>
-							{% endif %}
+						{% if detail.Gene_name.startswith('LOC') %}
+						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ detail.Gene_name[3:] }}" target="_blank">{{ detail.Gene_name }}</a>
 						{% else %}
-							{{ detail.Gene_name | default('N/A') }}
+						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ detail.Gene_name }}" target="_blank">{{ detail.Gene_name }}</a>
 						{% endif %}
-                      <td>{{ detail.Location | default('N/A') }}
-                      <td>{{ detail.Frameshift | default('N/A') }}
-                      <td>{{ detail.Overlapped_CDS_length | default('N/A') }}
-                      <td>{{ detail.depth | default('N/A') }}
-                      <td>{{ detail.vaf | default('N/A') }}
-                      <td colspan=2>{{ detail.GenCC_disease.replace(";", "; ") | default('N/A') }}
-                      <td colspan=2>{{ detail.GenCC_classification.replace(";", "; ") | default('N/A') }}
+						{% else %}
+						{{ detail.Gene_name | default('N/A') }}
+						{% endif %}
+						<td>{{ detail.Location | default('N/A') }}
+						<td>{{ detail.Frameshift | default('N/A') }}
+						<td>{{ detail.Overlapped_CDS_length | default('N/A') }}
+						<td>{{ detail.depth | default('N/A') }}
+						<td>{{ detail.vaf | default('N/A') }}
+						<td colspan=2>{{ detail.GenCC_disease.replace(";", "; ") | default('N/A') }}
+						<td colspan=2>{{ detail.GenCC_classification.replace(";", "; ") | default('N/A') }}
 					</tr>
 					{% endfor %}
 					{% endif %}
 					{% else %}
 					<tr>
-					  <td colspan2=11>No concerning structural variants found
+						<td colspan2=11>No concerning structural variants found
 					</tr>
 					</tbody>
 					{% endfor %}
-				  </table>
-				</div>
-            </li>
-        </ul>
-    </section>
-  </article>
+				</table>
+			</div>
+			</li>
+		</ul>
+		</section>
+	</article>
 
 {% include 'igv_integration.html.jinja' %}

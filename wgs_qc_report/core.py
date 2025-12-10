@@ -63,7 +63,8 @@ class ReportGenerator:
         self.samples = self.inputs["humanwgs_family.family"]["samples"]
 
         template_dir = Path(__file__).parent.parent / "templates"
-        self.jinja_env = Environment(loader=FileSystemLoader(template_dir))
+        self.jinja_env = Environment(loader=FileSystemLoader(template_dir),
+            trim_blocks=True, lstrip_blocks=True)
 
     def _load_json(self, filename: str) -> dict:
         """Load and parse JSON file."""

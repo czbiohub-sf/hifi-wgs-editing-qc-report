@@ -6,93 +6,93 @@
 <style>
 /* IGV Dialog Styling */
 .igv-dialog {
-    border: 2px solid #333;
-    border-radius: 8px;
-    padding: 0;
-    max-width: 95vw;
-    max-height: 90vh;
-    width: 1400px;
+	border: 2px solid #333;
+	border-radius: 8px;
+	padding: 0;
+	max-width: 95vw;
+	max-height: 90vh;
+	width: 1400px;
 }
 .igv-dialog::backdrop {
-    background-color: rgba(0, 0, 0, 0.7);
+	background-color: rgba(0, 0, 0, 0.7);
 }
 .igv-dialog-header {
-    background-color: #f2f2f2;
-    border-bottom: 1px solid #ddd;
-    padding: 12px 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+	background-color: #f2f2f2;
+	border-bottom: 1px solid #ddd;
+	padding: 12px 20px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
 }
 .igv-close-btn {
-    background-color: #dc3545;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    padding: 6px 12px;
-    cursor: pointer;
+	background-color: #dc3545;
+	color: white;
+	border: none;
+	border-radius: 4px;
+	padding: 6px 12px;
+	cursor: pointer;
 }
 .igv-close-btn:hover {
-    background-color: #c82333;
+	background-color: #c82333;
 }
 .igv-container {
-    padding: 10px;
-    /*height: 70vh;*/
+	padding: 10px;
+	/*height: 70vh;*/
 }
 .igv-view-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 1.2em;
-    padding: 0 4px;
+	background: none;
+	border: none;
+	cursor: pointer;
+	font-size: 1.2em;
+	padding: 0 4px;
 }
 .igv-view-btn:hover {
-    background-color: #e9ecef;
+	background-color: #e9ecef;
 }
 .igv-bookmarks {
-    margin: 10px 0;
-    padding: 8px;
-    background-color: #f8f9fa;
-    border-bottom: 1px solid #ddd;
+	margin: 10px 0;
+	padding: 8px;
+	background-color: #f8f9fa;
+	border-bottom: 1px solid #ddd;
 }
 .igv-bookmarks label {
-    margin-right: 8px;
-    font-weight: bold;
+	margin-right: 8px;
+	font-weight: bold;
 }
 .igv-bookmarks select {
-    padding: 4px 8px;
-    border: 1px solid #ccc;
-    border-radius: 4px;
+	padding: 4px 8px;
+	border: 1px solid #ccc;
+	border-radius: 4px;
 }
 .igv-disclaimer {
-    padding: 0 .5em;
+	padding: 0 .5em;
 }
 @media print {
-    .igv-view-btn,
-    .igv-view-col { display: none; }
+	.igv-view-btn,
+	.igv-view-col { display: none; }
 }
 </style>
 
 <!-- IGV Dialog -->
 <dialog id="igv-dialog" class="igv-dialog">
-    <div class="igv-dialog-header">
-        <span id="igv-region-title">Genome Browser</span>
-        <button class="igv-close-btn" onclick="closeIGV()">Close</button>
-    </div>
-    {% if igv_regions and igv_regions|length > 0 %}
-    <div class="igv-bookmarks">
-        <label for="igv-bookmark-select">Jump to:</label>
-        <select id="igv-bookmark-select" onchange="jumpToBookmark()">
-            <option value="">-- Select Region --</option>
-            {% for region in igv_regions %}
-            <option value="{{ loop.index0 }}">{{ region.label }}</option>
-            {% endfor %}
-        </select>
-    </div>
-    {% endif %}
-    <div id="igv-container" class="igv-container"></div>
-    <p class="igv-disclaimer"><b>Please note that due to data size constraints, track data is limited only to regions of interest presented in the report (highlighted in yellow).</b><br>
-    To jump to a bookmark in the current report, use the "Jump to" dropdown at the top of the dialog.  To select from a list of all valid report regions, use the "ROI" button in the IGV toolbar.</p>
+	<div class="igv-dialog-header">
+		<span id="igv-region-title">Genome Browser</span>
+		<button class="igv-close-btn" onclick="closeIGV()">Close</button>
+	</div>
+	{% if igv_regions and igv_regions|length > 0 %}
+	<div class="igv-bookmarks">
+		<label for="igv-bookmark-select">Jump to:</label>
+		<select id="igv-bookmark-select" onchange="jumpToBookmark()">
+			<option value="">-- Select Region --</option>
+			{% for region in igv_regions %}
+			<option value="{{ loop.index0 }}">{{ region.label }}</option>
+			{% endfor %}
+		</select>
+	</div>
+	{% endif %}
+	<div id="igv-container" class="igv-container"></div>
+	<p class="igv-disclaimer"><b>Please note that due to data size constraints, track data is limited only to regions of interest presented in the report (highlighted in yellow).</b><br>
+	To jump to a bookmark in the current report, use the "Jump to" dropdown at the top of the dialog.  To select from a list of all valid report regions, use the "ROI" button in the IGV toolbar.</p>
 </dialog>
 
 <script>
@@ -103,98 +103,98 @@ const igvROI = {{ igv_roi | tojson }};
 
 // Post-process tracks to inject custom color functions
 igvTracks.forEach(track => {
-    if (track.color === "__COLOR_FUNCTION__") {
-        // Custom color function for copy number visualization
-        track.color = function(value) {
-            // Color based on copy number deviation from diploid (CN=2)
-            if (value == 0) return 'rgb(255,32,0)';
-            if (value < 2) return 'rgb(255,100,64)';
-            if (value >= 1.8 && value <= 2.2) return 'rgb(150,150,150)';
-            if (value >= 4) return 'rgb(0,32,255)'; // deep duplication
-            return 'rgb(64,100,255)'; // shallow duplication (CN=3)
-        };
-    } else if (track.color === "__COLOR_FUNCTION_DARK__") {
-        // Custom color function for copy number visualization
-        track.color = function(value) {
-            // Color based on copy number deviation from diploid (CN=2)
-            if (value == 0) return 'rgb(212,32,0)';
-            if (value < 2) return 'rgb(212,100,60)';
-            if (value >= 1.8 && value <= 2.2) return 'rgb(128,128,128)';
-            if (value >= 4) return 'rgb(0,32,212)'; // deep duplication
-            return 'rgb(60,100,212)'; // shallow duplication (CN=3)
-        };
-    }
+	if (track.color === "__COLOR_FUNCTION__") {
+		// Custom color function for copy number visualization
+		track.color = function(value) {
+			// Color based on copy number deviation from diploid (CN=2)
+			if (value == 0) return 'rgb(255,32,0)';
+			if (value < 2) return 'rgb(255,100,64)';
+			if (value >= 1.8 && value <= 2.2) return 'rgb(150,150,150)';
+			if (value >= 4) return 'rgb(0,32,255)'; // deep duplication
+			return 'rgb(64,100,255)'; // shallow duplication (CN=3)
+		};
+	} else if (track.color === "__COLOR_FUNCTION_DARK__") {
+		// Custom color function for copy number visualization
+		track.color = function(value) {
+			// Color based on copy number deviation from diploid (CN=2)
+			if (value == 0) return 'rgb(212,32,0)';
+			if (value < 2) return 'rgb(212,100,60)';
+			if (value >= 1.8 && value <= 2.2) return 'rgb(128,128,128)';
+			if (value >= 4) return 'rgb(0,32,212)'; // deep duplication
+			return 'rgb(60,100,212)'; // shallow duplication (CN=3)
+		};
+	}
 });
 
 async function initIGV() {
-    if (igvBrowser) return igvBrowser;
+	if (igvBrowser) return igvBrowser;
 
-    const options = {
-        genome: "hg38",
-        locus: "chr1:1-1000000",
-        tracks: igvTracks,
-        roi: igvROI,
-        showNavigation: true,
-        showRuler: true,
-    };
+	const options = {
+		genome: "hg38",
+		locus: "chr1:1-1000000",
+		tracks: igvTracks,
+		roi: igvROI,
+		showNavigation: true,
+		showRuler: true,
+	};
 
-    try {
-        igvBrowser = await igv.createBrowser(
-            document.getElementById("igv-container"),
-            options
-        );
-        return igvBrowser;
-    } catch (error) {
-        console.error("IGV initialization error:", error);
-        const errorMsg = error && error.message ? error.message : String(error);
-        alert("Failed to initialize genome browser: " + errorMsg);
-        return null;
-    }
+	try {
+		igvBrowser = await igv.createBrowser(
+			document.getElementById("igv-container"),
+			options
+		);
+		return igvBrowser;
+	} catch (error) {
+		console.error("IGV initialization error:", error);
+		const errorMsg = error && error.message ? error.message : String(error);
+		alert("Failed to initialize genome browser: " + errorMsg);
+		return null;
+	}
 }
 
 async function openIGV(chrom, start, end, label) {
-    document.getElementById("igv-dialog").showModal();
-    document.getElementById("igv-region-title").textContent =
-        label || `${chrom}:${start.toLocaleString()}-${end.toLocaleString()}`;
+	document.getElementById("igv-dialog").showModal();
+	document.getElementById("igv-region-title").textContent =
+		label || `${chrom}:${start.toLocaleString()}-${end.toLocaleString()}`;
 
-    const browser = await initIGV();
-    if (browser) {
-        try {
-            await browser.search(`${chrom}:${start}-${end}`);
-        } catch (error) {
-            console.error("IGV navigation error:", error);
-        }
-    }
+	const browser = await initIGV();
+	if (browser) {
+		try {
+			await browser.search(`${chrom}:${start}-${end}`);
+		} catch (error) {
+			console.error("IGV navigation error:", error);
+		}
+	}
 }
 
 async function jumpToBookmark() {
-    const select = document.getElementById("igv-bookmark-select");
-    const idx = parseInt(select.value);
+	const select = document.getElementById("igv-bookmark-select");
+	const idx = parseInt(select.value);
 
-    if (isNaN(idx) || idx < 0 || idx >= igvRegions.length) return;
+	if (isNaN(idx) || idx < 0 || idx >= igvRegions.length) return;
 
-    const region = igvRegions[idx];
-    const browser = await initIGV();
-    if (browser) {
-        try {
-            document.getElementById("igv-region-title").textContent = region.label;
-            await browser.search(`${region.chrom}:${region.start}-${region.end}`);
-        } catch (error) {
-            console.error("IGV bookmark navigation error:", error);
-        }
-    }
+	const region = igvRegions[idx];
+	const browser = await initIGV();
+	if (browser) {
+		try {
+			document.getElementById("igv-region-title").textContent = region.label;
+			await browser.search(`${region.chrom}:${region.start}-${region.end}`);
+		} catch (error) {
+			console.error("IGV bookmark navigation error:", error);
+		}
+	}
 }
 
 function closeIGV() {
-    document.getElementById("igv-dialog").close();
-    const select = document.getElementById("igv-bookmark-select");
-    if (select) select.value = "";
+	document.getElementById("igv-dialog").close();
+	const select = document.getElementById("igv-bookmark-select");
+	if (select) select.value = "";
 }
 
 document.getElementById("igv-dialog").addEventListener("click", function(event) {
-    if (event.target === this) {
-        closeIGV();
-    }
+	if (event.target === this) {
+		closeIGV();
+	}
 });
 </script>
 {% endif %}

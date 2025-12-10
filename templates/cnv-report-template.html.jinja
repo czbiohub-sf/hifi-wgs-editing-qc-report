@@ -10,8 +10,8 @@
 			align-items: center;
 		}
 		section p {
-            white-space: pre-line;
-        }
+			white-space: pre-line;
+		}
 		.result-good {
 			color: #155724;
 		}
@@ -19,15 +19,15 @@
 			color: #721c24;
 		}
 		/* table styling */
-        td.val-good, tr.val-good td, span.val-good {
+		td.val-good, tr.val-good td, span.val-good {
 			background-color: #d4edda;
 		}
 		td.val-caution, tr.val-caution td, span.val-caution {
 			background-color: #fff3cd;
 		}
-        td.val-bad, tr.val-bad td, span.val-bad {
-            background-color: #f8d7da;
-        }
+		td.val-bad, tr.val-bad td, span.val-bad {
+			background-color: #f8d7da;
+		}
 		table tr {
 			text-align: left;
 		}
@@ -90,7 +90,7 @@
 			font-weight:bold;
 			position: relative;
 		}
-		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
+		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip], [role=tooltip]:hover {
 			display: block;
 		}
 		.warning-box {
@@ -225,5 +225,3 @@
 	</article>
 
 {% include 'igv_integration.html.jinja' %}
-</body>
-</html>
