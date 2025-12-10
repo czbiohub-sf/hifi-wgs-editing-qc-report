@@ -595,66 +595,62 @@ class ReportGenerator:
             if len(format_keys) == len(sample_values):
                 field_map = dict(zip(format_keys, sample_values))
                 genotype = field_map.get("GT", "N/A")
-                depth = field_map.get("DP", "N/A")
 
                 ad_field = field_map.get("AD", "")
                 dp_field = field_map.get("DP", "")
 
-                if ad_field and dp_field:
+                # Try to calculate depth and VAF from AD and DP fields
+                if ad_field:
                     try:
                         ad_values = ad_field.split(",")
-                        dp_value = int(dp_field)
 
                         if len(ad_values) >= 2:
-                            # Check if this is an MNP (multi-nucleotide polymorphism) with missing ref AD
-                            # MNPs can have depth information lost during GLnexus joint calling when
-                            # they overlap other variants, then get mangled further by multi-allelic splitting
-                            ref_ad_missing = ad_values[0] == "."
-                            is_mnp = ref and len(ref) > 1
+                            # Calculate alt depth from all alternate alleles (should have split sites, but...)
+                            alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
 
-                            if is_mnp and ref_ad_missing:
-                                # For MNPs with missing ref AD, depth and VAF are unreliable
-                                depth = "N/A"
-                                vaf = "N/A"
-                                self.logger.warning(
-                                    f"MNP at {chrom}:{pos} has missing reference AD (likely from GLnexus joint calling). "
-                                    f"Depth and VAF set to N/A."
-                                )
-                            else:
-                                # Calculate alt depth from all alternate alleles
-                                alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
+                            # Calculate total depth from AD values (handles missing ref with '.')
+                            total_ad_depth = sum(int(val) for val in ad_values if val.isdigit())
 
-                                # Calculate total depth from AD values (handles missing ref with '.')
-                                total_ad_depth = sum(int(val) for val in ad_values if val.isdigit())
+                            dp_value = int(dp_field) if dp_field and dp_field.isdigit() else 0
 
-                                # NOTE: VCF spec states DP >= sum(AD) because DP includes uninformative reads.
-                                # However, some VCFs have inconsistent data (e.g., AD=.,16 with DP=3).
-                                # In these cases, use max(DP, sum(AD)) to avoid VAF > 1.0.
-                                # This is a workaround for malformed VCF data and may not reflect true biology.
-                                if total_ad_depth > dp_value:
+                            # Determine which depth value to use as denominator
+                            denominator = 0
+
+                            # Default case: If DP >= sum(AD), use DP (VCF spec compliant)
+                            if dp_value >= total_ad_depth and dp_value > 0:
+                                denominator = dp_value
+                            # Special case: sum(AD) > DP (VCF spec violation)
+                            elif total_ad_depth > dp_value and total_ad_depth > 0:
+                                if dp_value > 0:
                                     self.logger.warning(
                                         f"VCF spec violation at {chrom}:{pos}: sum(AD)={total_ad_depth} > DP={dp_value}. "
                                         f"Using sum(AD) as denominator for VAF calculation."
                                     )
+                                denominator = total_ad_depth
+                            # Edge case: MNP with missing ref AD and DP=0
+                            elif total_ad_depth == 0 and dp_value == 0:
+                                ref_ad_missing = ad_values[0] == "."
+                                is_mnp = ref and len(ref) > 1
 
-                                denominator = max(dp_value, total_ad_depth) if total_ad_depth > 0 else dp_value
+                                if is_mnp and ref_ad_missing:
+                                    # For MNPs with missing ref AD, depth and VAF are unreliable
+                                    self.logger.warning(
+                                        f"MNP at {chrom}:{pos} has missing reference AD (likely from GLnexus joint calling). "
+                                        f"Depth and VAF set to N/A."
+                                    )
 
-                                if denominator > 0:
-                                    vaf = round(alt_depth / denominator, 3)
+                            # Calculate depth and VAF if we have a valid denominator
+                            if denominator > 0:
+                                depth = str(denominator)
+                                vaf = round(alt_depth / denominator, 3)
+
                     except (ValueError, ZeroDivisionError) as e:
                         self.logger.debug(f"Error calculating VAF: {e}")
                         vaf = "N/A"
-                elif ad_field and ad_field != "N/A":
-                    try:
-                        ad_values = ad_field.split(",")
-                        depth = sum(int(val) for val in ad_values[0:] if val.isdigit())
 
-                        if len(ad_values) >= 2 and depth > 0:
-                            alt_depth = sum(int(val) for val in ad_values[1:] if val.isdigit())
-                            vaf = round(alt_depth / depth, 3)
-                    except (ValueError, ZeroDivisionError) as e:
-                        self.logger.debug(f"Error calculating VAF: {e}")
-                        vaf = "N/A"
+                # If no AD field but DP is available, use DP for depth only
+                if depth == "N/A" and dp_field and dp_field.isdigit():
+                    depth = dp_field
 
                 # Fallback to mosdepth if DP and AD are both unavailable
                 if depth == "N/A" and mosdepth_bed and chrom and pos:
@@ -1190,7 +1186,9 @@ class ReportGenerator:
         edit_genbank = None
         parent_genbank = None
 
-        edit_genbank_output = self._safe_get_output("humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0))
+        edit_genbank_output = self._safe_get_output(
+            "humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0)
+        )
         if edit_genbank_output:
             # Use relative path to copied file in report directory
             edit_genbank = f"data/edit_qc/{sample_data['sample_id']}_edit_annotations.gbk"
@@ -1416,30 +1414,34 @@ class ReportGenerator:
                     if has_left and has_right:
                         return "faithful"
 
-                    # Missing arm excused if offcut or covered by HDR template
-                    hdr_has_good_cov = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
+                    # Missing arm excused if offcut andd covered by HDR template
+                    hdr_cov_ok = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
 
                     if has_left and not has_right:
-                        offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                        hdr_excuses = hdr_has_good_cov and hdr_coords["end"] >= target_len - GAP_TOLERANCE
-                        if offcut or hdr_excuses:
+                        # Check if missing right_HA would be offcut from read end
+                        if is_negative:
+                            offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
+                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
+                        else:
+                            offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                        if offcut and hdr_excuses:
                             return "faithful"
+                        elif offcut:
+                            return "insufficient"
 
                     if has_right and not has_left:
-                        offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
-                        # HDR excuses missing left_HA if it extends beyond payload to cover left_HA region
+                        # Check if missing left_HA would be offcut from read end
                         if is_negative:
-                            # Negative: left_HA should be after payload
-                            hdr_excuses = (
-                                hdr_has_good_cov and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
-                            )
+                            offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
                         else:
-                            # Positive: left_HA should be before payload
-                            hdr_excuses = (
-                                hdr_has_good_cov and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
-                            )
-                        if offcut or hdr_excuses:
+                            offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
+                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                        if offcut and hdr_excuses:
                             return "faithful"
+                        elif offcut:
+                            return "insufficient"
 
         # Insufficient: one arm present but other parts would be offcut
         if left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not right_coords:
@@ -1578,10 +1580,7 @@ class ReportGenerator:
             sample_data, vcf_file_key, target["chr"], target["start"], target["end"]
         )
         # Check all variants for length matching (within 5bp tolerance)
-        length_matching_variants = [
-            v for v in on_target_variants
-            if abs(v["length"] - payload_length) < 5
-        ]
+        length_matching_variants = [v for v in on_target_variants if abs(v["length"] - payload_length) < 5]
         edit_confirmed = len(length_matching_variants) > 0
         multiple_variants_found = len(length_matching_variants) > 1
 
@@ -1604,11 +1603,11 @@ class ReportGenerator:
         # For large INS/DEL edits: flag if any SVs found at off-target sites
         # For SNV edits: flag if any SVs found OR concerning small variants found at off-target sites
         off_target_activity = False
-        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"]
-                                   for v in off_target_variants)
-        concerning_small_variants_found = any(v.get("is_concerning", False) and
-                                             v.get("type") not in ["INS", "DEL", "DUP", "INV", "BND"]
-                                             for v in off_target_variants)
+        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"] for v in off_target_variants)
+        concerning_small_variants_found = any(
+            v.get("is_concerning", False) and v.get("type") not in ["INS", "DEL", "DUP", "INV", "BND"]
+            for v in off_target_variants
+        )
 
         if edit_type in ["INS", "DEL"] and payload_length >= 50:
             # Large INS/DEL: flag if any SVs found
