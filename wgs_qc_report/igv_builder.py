@@ -343,7 +343,7 @@ class IGVTrackBuilder:
 
         def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
             output_file = self.temp_dir / f"{prefix}_filtered.vcf"
-            cmd = ["bcftools", "view", "-R", str(regions_bed), "-o", str(output_file), input_file]
+            cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
             return cmd, output_file
 
         return self._filter_and_encode_genomic_file(
@@ -377,29 +377,29 @@ class IGVTrackBuilder:
             # This avoids errors with chromosomes like chrEBV that may be in the depth file
             # but not in our genome file
             depth_filtered_bed = self.temp_dir / "depth_filtered.bed"
-            
+
             # Extract chromosome names from genome file
             valid_chroms = set()
             with open(genome_file, "r") as f:
                 for line in f:
                     chrom = line.split('\t')[0]
                     valid_chroms.add(chrom)
-            
+
             # Filter depth BED to only valid chromosomes
             filter_cmd = ["zcat" if depth_bed.endswith(".gz") else "cat", depth_bed]
             grep_cmd = ["grep", "-E", f"^({'|'.join(valid_chroms)})\t"]
-            
+
             with open(depth_filtered_bed, "w") as f:
                 p1 = subprocess.Popen(filter_cmd, stdout=subprocess.PIPE)
                 p2 = subprocess.Popen(grep_cmd, stdin=p1.stdout, stdout=f, stderr=subprocess.PIPE, text=True)
                 p1.stdout.close()
                 p2.communicate(timeout=300)
-            
+
             if p2.returncode != 0:
                 self.logger.warning(f"Failed to filter depth BED to valid chromosomes")
                 # Try without filtering as fallback
                 depth_filtered_bed = depth_bed
-            
+
             # Step 0b: Sort the filtered depth BED file to match genome file order
             depth_sorted_bed = self.temp_dir / "depth_sorted.bed"
             sort_cmd = ["bedtools", "sort", "-i", str(depth_filtered_bed), "-faidx", genome_file]
