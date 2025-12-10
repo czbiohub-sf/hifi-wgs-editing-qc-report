@@ -983,10 +983,12 @@ class ReportGenerator:
                         "type": "wig",
                         "format": "bedgraph",
                         "url": track_data["cnv_bedgraph"],
-                        "color": "rgb(255,0,0)",
+                        "graphType": "bar",
+                        "color": "__COLOR_FUNCTION__",
                         "height": 25,
                         "min": 0,
                         "max": 4,
+                        #                        "color": "rgb(255,0,0)",
                     }
                 )
 
@@ -997,7 +999,8 @@ class ReportGenerator:
                         "type": "wig",
                         "format": "bedgraph",
                         "url": track_data["parent_cnv_bedgraph"],
-                        "color": "rgb(150,150,150)",
+                        "graphType": "bar",
+                        "color": "__COLOR_FUNCTION_DARK__",  # Placeholder for JS function
                         "height": 25,
                         "min": 0,
                         "max": 4,
