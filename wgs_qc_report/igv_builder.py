@@ -241,17 +241,11 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning("Skipping GIAB segmental duplications track - size limit reached")
 
-            if IGV_LOWMAP_SEGDUP_FILE and file_exists(IGV_LOWMAP_SEGDUP_FILE):
-                self.logger.info(f"Processing Low Map + SegDup regions: {IGV_LOWMAP_SEGDUP_FILE}")
-                if self.total_size < IGV_MAX_EMBEDDED_SIZE * 0.8:  # Only if under 80% capacity
-                    size_before = self.total_size
-                    lowmap_segdup_url = self._encode_full_bed(IGV_LOWMAP_SEGDUP_FILE, "lowmap_segdup")
-                    if lowmap_segdup_url:
-                        tracks["lowmap_segdup_bed"] = lowmap_segdup_url
-                        track_size_kb = (self.total_size - size_before) / 1024
-                        self.logger.info(f"  Low Map + SegDup track: {track_size_kb:.2f} KB")
-                else:
-                    self.logger.warning("Skipping Low Map + SegDup track - size limit reached")
+            # Use direct URL for lowmap+segdup to avoid size issues
+            # Reference: GIAB genome stratifications v3.6
+            lowmap_segdup_url = "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"
+            tracks["lowmap_segdup_bed"] = lowmap_segdup_url
+            self.logger.info(f"Using direct URL for Low Map + SegDup track: {lowmap_segdup_url}")
 
             total_size_mb = self.total_size / (1024 * 1024)
             limit_mb = IGV_MAX_EMBEDDED_SIZE / (1024 * 1024)
