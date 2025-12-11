@@ -274,6 +274,7 @@
                     <table>
 					  <thead>
                         <tr>
+                            {% if has_igv %}<th class="igv-view-col">View{% endif %}
                             <th>Chrom
                             <th>Pos
                             <th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
@@ -290,6 +291,14 @@
 					  <tbody>
                         {% for variant in sample.small_variants %}
                         <tr>
+                            {% if has_igv %}
+                            <td>
+                                <button class="igv-view-btn"
+                                        onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">
+                                    &#x1F441;&#xFE0E;
+                                </button>
+                            </td>
+                            {% endif %}
                             <td>{{ variant.CHROM }}
                             <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a>
                             <td>{{ variant.REF }}&gt;{{ variant.ALT }}
@@ -350,6 +359,7 @@
                   <table>
 					<thead>
                     <tr>
+                      {% if has_igv %}<th class="igv-view-col">View{% endif %}
                       <th>Chrom
                       <th>Start
                       <th>Length
@@ -365,6 +375,14 @@
 					{% for variant in sample.structural_variants %}
 					<tbody>
 					<tr>
+                      {% if has_igv %}
+                      <td>
+                        <button class="igv-view-btn"
+                                onclick="openIGV('{{ variant.SV_chrom }}', {{ variant.SV_start|int - 1000 }}, {{ (variant.SV_start|int + variant.SV_length|int(1000) + 1000) }}, 'SV: {{ variant.SV_type }} {{ variant.SV_chrom }}:{{ variant.SV_start }}')">
+                            &#x1F441;&#xFE0E;
+                        </button>
+                      </td>
+                      {% endif %}
                       <td>{{ variant.SV_chrom }}
                       <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a>
                       <td>{{ variant.SV_length }}
@@ -433,3 +451,5 @@
         </ul>
     </section>
   </article>
+
+{% include 'igv_integration.html.jinja' %}

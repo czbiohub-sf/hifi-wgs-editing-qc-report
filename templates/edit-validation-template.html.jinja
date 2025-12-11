@@ -116,6 +116,7 @@
         {% if on_target_variants %}
         <table>
             <tr>
+                {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
                 <th>Chrom</th>
                 <th>Pos</th>
                 <th>Change</th>
@@ -125,6 +126,14 @@
             </tr>
             {% for variant in on_target_variants %}
             <tr>
+                {% if has_igv %}
+                <td>
+                    <button class="igv-view-btn"
+                            onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'On-Target: {{ variant.chrom }}:{{ variant.pos }}')">
+                        &#x1F441;&#xFE0E;
+                    </button>
+                </td>
+                {% endif %}
                 <td>{{ variant.chrom }}</td>
                 <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
                 <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
@@ -229,6 +238,7 @@
       <h2>Off-Target Sites Analyzed</h2>
       <table>
           <tr>
+              {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
               <th>Chrom</th>
               <th>Start</th>
               <th>End</th>
@@ -237,6 +247,14 @@
           </tr>
           {% for site in offtarget_sites %}
           <tr>
+              {% if has_igv %}
+              <td>
+                  <button class="igv-view-btn"
+                          onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">
+                      &#x1F441;&#xFE0E;
+                  </button>
+              </td>
+              {% endif %}
               <td>{{ site.chrom }}</td>
               <td>{{ site.start }}</td>
               <td>{{ site.end }}</td>
@@ -276,4 +294,6 @@
       {% endif %}
     </section>
   </article>
+
+{% include 'igv_integration.html.jinja' %}
 </html>

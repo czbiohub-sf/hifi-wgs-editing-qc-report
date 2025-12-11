@@ -181,6 +181,7 @@
 			{% if cnv_calls %}
 			<table>
 				<tr>
+					{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
 					<th>Chromosome</th>
 					<th>Start</th>
 					<th>End</th>
@@ -194,6 +195,14 @@
 				</tr>
 				{% for call in cnv_calls %}
 				<tr>
+					{% if has_igv %}
+					<td>
+						<button class="igv-view-btn"
+								onclick="openIGV('{{ call.chrom }}', {{ call.start }}, {{ call.end }}, 'CNV: {{ call.chrom }}:{{ call.start }}-{{ call.end }} (CN={{ call.copy_number }})')">
+							&#x1F441;&#xFE0E;
+						</button>
+					</td>
+					{% endif %}
 					<td>{{ call.chrom }}</td>
 					<td>{{ call.start }}</td>
 					<td>{{ call.end }}</td>
@@ -212,5 +221,7 @@
 			{% endif %}
 		</section>
 	</article>
+
+{% include 'igv_integration.html.jinja' %}
 </body>
 </html>
