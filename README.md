@@ -14,10 +14,10 @@ python generate_reports.py /path/to/pipeline_dir -o output_reports/
 
 ```bash
 # Build container
-docker build -t hifi-wgs-qc-report:0.2.0 .
+docker build -t hifi-wgs-qc-report:0.2.1 .
 
 # Or build Singularity from Docker
-singularity build hifi-wgs-qc-report.sif docker-daemon://hifi-wgs-qc-report:0.2.0
+singularity build hifi-wgs-qc-report.sif docker-daemon://hifi-wgs-qc-report:0.2.1
 
 # Run with Singularity
 singularity exec hifi-wgs-qc-report.sif python generate_reports.py /path/to/pipeline_dir
