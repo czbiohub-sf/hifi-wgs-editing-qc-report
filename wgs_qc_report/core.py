@@ -1965,11 +1965,13 @@ class ReportGenerator:
             vcf_file_key = "parent_filtered_sv_vcf"
 
         # Search for on-target variants
+        # we can get `None` length records if BND or complex SVs present
         on_target_variants = self._search_variants_in_region(
             sample_data, vcf_file_key, target["chr"], target["start"], target["end"]
         )
+
         # Check all variants for length matching (within 5bp tolerance)
-        length_matching_variants = [v for v in on_target_variants if abs(v["length"] - payload_length) < 5]
+        length_matching_variants = [v for v in on_target_variants if abs(v.get("length", 0) - payload_length) < 5]
         edit_confirmed = len(length_matching_variants) > 0
         multiple_variants_found = len(length_matching_variants) > 1
 
