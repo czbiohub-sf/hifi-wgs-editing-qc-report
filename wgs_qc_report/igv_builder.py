@@ -313,14 +313,10 @@ class IGVTrackBuilder:
                 self.logger.warning(f"Filter command failed for {prefix} {file_type.upper()}: {result.stderr}")
                 return None, None
 
-            # Create data URL first to get actual compressed+encoded size
             data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
-            
-            # Calculate actual size of base64-encoded compressed data
-            # data_url format: "data:application/gzip;base64,<encoded_data>"
-            encoded_size = len(data_url) - len("data:application/gzip;base64,")
-            actual_compressed_size = (encoded_size * 3) // 4  # base64 decoding gives ~75% of encoded size
-            
+
+            actual_compressed_size = len(data_url)
+
             if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                 self.logger.warning(f"Skipping {prefix} {file_type.upper()} - would exceed size limit")
                 return None, None
@@ -519,14 +515,10 @@ class IGVTrackBuilder:
                 if multires_bed:
                     # Encode the multi-resolution BED
                     try:
-                        # Create data URL first to get actual compressed+encoded size
                         data_url = self._file_to_base64_url(multires_bed, "application/gzip", compress=True)
-                        
-                        # Calculate actual size of base64-encoded compressed data
-                        # data_url format: "data:application/gzip;base64,<encoded_data>"
-                        encoded_size = len(data_url) - len("data:application/gzip;base64,")
-                        actual_compressed_size = (encoded_size * 3) // 4  # base64 decoding gives ~75% of encoded size
-                        
+
+                        actual_compressed_size = len(data_url)
+
                         if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                             self.logger.warning(f"Skipping multi-res depth BED - would exceed size limit")
                         else:
@@ -557,7 +549,7 @@ class IGVTrackBuilder:
     def _filter_bedgraph(self, bedgraph_file: str, regions_bed: Path, prefix: str) -> Optional[str]:
         """
         Filter BEDGRAPH file to notable regions and encode as data URL.
-        
+
         CNV bedgraphs (prefix="cnv" or "parent_cnv") are NOT filtered - full genome data
         is included to show CNV context outside ROI regions. This doesn't affect the
         notable_regions_bed used for filtering other tracks, which only includes CNV
@@ -575,7 +567,7 @@ class IGVTrackBuilder:
         if prefix in ("cnv", "parent_cnv"):
             try:
                 bedgraph_path = Path(bedgraph_file)
-                
+
                 # Read and decompress if needed
                 if bedgraph_file.endswith(".gz"):
                     with gzip.open(bedgraph_path, "rb") as f:
@@ -583,24 +575,24 @@ class IGVTrackBuilder:
                 else:
                     with open(bedgraph_path, "rb") as f:
                         data = f.read()
-                
+
                 # Compress and encode
                 compressed_data = gzip.compress(data)
                 b64_data = base64.b64encode(compressed_data).decode("ascii")
-                
+
                 # Check size based on actual compressed size
-                actual_compressed_size = len(compressed_data)
+                actual_compressed_size = len(b64_data)
                 if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                     self.logger.warning(f"Skipping {prefix} bedgraph - would exceed size limit")
                     return None
-                
+
                 self.total_size += actual_compressed_size
                 return f"data:application/gzip;base64,{b64_data}"
-                
+
             except Exception as e:
                 self.logger.error(f"Error encoding full bedgraph {prefix}: {e}")
                 return None
-        
+
         # Non-CNV tracks: filter to notable regions
         def bedgraph_filter_cmd_builder(input_file, regions_bed, prefix):
             output_file = self.temp_dir / f"{prefix}_filtered.bedgraph"
@@ -637,9 +629,9 @@ class IGVTrackBuilder:
             # Compress with standard gzip and encode
             compressed_data = gzip.compress(data)
             b64_data = base64.b64encode(compressed_data).decode("ascii")
-            
+
             # Check size based on actual compressed+encoded size
-            actual_compressed_size = len(compressed_data)
+            actual_compressed_size = len(b64_data)
             if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                 self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
                 return None
