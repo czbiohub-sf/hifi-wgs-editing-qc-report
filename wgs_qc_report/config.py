@@ -171,8 +171,8 @@ REPORT_GENERATORS = [
 IGV_PADDING = 10000  # Bases to pad around notable regions
 IGV_CNV_EDGE_PADDING = 5000  # Padding for CNV breakpoints only (not full span)
 IGV_MAX_REGIONS = 100  # Maximum regions per variant type
-IGV_MAX_EMBEDDED_SIZE = 5 * 1024 * 1024  # 5 MB max embedded data size
-IGV_JS_VERSION = "3.4.0"  # igv.js library version
+IGV_MAX_EMBEDDED_SIZE = 6 * 1024 * 1024  # 6 MB max embedded data size
+IGV_JS_VERSION = "3.7.0"  # igv.js library version
 IGV_JS_CDN = f"https://cdn.jsdelivr.net/npm/igv@{IGV_JS_VERSION}/dist/igv.min.js"
 IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB segmental duplication reference (optional)
 # Download using: ./download_giab_segdup.sh
@@ -180,6 +180,7 @@ IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB se
 IGV_LOWMAP_SEGDUP_URL = (
     "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"  # URL for Low Map + SegDup reference
 )
+IGV_DEPTH_LOWRES_WINDOW = 100000  # Window size (bp) for low-resolution depth outside ROIs
 
 # IGV bookmark thresholds
 IGV_CNV_SIZE_THRESHOLD = 1000000  # CNVs >= 1Mb included in bookmarks

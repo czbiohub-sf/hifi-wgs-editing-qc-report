@@ -313,14 +313,15 @@ class IGVTrackBuilder:
                 self.logger.warning(f"Filter command failed for {prefix} {file_type.upper()}: {result.stderr}")
                 return None, None
 
-            file_size = output_file.stat().st_size
-            estimated_compressed = int(file_size * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
+            data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
+
+            actual_compressed_size = len(data_url)
+
+            if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
                 self.logger.warning(f"Skipping {prefix} {file_type.upper()} - would exceed size limit")
                 return None, None
 
-            data_url = self._file_to_base64_url(output_file, "application/gzip", compress=True)
-            self.total_size += estimated_compressed
+            self.total_size += actual_compressed_size
 
             return data_url, None
 
@@ -343,16 +344,154 @@ class IGVTrackBuilder:
 
         def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
             output_file = self.temp_dir / f"{prefix}_filtered.vcf"
-            cmd = ["bcftools", "view", "-R", str(regions_bed), "-o", str(output_file), input_file]
+            cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
             return cmd, output_file
 
         return self._filter_and_encode_genomic_file(
             vcf_file, regions_bed, prefix, "vcf", vcf_filter_cmd_builder, needs_indexing=True
         )
 
+    def _create_multires_depth_bed(
+        self, depth_bed: str, regions_bed: Path, genome_file: str, window_size: int = 100000
+    ) -> Optional[Path]:
+        """
+        Create multi-resolution depth BED file with high-res inside ROIs and low-res outside.
+
+        Steps:
+        1. Create genome-wide windows at specified size
+        2. Resample depth to windows using mean
+        3. Get low-res regions not covered by ROI
+        4. Combine ROI with low-res regions
+        5. Merge adjacent regions with same depth
+
+        Args:
+            depth_bed: Path to input depth BED file (high-resolution)
+            regions_bed: BED file with ROIs (high-resolution regions)
+            genome_file: Path to genome file for bedtools
+            window_size: Window size for low-resolution regions (default: 100000)
+
+        Returns:
+            Path to multi-resolution depth BED file or None on failure
+        """
+        try:
+            # Step 0a: Filter depth BED to only include chromosomes in genome file
+            # This avoids errors with chromosomes like chrEBV that may be in the depth file
+            # but not in our genome file
+            depth_filtered_bed = self.temp_dir / "depth_filtered.bed"
+
+            # Extract chromosome names from genome file
+            valid_chroms = set()
+            with open(genome_file, "r") as f:
+                for line in f:
+                    chrom = line.split('\t')[0]
+                    valid_chroms.add(chrom)
+
+            # Filter depth BED to only valid chromosomes
+            filter_cmd = ["zcat" if depth_bed.endswith(".gz") else "cat", depth_bed]
+            grep_cmd = ["grep", "-E", f"^({'|'.join(valid_chroms)})\t"]
+
+            with open(depth_filtered_bed, "w") as f:
+                p1 = subprocess.Popen(filter_cmd, stdout=subprocess.PIPE)
+                p2 = subprocess.Popen(grep_cmd, stdin=p1.stdout, stdout=f, stderr=subprocess.PIPE, text=True)
+                p1.stdout.close()
+                p2.communicate(timeout=300)
+
+            if p2.returncode != 0:
+                self.logger.warning(f"Failed to filter depth BED to valid chromosomes")
+                # Try without filtering as fallback
+                depth_filtered_bed = depth_bed
+
+            # Step 0b: Sort the filtered depth BED file to match genome file order
+            depth_sorted_bed = self.temp_dir / "depth_sorted.bed"
+            sort_cmd = ["bedtools", "sort", "-i", str(depth_filtered_bed), "-faidx", genome_file]
+            with open(depth_sorted_bed, "w") as f:
+                result = subprocess.run(sort_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to sort depth BED: {result.stderr}")
+                return None
+
+            # Step 1: Create genome-wide windows
+            windows_bed = self.temp_dir / f"windows{window_size}.bed"
+            windows_cmd = ["bedtools", "makewindows", "-w", str(window_size), "-g", genome_file]
+            with open(windows_bed, "w") as f:
+                result = subprocess.run(windows_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=120)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to create windows: {result.stderr}")
+                return None
+
+            # Step 2: Resample depth to windows (mean)
+            depth_lowres_bed = self.temp_dir / f"depth{window_size}.bed"
+            map_cmd = ["bedtools", "map", "-a", str(windows_bed), "-b", str(depth_sorted_bed), "-c", "4", "-o", "mean", "-g", genome_file]
+            with open(depth_lowres_bed, "w") as f:
+                result = subprocess.run(map_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to resample depth: {result.stderr}")
+                return None
+
+            # Step 3: Get low-res regions not covered by ROI
+            depth_lowres_noroi_bed = self.temp_dir / f"depth{window_size}.noroi.bed"
+            subtract_cmd = ["bedtools", "subtract", "-a", str(depth_lowres_bed), "-b", str(regions_bed)]
+            with open(depth_lowres_noroi_bed, "w") as f:
+                result = subprocess.run(subtract_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=120)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to subtract ROI from low-res: {result.stderr}")
+                return None
+
+            # Step 4: Combine ROI (high-res) with low-res regions
+            # First, filter the sorted depth bed to ROI regions
+            depth_roi_bed = self.temp_dir / "depth_roi.bed"
+            intersect_cmd = ["bedtools", "intersect", "-a", str(depth_sorted_bed), "-b", str(regions_bed), "-wa"]
+            with open(depth_roi_bed, "w") as f:
+                result = subprocess.run(intersect_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to filter depth to ROI: {result.stderr}")
+                return None
+
+            # Combine and sort
+            depth_combined_bed = self.temp_dir / "depth_multires.bed"
+            sort_cmd = ["sort", "-k1,1", "-k2,2n", str(depth_roi_bed), str(depth_lowres_noroi_bed)]
+            with open(depth_combined_bed, "w") as f:
+                result = subprocess.run(sort_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=120)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to combine and sort: {result.stderr}")
+                return None
+
+            # Step 5: Merge adjacent regions with same depth value
+            depth_merged_bed = self.temp_dir / "depth_multires_merged.bed"
+            merge_script = Path(__file__).parent.parent / "merge_adjacent_bed.sh"
+
+            # First gzip the combined bed
+            with open(depth_combined_bed, "rb") as f_in:
+                with gzip.open(str(depth_combined_bed) + ".gz", "wb") as f_out:
+                    f_out.write(f_in.read())
+
+            merge_cmd = [str(merge_script), str(depth_combined_bed) + ".gz"]
+            with open(depth_merged_bed, "w") as f:
+                result = subprocess.run(merge_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=120)
+            if result.returncode != 0:
+                self.logger.warning(f"Failed to merge adjacent regions: {result.stderr}")
+                # Still return the unmerged file as fallback
+                return depth_combined_bed
+
+            self.logger.info(
+                f"Created multi-resolution depth BED: window_size={window_size}, "
+                f"output={depth_merged_bed.name}"
+            )
+            return depth_merged_bed
+
+        except subprocess.TimeoutExpired:
+            self.logger.error("Timeout creating multi-resolution depth BED")
+            return None
+        except Exception as e:
+            self.logger.error(f"Error creating multi-resolution depth BED: {e}")
+            return None
+
     def _filter_bed(self, bed_file: str, regions_bed: Path, prefix: str) -> Optional[str]:
         """
         Filter BED file to notable regions and encode as data URL.
+
+        For depth BED files, creates a multi-resolution version with high-res inside ROIs
+        and low-res outside to avoid confusing empty regions when zooming out.
 
         Args:
             bed_file: Path to input BED file
@@ -362,7 +501,33 @@ class IGVTrackBuilder:
         Returns:
             BED data URL or None on failure
         """
+        # Special handling for depth bed files - create multi-resolution version
+        if prefix == "depth":
+            from .config import IGV_DEPTH_LOWRES_WINDOW
 
+            genome_file = Path(__file__).parent.parent / "human.hg38.genome"
+            if not genome_file.exists():
+                self.logger.warning(f"Genome file not found: {genome_file}, using standard filtering")
+            else:
+                multires_bed = self._create_multires_depth_bed(
+                    bed_file, regions_bed, str(genome_file), window_size=IGV_DEPTH_LOWRES_WINDOW
+                )
+                if multires_bed:
+                    # Encode the multi-resolution BED
+                    try:
+                        data_url = self._file_to_base64_url(multires_bed, "application/gzip", compress=True)
+
+                        actual_compressed_size = len(data_url)
+
+                        if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
+                            self.logger.warning(f"Skipping multi-res depth BED - would exceed size limit")
+                        else:
+                            self.total_size += actual_compressed_size
+                            return data_url
+                    except Exception as e:
+                        self.logger.error(f"Error encoding multi-resolution depth BED: {e}")
+
+        # Standard filtering for non-depth BED files or fallback
         def bed_filter_cmd_builder(input_file, regions_bed, prefix):
             output_file = self.temp_dir / f"{prefix}_filtered.bed"
             cmd = [
@@ -385,15 +550,50 @@ class IGVTrackBuilder:
         """
         Filter BEDGRAPH file to notable regions and encode as data URL.
 
+        CNV bedgraphs (prefix="cnv" or "parent_cnv") are NOT filtered - full genome data
+        is included to show CNV context outside ROI regions. This doesn't affect the
+        notable_regions_bed used for filtering other tracks, which only includes CNV
+        breakpoints from the report.
+
         Args:
             bedgraph_file: Path to input BEDGRAPH file
-            regions_bed: BED file with regions to include
+            regions_bed: BED file with regions to include (unused for CNV tracks)
             prefix: Prefix for output filename
 
         Returns:
             BEDGRAPH data URL or None on failure
         """
+        # CNV tracks: encode full file without filtering
+        if prefix in ("cnv", "parent_cnv"):
+            try:
+                bedgraph_path = Path(bedgraph_file)
 
+                # Read and decompress if needed
+                if bedgraph_file.endswith(".gz"):
+                    with gzip.open(bedgraph_path, "rb") as f:
+                        data = f.read()
+                else:
+                    with open(bedgraph_path, "rb") as f:
+                        data = f.read()
+
+                # Compress and encode
+                compressed_data = gzip.compress(data)
+                b64_data = base64.b64encode(compressed_data).decode("ascii")
+
+                # Check size based on actual compressed size
+                actual_compressed_size = len(b64_data)
+                if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
+                    self.logger.warning(f"Skipping {prefix} bedgraph - would exceed size limit")
+                    return None
+
+                self.total_size += actual_compressed_size
+                return f"data:application/gzip;base64,{b64_data}"
+
+            except Exception as e:
+                self.logger.error(f"Error encoding full bedgraph {prefix}: {e}")
+                return None
+
+        # Non-CNV tracks: filter to notable regions
         def bedgraph_filter_cmd_builder(input_file, regions_bed, prefix):
             output_file = self.temp_dir / f"{prefix}_filtered.bedgraph"
             cmd = ["bedtools", "intersect", "-a", input_file, "-b", str(regions_bed), "-wa"]
@@ -426,17 +626,17 @@ class IGVTrackBuilder:
                 with open(bed_path, "rb") as f:
                     data = f.read()
 
-            # Check size (estimate after compression ~20%)
-            estimated_compressed = int(len(data) * 0.2)
-            if self.total_size + estimated_compressed > IGV_MAX_EMBEDDED_SIZE:
-                self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
-                return None
-
             # Compress with standard gzip and encode
             compressed_data = gzip.compress(data)
             b64_data = base64.b64encode(compressed_data).decode("ascii")
 
-            self.total_size += len(compressed_data)
+            # Check size based on actual compressed+encoded size
+            actual_compressed_size = len(b64_data)
+            if self.total_size + actual_compressed_size > IGV_MAX_EMBEDDED_SIZE:
+                self.logger.warning(f"Skipping {prefix} BED - would exceed size limit")
+                return None
+
+            self.total_size += actual_compressed_size
 
             return f"data:application/gzip;base64,{b64_data}"
 

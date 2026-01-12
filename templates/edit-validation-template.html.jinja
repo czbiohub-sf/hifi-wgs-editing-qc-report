@@ -1,301 +1,212 @@
 <!DOCTYPE html>
 <html lang=en>
-  <meta charset=utf-8>
-  <title>{{ sample.sample_id }} Expected Edit Report</title>
-  <head>
+	<meta charset=utf-8>
+	<title>{{ sample.sample_id }} Expected Edit Report</title>
+	{%+ include 'base-styles.html.jinja' %}
 	<style>
-		section {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
+		/* Template-specific override: wider cells for edit validation tables */
+		th, td {
+			max-width: 28ch;
 		}
-		section p {
-            white-space: pre-line;
-        }
-        .result-good {
-            color: #155724;
-        }
-        .result-bad {
-            color: #721c24;
-        }
-        /* table styling */
-        td.val-good, tr.val-good td {
-			background-color: #d4edda;
-		}
-		td.val-caution, tr.val-caution td {
-			background-color: #fff3cd;
-		}
-        td.val-bad, tr.val-bad td {
-            background-color: #f8d7da;
-        }
-		table tr {
-			text-align: left;
-		}
-        table {
-            border-collapse: collapse;
-            margin: 20px 0;
-        }
-        th, td {
-            border: 1px solid #ddd;
-            padding: 8px;
-            max-width: 28ch;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        td:hover {
-            overflow: auto;
-            text-overflow: initial;
-        }
-        th {
-            background-color: #f2f2f2;
-            text-align: left;
-        }
-
-		img {
-			max-width: 100%;
-			height: auto;
-		}
-			@media print {
-				#header,
-				#footer,
-				#nav {
-					display: none !important;
-				}
-				section {
-					page-break-inside: avoid;
-					page-break-after: always;
-				}
-				.tipbtn {
-					display: none;
-				}
-				[role=tooltip] {
-					display: none;
-				}
-			}
-			[role=tooltip] {
-				display: none;
-				position: absolute;
-				background-color: #fff3cd;
-				border: 1px solid #ccc;
-				padding: 5px;
-				z-index: 100;
-			}
-			button.tipbtn {
-				background: none;
-				border: none;
-				color: #007bff;
-				cursor: pointer;
-				font-size: 1em;
-				padding: 0;
-				position: relative;
-			}
-			button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
-				display: block;
-			}
 	</style>
-  </head>
 
   <article id="edit-validation">
 	<section id="on-targets" class="result">
 		<h1>Expected Edit Report</h1>
-        {% if edit_id %}
-        <p><strong>Edit ID:</strong> {{ edit_id }}</p>
-        {% endif %}
+		{% if edit_id %}
+		<p><strong>Edit ID:</strong> {{ edit_id }}</p>
+		{% endif %}
 
-        <h2>Variants called at intended edit site</h2>
-        <p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
-        Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.</p>
-        {% if multiple_variants_found %}
-        <p class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</p>
-        {% elif edit_confirmed %}
-        <p class="result-good">✓ LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</p>
-        {% else %}
-        <p class="result-bad">✗ NO LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</p>
-        {% endif %}
+		<h2>Variants called at intended edit site</h2>
+		<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
+		Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.</p>
+		{% if multiple_variants_found %}
+		<p class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</p>
+		{% elif edit_confirmed %}
+		<p class="result-good">✓ LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</p>
+		{% else %}
+		<p class="result-bad">✗ NO LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</p>
+		{% endif %}
 
-        {% if on_target_variants %}
-        <table>
-            <tr>
-                {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-                <th>Chrom</th>
-                <th>Pos</th>
-                <th>Change</th>
-                <th>Length</th>
-                <th>Type</th>
-                <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
-            </tr>
-            {% for variant in on_target_variants %}
-            <tr>
-                {% if has_igv %}
-                <td>
-                    <button class="igv-view-btn"
-                            onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'On-Target: {{ variant.chrom }}:{{ variant.pos }}')">
-                        &#x1F441;&#xFE0E;
-                    </button>
-                </td>
-                {% endif %}
-                <td>{{ variant.chrom }}</td>
-                <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
-                <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
-                <td>{{ variant.length }}</td>
-                <td>{{ variant.type }}</td>
-                <td>{{ variant.genotype }}</td>
-            </tr>
-            {% endfor %}
-        </table>
-        {% else %}
-        <p>No variants found in target region.</p>
-        {% endif %}
+		{% if on_target_variants %}
+		<table class="sticky-headers">
+			<tr>
+				{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+				<th>Chrom</th>
+				<th>Pos</th>
+				<th>Change</th>
+				<th>Length</th>
+				<th>Type</th>
+				<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
+			</tr>
+			{% for variant in on_target_variants %}
+			<tr>
+				{% if has_igv %}
+				<td>
+					<button class="igv-view-btn"
+							onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'On-Target: {{ variant.chrom }}:{{ variant.pos }}')">
+						&#x1F441;&#xFE0E;
+					</button>
+				</td>
+				{% endif %}
+				<td>{{ variant.chrom }}</td>
+				<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
+				<td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
+				<td>{{ variant.length }}</td>
+				<td>{{ variant.type }}</td>
+				<td>{{ variant.genotype }}</td>
+			</tr>
+			{% endfor %}
+		</table>
+		{% else %}
+		<p>No variants found in target region.</p>
+		{% endif %}
 
-        {% if integration_stats and integration_stats.total_reads > 0 %}
-        <h2>Read-Level Payload Integration Analysis</h2>
-        <p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
-        <table>
-            <tr>
-                <th>Total Reads Analyzed</th>
-                <td>{{ integration_stats.total_reads }}</td>
-            </tr>
-            <tr>
-                <th>Faithful Edit</th>
-                <td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
-                    {{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.total_reads * 100) }}%)
-                </td>
-            </tr>
-            <tr>
-                <th>No Edit</th>
-                <td class="{% if integration_stats.failed_integration == 0 %}{% else %}val-caution{% endif %}">
-                    {{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.total_reads * 100) }}%)
-                </td>
-            </tr>
-            <tr>
-                <th>Misintegration</th>
-                <td class="{% if integration_stats.misintegration == 0 %}{% else %}val-bad{% endif %}">
-                    {{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.total_reads * 100) }}%)
-                </td>
-            </tr>
-            <tr>
-                <th>Inconclusive</th>
-                <td>
-                    {{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}%)
-                </td>
-            </tr>
-        </table>
+		{% if integration_stats and integration_stats.total_reads > 0 %}
+		<h2>Read-Level Payload Integration Analysis</h2>
+		<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
+		<table class="sticky-headers">
+			<tr>
+				<th>Total Reads Analyzed</th>
+				<td>{{ integration_stats.total_reads }}</td>
+			</tr>
+			<tr>
+				<th>Faithful Edit</th>
+				<td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
+					{{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.total_reads * 100) }}%)
+				</td>
+			</tr>
+			<tr>
+				<th>No Edit</th>
+				<td class="{% if integration_stats.failed_integration == 0 %}{% else %}val-caution{% endif %}">
+					{{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.total_reads * 100) }}%)
+				</td>
+			</tr>
+			<tr>
+				<th>Misintegration</th>
+				<td class="{% if integration_stats.misintegration == 0 %}{% else %}val-bad{% endif %}">
+					{{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.total_reads * 100) }}%)
+				</td>
+			</tr>
+			<tr>
+				<th>Inconclusive</th>
+				<td>
+					{{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}%)
+				</td>
+			</tr>
+		</table>
 
-        <h3>Integration Category Definitions</h3>
-        <ul>
-            <li><strong>Faithful Edit:</strong> HDR template match; single copy homology arms and payload present in correct order (≥97.5% coverage)</li>
-            <li><strong>No Edit:</strong> WT template match; evidence of single left and right homology arms but no payload</li>
-            <li><strong>Misintegration:</strong> Partial, multiple, missing, or misarrangement of homology arms and payload</li>
-            <li><strong>Inconclusive:</strong> Read only partially covers edit sequence, cannot infer outcome</li>
-        </ul>
-        {% endif %}
+		<h3>Integration Category Definitions</h3>
+		<ul>
+			<li><strong>Faithful Edit:</strong> HDR template match; single copy homology arms and payload present in correct order (≥97.5% coverage)</li>
+			<li><strong>No Edit:</strong> WT template match; evidence of single left and right homology arms but no payload</li>
+			<li><strong>Misintegration:</strong> Partial, multiple, missing, or misarrangement of homology arms and payload</li>
+			<li><strong>Inconclusive:</strong> Read only partially covers edit sequence, cannot infer outcome</li>
+		</ul>
+		{% endif %}
 
-        {% if edit_genbank_path or parent_genbank_path %}
-        <h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
-        <ul>
-            {% if edit_genbank_path %}
-            <li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (.gbk)</a></li>
-            {% endif %}
-            {% if parent_genbank_path %}
-            <li><a href="{{ parent_genbank_path }}">Parent consensus annotation (.gbk)</a></li>
-            {% endif %}
-        </ul>
-        <p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.</p>
-        {% endif %}
-    </section>
+		{% if edit_genbank_path or parent_genbank_path %}
+		<h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
+		<ul>
+			{% if edit_genbank_path %}
+			<li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (.gbk)</a></li>
+			{% endif %}
+			{% if parent_genbank_path %}
+			<li><a href="{{ parent_genbank_path }}">Parent consensus annotation (.gbk)</a></li>
+			{% endif %}
+		</ul>
+		<p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.</p>
+		{% endif %}
+	</section>
 
-    <section id="off-target-report">
-      <h1>Off-Target Report</h1>
-        <p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-        All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.
-        <em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+	<section id="off-target-report">
+	  <h1>Off-Target Report</h1>
+		<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
+		All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.
+		<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 	  {% if off_target_activity %}
-      <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
-      {% else %}
-      <p class="result-good">NO EVIDENCE OF OFF-TARGET ACTIVITY</p>
-      {% endif %}
+	  <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
+	  {% else %}
+	  <p class="result-good">NO EVIDENCE OF OFF-TARGET ACTIVITY</p>
+	  {% endif %}
 
-      <table>
-          <tr>
-              <th>guide</th>
-              <td>{{ guide_sequence }}</td>
-          </tr>
-          <tr>
-              <th>Sites checked</th>
-              <td>{{ off_target_sites_checked }}</td>
-          </tr>
-          <tr>
-              <th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
-              <td>{{ off_target_hits }}</td>
-          </tr>
-          <tr>
-              <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
-              <td>{{ concerning_off_target_hits }}</td>
-          </tr>
-      </table>
+	  <table>
+		  <tr>
+			  <th>guide</th>
+			  <td>{{ guide_sequence }}</td>
+		  </tr>
+		  <tr>
+			  <th>Sites checked</th>
+			  <td>{{ off_target_sites_checked }}</td>
+		  </tr>
+		  <tr>
+			  <th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <td>{{ off_target_hits }}</td>
+		  </tr>
+		  <tr>
+			  <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <td>{{ concerning_off_target_hits }}</td>
+		  </tr>
+	  </table>
 
-      {% if offtarget_sites %}
-      <h2>Off-Target Sites Analyzed</h2>
-      <table>
-          <tr>
-              <th>#</th>
-              {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-              <th>Chrom</th>
-              <th>Start</th>
-              <th>End</th>
-              <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
-              <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
-          </tr>
-          {% for site in offtarget_sites %}
-          <tr>
-              <td>{{ loop.index }}</td>
-              {% if has_igv %}
-              <td>
-                  <button class="igv-view-btn"
-                          onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">
-                      &#x1F441;&#xFE0E;
-                  </button>
-              </td>
-              {% endif %}
-              <td>{{ site.chrom }}</td>
-              <td>{{ site.start }}</td>
-              <td>{{ site.end }}</td>
-              <td class="{% if site.small_variant_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.small_variant_count }}</td>
-              <td class="{% if site.sv_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.sv_count }}</td>
-          </tr>
-          {% endfor %}
-      </table>
-      {% endif %}
+	  {% if offtarget_sites %}
+	  <h2>Off-Target Sites Analyzed</h2>
+	  <table class="sticky-headers">
+		  <tr>
+			  <th>#</th>
+			  {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+			  <th>Chrom</th>
+			  <th>Start</th>
+			  <th>End</th>
+			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+		  </tr>
+		  {% for site in offtarget_sites %}
+		  <tr>
+			  <td>{{ loop.index }}</td>
+			  {% if has_igv %}
+			  <td>
+				  <button class="igv-view-btn" onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
+			  </td>
+			  {% endif %}
+			  <td>{{ site.chrom }}</td>
+			  <td>{{ site.start }}</td>
+			  <td>{{ site.end }}</td>
+			  <td class="{% if site.small_variant_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.small_variant_count }}</td>
+			  <td class="{% if site.sv_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.sv_count }}</td>
+		  </tr>
+		  {% endfor %}
+	  </table>
+	  {% endif %}
 
-      {% if off_target_variants %}
-      <h2>Putative Off-Target Mutations</h2>
-      <table>
-          <tr>
-              <th>Chrom</th>
-              <th>Pos</th>
-              <th>Change</th>
-              <th>Length</th>
-              <th>Type</th>
-              <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
-              <th>Depth</th>
-              <th>VAF</th>
-          </tr>
-          {% for variant in off_target_variants %}
-          <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>
-              <td>{{ variant.chrom }}</td>
-              <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
-              <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
-              <td>{{ variant.length }}</td>
-              <td>{{ variant.type }}</td>
-              <td>{{ variant.genotype }}</td>
-              <td>{{ variant.depth }}</td>
-              <td>{{ variant.vaf }}</td>
-          </tr>
-          {% endfor %}
-      </table>
-      {% endif %}
-    </section>
+	  {% if off_target_variants %}
+	  <h2>Putative Off-Target Mutations</h2>
+	  <table class="sticky-headers">
+		  <tr>
+			  <th>Chrom</th>
+			  <th>Pos</th>
+			  <th>Change</th>
+			  <th>Length</th>
+			  <th>Type</th>
+			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
+			  <th>Depth</th>
+			  <th>VAF</th>
+		  </tr>
+		  {% for variant in off_target_variants %}
+		  <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>
+			  <td>{{ variant.chrom }}</td>
+			  <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
+			  <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
+			  <td>{{ variant.length }}</td>
+			  <td>{{ variant.type }}</td>
+			  <td>{{ variant.genotype }}</td>
+			  <td>{{ variant.depth }}</td>
+			  <td>{{ variant.vaf }}</td>
+		  </tr>
+		  {% endfor %}
+	  </table>
+	  {% endif %}
+	</section>
   </article>
 
 {% include 'igv_integration.html.jinja' %}
-</html>

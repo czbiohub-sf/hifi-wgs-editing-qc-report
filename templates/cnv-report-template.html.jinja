@@ -1,113 +1,9 @@
 <!DOCTYPE html>
 <html lang=en>
-<head>
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} CNV Report</title>
-	<style>
-		section {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-		}
-		section p {
-            white-space: pre-line;
-        }
-		.result-good {
-			color: #155724;
-		}
-		.result-bad {
-			color: #721c24;
-		}
-		/* table styling */
-        td.val-good, tr.val-good td, span.val-good {
-			background-color: #d4edda;
-		}
-		td.val-caution, tr.val-caution td, span.val-caution {
-			background-color: #fff3cd;
-		}
-        td.val-bad, tr.val-bad td, span.val-bad {
-            background-color: #f8d7da;
-        }
-		table tr {
-			text-align: left;
-		}
-		table {
-			border-collapse: collapse;
-			margin: 20px 0;
-		}
-		th, td {
-			border: 1px solid #ddd;
-			padding: 8px;
-		}
-		th {
-			position: sticky;
-			top: 0;
-			background-color: #f2f2f2;
-			text-align: left;
-		}
+	{%+ include 'base-styles.html.jinja' %}
 
-		img {
-		    max-height: 9in;
-			max-width: 100;
-			height: auto;
-		}
-		@media print {
-			#header,
-			#footer,
-			#nav {
-				display: none !important;
-			}
-			section {
-				page-break-inside: avoid;
-				page-break-after: always;
-			}
-			.plot-ctn {
-				page-break-inside: avoid;
-			}
-			.tipbtn {
-				display: none;
-			}
-			[role=tooltip] {
-				display: none;
-			}
-		}
-		[role=tooltip] {
-			display: none;
-			position: absolute;
-			background-color: #fff3cd;
-			border: 1px solid #ccc;
-			padding: 5px;
-			z-index: 100;
-		}
-		button.tipbtn {
-			background: none;
-			border: none;
-			color: #007bff;
-			cursor: pointer;
-			font-size: 0.8em;
-			padding: 0 0 0 1px;
-			vertical-align: text-top;
-			font-weight:bold;
-			position: relative;
-		}
-		button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip] {
-			display: block;
-		}
-		.warning-box {
-			background-color: #fff3cd;
-			border: 2px solid #ffc107;
-			border-radius: 5px;
-			padding: 15px;
-			margin: 20px 0;
-			color: #856404;
-		}
-		.warning-box strong {
-			display: block;
-			margin-bottom: 8px;
-		}
-	</style>
-</head>
-<body>
 	<article id="cnv-report">
 		{% if show_parent_warning %}
 		<div class="warning-box">
@@ -181,7 +77,7 @@
 			<strong>Calls affecting ≥15% of chromosome length are highlighted in <span class=val-bad>red</span>. CNVs with &lt;50% overlap with parent CNVs are highlighted in <span class=val-caution>yellow</span>.</strong></p>
 
 			{% if cnv_calls %}
-			<table>
+			<table class="sticky-headers">
 				<tr>
 					{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
 					<th>Chromosome</th>
@@ -225,5 +121,3 @@
 	</article>
 
 {% include 'igv_integration.html.jinja' %}
-</body>
-</html>
