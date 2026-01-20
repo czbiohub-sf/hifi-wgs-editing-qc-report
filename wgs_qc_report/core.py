@@ -1646,7 +1646,16 @@ class ReportGenerator:
         with open(output_file, "w") as f:
             f.write(html_content)
 
-        return {"report_path": str(output_file), "qc_status": qc_status}
+        # Extract summary statistics for TSV output
+        integration_stats = context.get("integration_stats", {})
+        concerning_off_target_hits = context.get("concerning_off_target_hits", 0)
+        
+        return {
+            "report_path": str(output_file), 
+            "qc_status": qc_status,
+            "integration_stats": integration_stats,
+            "concerning_off_target_hits": concerning_off_target_hits,
+        }
 
     def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> dict[str, Any]:
         """
@@ -2442,10 +2451,35 @@ class ReportGenerator:
 
         return str(output_file)
 
+    def _write_edit_summary_tsv(self, summary_data: list[dict[str, Any]], output_path: Path) -> None:
+        """
+        Write edit summary data to TSV file.
+        
+        Args:
+            summary_data: List of dicts with keys: sample_id, faithful_edit, no_edit, 
+                         misintegration, inconclusive, num_concerning_offtarget
+            output_path: Path to output TSV file
+        """
+        with open(output_path, "w") as f:
+            # Write header
+            f.write("sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\tnum_concerning_offtarget\n")
+            
+            # Write data rows
+            for row in summary_data:
+                f.write(
+                    f"{row['sample_id']}\t"
+                    f"{row['faithful_edit']}\t"
+                    f"{row['no_edit']}\t"
+                    f"{row['misintegration']}\t"
+                    f"{row['inconclusive']}\t"
+                    f"{row['num_concerning_offtarget']}\n"
+                )
+
     def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
         """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []
+        edit_summary_data = []
 
         if sample_indexes is None:
             sample_indexes = range(len(self.samples))
@@ -2497,6 +2531,7 @@ class ReportGenerator:
             # Track generated report files for summary
             report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
+            edit_validation_result = None
 
             for report_config in REPORT_GENERATORS:
                 # Check if report should be generated
@@ -2520,6 +2555,7 @@ class ReportGenerator:
                         if result.get("report_path"):
                             generated_reports.append(result["report_path"])
                             qc_status = result["qc_status"]
+                            edit_validation_result = result
                             report_files.append(
                                 {
                                     "name": report_config["name"],
@@ -2550,5 +2586,24 @@ class ReportGenerator:
                 self.logger.info(f"Generated: {summary_report}")
             except Exception as e:
                 self.logger.error(f"Error generating summary report for {sample_id}: {e}")
+
+            # Collect edit summary data for TSV
+            if edit_validation_result:
+                integration_stats = edit_validation_result.get("integration_stats", {})
+                summary_row = {
+                    "sample_id": sample_id,
+                    "faithful_edit": integration_stats.get("faithful_integration", 0),
+                    "no_edit": integration_stats.get("failed_integration", 0),
+                    "misintegration": integration_stats.get("misintegration", 0),
+                    "inconclusive": integration_stats.get("insufficient_evidence", 0),
+                    "num_concerning_offtarget": edit_validation_result.get("concerning_off_target_hits", 0),
+                }
+                edit_summary_data.append(summary_row)
+
+        # Write edit summary TSV if we have any data
+        if edit_summary_data:
+            summary_tsv_path = self.output_dir / "edit-summary.tsv"
+            self._write_edit_summary_tsv(edit_summary_data, summary_tsv_path)
+            self.logger.info(f"Generated edit summary: {summary_tsv_path}")
 
         return generated_reports
