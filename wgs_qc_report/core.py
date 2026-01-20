@@ -29,6 +29,7 @@ from .config import (
 )
 from .utils import BcftoolsHelper, PlotCache, file_exists
 
+csv.field_size_limit(10000000)
 
 class ReportGenerator:
     def __init__(
@@ -431,8 +432,8 @@ class ReportGenerator:
                         "SV_start": pos,
                         "SV_length": row.get("SV_length", ""),
                         "SV_type": row.get("SV_type", ""),
-                        "REF": ref,
-                        "ALT": alt,
+                        "REF": ref if len(ref) < 100000 else f"{len(ref)}bp omitted (see VCF)",
+                        "ALT": alt if len(alt) < 100000 else f"{len(alt)}bp omitted (see VCF)",
                         "depth": depth,
                         "genotype": genotype,
                         "vaf": vaf,
