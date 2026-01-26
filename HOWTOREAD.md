@@ -22,6 +22,8 @@ This table summarizes, for each read overlapping the edit site, the outcome evid
 Most reads with the edit site offcut should be categorized as "Inconclusive," but we currently see some tricky partial observations result in tricky alignments that cause the read to look like a mismatched alignment and get classified as "Misintegration," which still need to be fixed.
 That is, 1 reported misintegration when all other reads are good is probably not concerning.
 
+Heterozygous outcomes should show up as relatively even splits between classifications (other than inconclusive reads)
+
 #### Insertion
  - "Faithful Edit" checks `[Left HA][Payload][Right HA]`
  - "No Edit" checks `[Left HA][Right HA]`
@@ -36,3 +38,10 @@ TODO: not currently implemented
  - "Faithful Edit" checks all expected bases and no other novel variants (not mapping-based)
  - "No Edit" checks reference bases and no other novel variants (not mapping-based)
  - "Misintegration" checks any other nearby novel variants (not mapping-based)
+
+### Consensus Sequence Annotations
+At the edit site, haplotype consensus sequences are constructed and annotated in genebank format.  The parent sample consensus sequences are also provided, which may help investigating unexpected variants and CRISPR design modification according to WT.
+
+If previous results are clear and unambiguous, digging into the annotated sequence is not necessary, but in unclear cases this consensus sequence evidence may be more clear than checking reads.
+
+Note, however, that the haplotype consensus method requires consistent (diploid) cell outcomes.  If multiple genotypes are present in the sample, consensus sequence based on bam phasing may hide or present confused sequence.  i.e., when variant calls or read-level analysis suggest inconsistent outcomes, consensus annotation maps should not be trusted over read sequences.
