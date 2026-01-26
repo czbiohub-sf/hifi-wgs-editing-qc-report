@@ -20,7 +20,6 @@ import polars as pl
 from . import __version__
 from .config import (
     FILE_COPY_CONFIG,
-    INTEGRATION_PASS_THRESHOLD,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     MIN_COVERAGE,
@@ -1609,11 +1608,18 @@ class ReportGenerator:
             # Check if multiple variants found first
             if context.get("multiple_variants_found", False):
                 qc_status["on_target"] = "MULTIPLE VARIANTS FOUND AT TARGET SITE"
-            # PASS if faithful integration >= threshold
-            elif context.get("integration_stats", {}).get("faithful_percentage", 0) >= INTEGRATION_PASS_THRESHOLD:
-                qc_status["on_target"] = "PASS"
             else:
-                qc_status["on_target"] = "FAIL"
+                # PASS if: at least one faithful edit, no "no_edit" reads, no misintegration reads
+                # Inconclusive reads are acceptable
+                stats = context.get("integration_stats", {})
+                faithful = stats.get("faithful_integration", 0)
+                no_edit = stats.get("failed_integration", 0)
+                misintegration = stats.get("misintegration", 0)
+
+                if faithful >= 1 and no_edit == 0 and misintegration == 0:
+                    qc_status["on_target"] = "PASS"
+                else:
+                    qc_status["on_target"] = "FAIL"
 
             # Off-target status
             if context.get("off_target_activity", False):
@@ -1999,9 +2005,9 @@ class ReportGenerator:
                 offtarget_sites = self._parse_offtarget_bed(Path(offtarget_bed))
                 sample_data["offtarget_sites"] = offtarget_sites
 
-                # Search for variants in off-target regions
+                # Search for variants in off-target regions (parent-filtered only)
                 off_target_variants, off_target_sites_checked, offtarget_sites = self._search_off_target_variants(
-                    sample_data, vcf_file_key
+                    sample_data
                 )
 
         # Ensure offtarget_sites is always set in sample_data
@@ -2105,15 +2111,14 @@ class ReportGenerator:
 
         return offtarget_sites
 
-    def _search_off_target_variants(self, sample_data: dict[str, Any], vcf_file_key: str) -> tuple:
+    def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
         """
-        Search for variants in off-target regions.
+        Search for variants in off-target regions using parent-filtered VCF files only.
 
         Uses offtarget_sites from sample_data (should be pre-populated by _parse_offtarget_bed).
 
         Args:
-            sample_data: Sample data dict with offtarget_sites and VCF paths
-            vcf_file_key: Key for VCF file in sample_data (unused, kept for compatibility)
+            sample_data: Sample data dict with offtarget_sites and parent-filtered VCF paths
 
         Returns:
             Tuple of (all_variants, sites_checked_count, offtarget_sites)
