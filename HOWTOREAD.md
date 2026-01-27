@@ -45,3 +45,14 @@ At the edit site, haplotype consensus sequences are constructed and annotated in
 If previous results are clear and unambiguous, digging into the annotated sequence is not necessary, but in unclear cases this consensus sequence evidence may be more clear than checking reads.
 
 Note, however, that the haplotype consensus method requires consistent (diploid) cell outcomes.  If multiple genotypes are present in the sample, consensus sequence based on bam phasing may hide or present confused sequence.  i.e., when variant calls or read-level analysis suggest inconsistent outcomes, consensus annotation maps should not be trusted over read sequences.
+
+## Off-Target Report
+We use GuideScan2 (doi.org/10.1186/s13059-025-03488-8) to predict possible CRISPR off-target sites for the expected edit gRNA.
+
+For each off-target site, we check for any novel variants (not in parent) within 20bp of the off-target binding site and report them.
+Because GuideScan2 allows up to 5 mismatched bases, some guides will end up with many (over 100) off-target sites checked, and it is not unusual to see 1-2 non-concerning small variants reported at one of the sites.
+
+### Putative Off-Target Mutations
+Each novel variant is presented in a table below the off-target sites table, showing variant details including position, type, variant allele fraction, and genotype.
+
+The embedded IGV browser may be useful for evaluating putative off-target mutations.
