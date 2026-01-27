@@ -56,3 +56,29 @@ Because GuideScan2 allows up to 5 mismatched bases, some guides will end up with
 Each novel variant is presented in a table below the off-target sites table, showing variant details including position, type, variant allele fraction, and genotype.
 
 The embedded IGV browser may be useful for evaluating putative off-target mutations.
+
+# Variant Report
+This report lists tables of variants flagged as "possibly concerning" by the pipeline.
+Some prerequisite understanding of variant calling and our annotation is required to properly interpret this table.
+
+Firstly, note that variants are called against GRCh38 (hg38) reference sequence, not your parent assembly.  This means that we are somewhat at mercy to the problems in the hg38 reference (its own variants, collapsed repeat/homology sequence, gaps).  In exchange for this, variants are in the correct space for annotation (by gnomAD allele frequency, sequence consequence, known database variant, etc.).
+To make up for differences between hg38 and the provided lines, we recommend providing a parent sample to filter variants against.  In our experience this reduces the concerning variant calls listed by ~75% (unfortunately, this implying that at least 75% of calls are merely differences from hg38).  The number of variants filtered by matching parent variants are listed in the summary tables at the top of the page.
+In our experience, (as of 2026-01-27) we see slightly over 100 "concerning small variants" and 1-4 "concerning structural variants" reported in good-coverage successful lines with parent filtering.
+
+"Concerning" means
+ - The variant passed basic quality filtering
+ - Not found as variant in the parent sample (after truvari normalization)
+ - (Small Var) gnomAD population allele frequency, if present, is < 0.001
+ - (Small Var) VEP "Impact" rating is HIGH or MODERATE (i.e. usually amino acid consequences)
+ - (Small Var) The variant is not "Tolerated" according to SIFT or "Benign" according to PolyPhen
+ - (Structural Var) Not a known high-frequency population SV
+ - (Structural Var) (AnnotSV pathogenicity score)[https://www.lbgi.fr/AnnotSV/ranking] is >= 0.30 (leaning pathogenic within "uncertain significance")
+
+There are some important limitations that should inform interpretation.
+ - a variant not characterized (or not characterized in human populations) will not have gnomAD AF, weakening this rare variant check.  (Around half of small variants we see are not known to be rare, just missing AF).
+ - "Impact" more or less selects for annotated coding regions (also splice acceptor...).  We tend to see some of the same "Gene" entries show up between samples and lines, such as MUC2, MUC4, NPIPB, NBPF, GOLGA6L, USP17, LOC124903229, LOC124905153.  Many of these recurring concern sites overlap hg38 low mapping/segmental duplication regions and may reflect reference/mappability issues more than true concerning variants. (TODO: color-code these rows, and add a point recommending looking at non-problematic site variants first)
+ - (Structural Var) "TRDN;LOC105377982 DEL-6059 0/1" and "TRPM4 DEL-3145 ./1" show up between samples and lines in our experiments.
+ - We suspect that false negatives in parent variant calling occurs at some rate, and this leads to various technical noise variants being surfaces in the variant report (especially at loci such as the above).
+ - The "Depth" and "VAF" fields may be inexact or not match pileup depth in some cases where the variant caller considers some reads "uninformative" and drops them from allele counting.
+ - The "Depth" and "VAF" fields may be inaccurate at multiallelic sites.
+ - (Structural Var) "Depth" and "VAF" fields may be estimated or unavailable if a variant was called using assembly evidence.
