@@ -20,7 +20,7 @@ This table summarizes, for each read overlapping the edit site, the outcome evid
  - Inconclusive: read has some edit site parts in correct order and coverage, but does not cover the entire insert to fully validate.
 
 Most reads with the edit site offcut should be categorized as "Inconclusive," but we currently see some tricky partial observations result in tricky alignments that cause the read to look like a mismatched alignment and get classified as "Misintegration," which still need to be fixed.
-That is, 1 reported misintegration when all other reads are good is probably not concerning.
+That is, 1 or even 2 reported misintegration when all other reads are good is probably not concerning.  Inconclusive read rate may also be a clue that reads are being offcut in the insert.
 
 Heterozygous outcomes should show up as relatively even splits between classifications (other than inconclusive reads)
 
