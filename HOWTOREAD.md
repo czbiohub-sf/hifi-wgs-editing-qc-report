@@ -82,3 +82,58 @@ There are some important limitations that should inform interpretation.
  - The "Depth" and "VAF" fields may be inexact or not match pileup depth in some cases where the variant caller considers some reads "uninformative" and drops them from allele counting.
  - The "Depth" and "VAF" fields may be inaccurate at multiallelic sites.
  - (Structural Var) "Depth" and "VAF" fields may be estimated or unavailable if a variant was called using assembly evidence.
+
+## Variant Report: Small Variants
+Small variants not found in parent variants that pass a basic "concern" filter are presented in a table.
+Only variants with an (Ensembl IMPACT rating)[https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html] of at least "MODERATE" is presented.  These are generally variants that affect the protein or could disrupt transcription.
+
+### IMPACT typical WGS counts
+This is a example of the small var counts by IMPACT rating.  All variant counts are against hg38 and after basic quality filtering*.  `Edit (-Parent)` is a successfully CRISPR-edited child line after filtering out `Parent` variants (via `truvari` matching), i.e. what would be presented for a typical edited line case.
+
+(* `(PASS), AF ≤ max_af, nhomalt ≤ max_nhomalt, AC ≤ max_ac, GQ ≥ 20, AB ≥ 0.20, DP ≥ 6`)
+| IMPACT   | Parent   | Edit (-Parent)  |
+|:---------|---------:|----------------:|
+| High     |      518 |              37 |
+| Moderate |    12958 |             443 |
+| Low      |    18948 |             318 |
+| Modifier |  5384875 |          148110 |
+
+We identified a behavior in our GLnexus configuration that caused low-quality overlapping variants to prevent the well-evidenced overlapping variant presence in joint-call output.  These are the numbers observed after requiring a mininum allele quality of Phred 2 before attempting overlap merging.
+For comparison we show the effect of this GLnexus sensitivity change on small variant counts.  (Note that `Edit (-Parent)` difference will show effect of both lower sensitivity and any parent variants now visible for parent filtering)
+| IMPACT   | Parent   | Edit (-Parent)  |
+|:---------|---------:|----------------:|
+| High     |      516 |              32 |
+| Moderate |    12919 |             412 |
+| Low      |    18935 |             281 |
+| Modifier |  5368444 |          131291 |
+
+### Allele Frequency (AF) common variant filtering
+`gnomAD AF` is a gnomAD allele database maximum human population allele frequency, if available, and can be compared to the sample VAF (variant allele fraction, estimated fraction of reads supporting the variant).
+
+We also filter out any variants with a gnomAD `max_af` of greater than 0.001, intent being to ignore any known variants which are common in any human population.
+The result is that listed variants are a mix of
+ - rare variants
+ - variants with no database information
+
+In our findings, composition leans toward the latter.
+
+### Predicted pathogenicity filtering
+Variants that have a predicted pathogenicity of "tolerated" by SIFT or "benign" by PolyPhen are also not surfaced in the report table.
+
+Like AF filtering, this means remaining variants are a mix of "predicted pathogenic" and "I don't know" scores.
+Unfortunately, we can't at this time provide more guidance interpreting these scores or their patterns.
+
+Because of this, the pathogenicity predictions are not displayed directly in the concerning variants tables at this time due to the low informativity.
+Instead, the Ensembl `Consequence` field is recommended as an explanation for why a variant is surfaced.
+
+### Known patterns and general interpretation
+to repeat from general variant report guidance:
+> "Impact" more or less selects for annotated coding regions (also splice acceptor...).  We tend to see some of the same "Gene" entries show up between samples and lines, such as MUC2, MUC4, NPIPB, NBPF, GOLGA6L, USP17, LOC124903229, LOC124905153.  Many of these recurring concern sites overlap hg38 low mapping/segmental duplication regions and may reflect reference/mappability issues more than true concerning variants.
+
+We suspect that in some problematic mapping cases, e.g. in the GOLGA6 family, variants may be reported with greater than expected frequency due in part to poor characterization by older sequencing technologies, including those used to construct the hg38 reference genome.
+We pull this informative snippet from the NCBI gene page for GOLGA6A:
+> This gene is found in a large, low copy repeat sequence or duplicon that is found in multiple copies, that are greather than 90% similar, on chromosome 15. Duplicons are associated with deletions, inversions and other chromosome rearrangements that underlie genomic disease.
+
+and urge caution interpreting the impact of small variants at this time.  We recommend checking if an indel seems repetitive, and using the embedded IGV viewer to check whether its position overlaps with the "Low Map + SegDup" reference annotation track.
+
+TODO: We hope to improve the reliability of variant calls in the future by reducing our reliance on alignment to the hg38 reference, but this remains experimental due to annotation and filtering requirements.
