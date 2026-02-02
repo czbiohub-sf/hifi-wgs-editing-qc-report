@@ -99,7 +99,7 @@ This is a example of the small var counts by IMPACT rating.  All variant counts 
 | Modifier |  5384875 |          148110 |
 
 We identified a behavior in our GLnexus configuration that caused low-quality overlapping variants to prevent the well-evidenced overlapping variant presence in joint-call output.  These are the numbers observed after requiring a mininum allele quality of Phred 2 before attempting overlap merging.
-For comparison we show the effect of this GLnexus sensitivity change on small variant counts.  (Note that `Edit (-Parent)` difference will show effect of both lower sensitivity and any parent variants now visible for parent filtering)
+For comparison we show the effect of this GLnexus sensitivity change on small variant counts.  (Note that `Edit (-Parent)` difference will show effect of both lower sensitivity and any parent variants now visible for parent filtering -- consider e.g. LOW total `Parent` calls decrease by 13 while `Edit (-Parent)` filtered calls decrease by 37.)
 | IMPACT   | Parent   | Edit (-Parent)  |
 |:---------|---------:|----------------:|
 | High     |      516 |              32 |
