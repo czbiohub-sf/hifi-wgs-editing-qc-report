@@ -137,3 +137,41 @@ We pull this informative snippet from the NCBI gene page for GOLGA6A:
 and urge caution interpreting the impact of small variants at this time.  We recommend checking if an indel seems repetitive, and using the embedded IGV viewer to check whether its position overlaps with the "Low Map + SegDup" reference annotation track.
 
 TODO: We hope to improve the reliability of variant calls in the future by reducing our reliance on alignment to the hg38 reference, but this remains experimental due to annotation and filtering requirements.
+
+## Variant Report: Structural Variants
+Structural Variants come from two sources:
+ - alignment-based variant calls (pbmm2 -> sawfish)
+ - assembly-based variant calls (hifiasm -> PAV)
+
+Only very large structural variants (>1000bp) called by PAV are kept, for smaller structural variants we trust the pbsv calls.
+
+Our current assembly-based calling has a tradeoff; while it detects very large (I've seen 99Mbp) structural variants, because we lose read-level agreement information after  assembly, we do not get read depth or VAF metrics directly for variants called by assembly, which can make evaluating those variants more difficult.  When possible we fill in mean depth over the call from another source (mosdepth), but cannot recover VAF.
+
+### AnnotSV concern filtering
+We use AnnotSV to annotate structural variants and overlapped genes.
+Like in small variants, we use AnnotSV's scoring as a predicted pathogenicity filter, keeping variants with score ≥ 0.3 (where -0.99 is "benign", -0.89 to 0.89 is uncertain significance, and 0.99 is "pathogenic")
+
+In our tests we find that most variants that pass this filter have score of "0.9", and the uncertain range in [0.0, 0.3) includes lower quality, less "concerning" variants.
+
+Variants that pass tend to affect genes annotated in GenCC to be disease-related.
+One example, NC_000001.11:g.155190202_155190379del (or, a 177bp deletion in chr1), overlaps coding sequence of MUC1 by 1bp.  MUC1 is associated with a kidney disease in GenCC, and this variant implies a frameshift.  This variant gets an AnnotSV score of 0.9, "Likely Pathogenic."
+
+### Known patterns and general interpretation
+Total structural variant calls tend to be in the tens of thousands, the vast majority being related to genomic repeats.  The concerning structural variants report acts as a low-pass filter on these variants by flagging SVs predicted to be pathogenic.
+
+Unlike small variants, structural variant quality is influenced more by the sequencing quality of both the parent and child lines, due to the need for reads spanning a variant to make a confident SV call.  Shorter reads and lower sequencing depth increases the chances an SV fails detection, which leads to (if in parent) false positives or (if in child) false negatives.
+
+Like small variants, structural variant calls are limited by the quality of the reference genome.  Variant calls may be artifacts of mappability issues, variants in the reference itself, and, we suspect, reference gaps.
+
+For the most part, this reference noise is filtered out when looking at edited lines with parent-filtering (with caveat of sequencing quality).
+
+Still, at least in our iPSC lines, we tend to see a few SVs called repeatedly between samples and lines:
+ - chr3:151424675 DEL of 6079bp in TRDN;LOC105377982
+ - DEL of 3145bp in TRPM
+ - SVs overlapping MUC1 seem to surface more often
+
+TODO: are these variants "related" to parent variants, but differing by a few bp over time and thus not filtered?  that is, how much can an INS differ in sequence but not in position from a parent variant to escape parent matching?  how much can a DEL differ in length to not be merged?
+
+Disease-association annotation at the gene level will result in false positives for structural variants that overlap but do not disrupt gene function, and structural variants surfaced must be evaluated on a case-by-case basis and in context of the intended experiment.
+
+In lines with very good parent sequencing quality we tend to see 0 or 1 concerning structural variants after filtering.  In a poorly filtered line up to 8 "concerning" variants surfacing is not unusual.  Without parent reads to filter against, up to 10 or so "concerning" structural variants (very likely reflecting "variants" in GRCh38) are observed with HiFi WGS.
