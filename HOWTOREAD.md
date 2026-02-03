@@ -183,10 +183,10 @@ Lists the sample ID, specified sex, and time of report creation.
 ## CNV Summary Statistics
 | Row | Description | 
 |-----|-------------|
-| Total CNV Calls       | # CNVs called by sawfish |
-| Deletions             | # loss in copy number |
-| Deletions             | # gain in copy number |
-| Total Length Affected | total bases covered by CN calls |
+| Total CNV Calls       | # CNVs called by sawfish  |
+| Deletions             | # loss in copy number     |
+| Duplications          | # gain in copy number     |
+| Total Length Affected | bases covered by CN calls |
 
 ## CNVpytor Normalized Read Depth Analysis
 CNVpytor-generated manhattan plot of read depth-based copy number predictions under diploid assumptions.
