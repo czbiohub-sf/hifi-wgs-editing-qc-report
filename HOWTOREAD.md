@@ -175,3 +175,38 @@ TODO: are these variants "related" to parent variants, but differing by a few bp
 Disease-association annotation at the gene level will result in false positives for structural variants that overlap but do not disrupt gene function, and structural variants surfaced must be evaluated on a case-by-case basis and in context of the intended experiment.
 
 In lines with very good parent sequencing quality we tend to see 0 or 1 concerning structural variants after filtering.  In a poorly filtered line up to 8 "concerning" variants surfacing is not unusual.  Without parent reads to filter against, up to 10 or so "concerning" structural variants (very likely reflecting "variants" in GRCh38) are observed with HiFi WGS.
+
+# CNV Report
+## Sample Information
+Lists the sample ID, specified sex, and time of report creation.
+
+## CNV Summary Statistics
+| Row | Description | 
+|-----|-------------|
+| Total CNV Calls       | # CNVs called by sawfish |
+| Deletions             | # loss in copy number |
+| Deletions             | # gain in copy number |
+| Total Length Affected | total bases covered by CN calls |
+
+## CNVpytor Normalized Read Depth Analysis
+CNVpytor-generated manhattan plot of read depth-based copy number predictions under diploid assumptions.
+
+The Y-axis, "RD [CN]" can be read as "Read Depth normalized to predict Copy Number."
+CNVpytor's manhattan plot finds a read depth baseline and shows deviation from this baseline.  If read depth in a bin (100kbp) is higher than expected, the dot is above 2; if lower, the dot is below 2.
+
+Mapping-based read depth may be higher than average if
+ - the region is a very long repetitive region, or has genuine segment duplications.
+ - the region is duplicated across multiple positions on the genome and alternate positions are masked out of the reference to prevent multimapping.
+ - the region is, for any reason, preferentially sequenced or aligned to.
+ - genuine duplication aneuploidy.
+ 
+Mapping-based read-depth may be lower than average if
+ - the region is adjacent to a very long repetitive region
+ - the region is not possible to align to due to reference gaps, or reference masking to avoid multimapping issues.
+ - the region is, for any reason, less accessible to sequencing.
+ - genuine deletion aneuploidy.
+
+Commonly we see sparse very high depth around the fringes of reference gaps, then very low depth over the length of the gap, such as centromeric and telomeric regions, and the short arms of the acrocentric chromosomes 13, 14, 15, 21, and 22.  Around half of chromosome Y is also unmappable in GRCh38.
+
+These deviations are expected, and a limitation of the reference and sequence alignment.
+This plot is most useful as a visual summary of very large karyotypic abnormalities, aiding in catching trisomy or several-megabase CNVs, where, counterintuitively, the extreme length can become a problem for structural variant calling to detect and report accurately.
