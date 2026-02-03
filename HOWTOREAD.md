@@ -188,7 +188,7 @@ Lists the sample ID, specified sex, and time of report creation.
 | Duplications          | # gain in copy number     |
 | Total Length Affected | bases covered by CN calls |
 
-## CNVpytor Normalized Read Depth Analysis
+## CNVpytor Normalized Read Depth Analysis (Plot)
 CNVpytor-generated manhattan plot of read depth-based copy number predictions under diploid assumptions.
 
 The Y-axis, "RD [CN]" can be read as "Read Depth normalized to predict Copy Number."
@@ -210,3 +210,16 @@ Commonly we see sparse very high depth around the fringes of reference gaps, the
 
 These deviations are expected, and a limitation of the reference and sequence alignment.
 This plot is most useful as a visual summary of very large karyotypic abnormalities, aiding in catching trisomy or several-megabase CNVs, where, counterintuitively, the extreme length can become a problem for structural variant calling to detect and report accurately.
+
+## Copy Number Variation Calls (Table)
+Table of every Sawfish CNV call.  Large "% of Respective Chromosome" is shaded red, low "% Overlap with Parent CNV" is shaded yellow.  Any non-shaded CNV is probably safe to ignore.
+
+This table is provided for completeness, but generally not informative without context such as available in the IGV embedded browser.
+
+Known challenges with interpretation:
+ - Many small CNVs, upon inspection, will be overlapping problematic reference regions (either known duplications, centromeres, or telomeres), where depth is highly unreliable (and thus CN estimation unreliable).  Small centromeric, telomeric, or acrocentric small arm CNVs can be ignored.
+ - Normal male chrX and chrY ploidy tend to be flagged as CNV.
+ - chrY seems to generally have reference mappability issues.
+ - Because Sawfish calls CNVs in intervals of 1000bp, % parent overlap may be understated.
+
+The table can be used to view (by clicking the 👁︎ icon) the genomic context for CNVs that are apparent from the manhattan plot, or those highlighted for being large and not shared with parent.
