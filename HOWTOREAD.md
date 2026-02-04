@@ -1,5 +1,32 @@
+# Read QC
+## Read Summary Statistics
+| Row                     | Description                   |
+|-------------------------|-------------------------------|
+| Sample ID               | Name specified in sample list |
+| Number of Reads         | Total reads processed         |
+| Median Read Length (bp) | (as reported by samtools)     |
+| Median Read Quality     | (as reported by samtools)     |
+| Mapped Percent          | % of reads aligned by `pbmm2` |
+| Mean Depth              | (as reported by samtools)     |
+
+Longer read length is better for structural variant calling.
+We have not characterized a "minimum usable length," and instead note that reads are less likely to comfortably span an insert as the read length becomes shorter relative to the insertion length.  In one case we noticed that for an CRISPR insert of 1311bp, a HiFi CCS movie with median read length 7332bp resulted in 21% (6/28) of reads being incomplete observations of the edit site.
+
+With PacBio HiFi, read quality is not really a concern -- the CCS process eliminates reads with fewer than 3 full-length subreads (consensus passes), so the HiFi reads (our pipeline input) have a read quality minimum of Phred 20 anyway.  Many will be capped at Phred 60, but especially long subreads that don't get maximum full passes come through in the Phred 20-55 range.
+
+Low mapping rates would indicate contamination.  We have not observed a read mapping % lower than about 99.9%.
+
+Higher depth is better.
+At minimum you should expect that variants cannot be called without at least 3 reads of evidence.
+This implies that observing both alleles requires 6x coverage, in ideal conditions.
+Of course, even with 6x depth, if you have four reads of haplotype 1 and two reads of haplotype 2 then you aren't getting a call for haplotype 2, and a mean depth does not guarantee a _minimum_ depth for all observable regions of the genome.  Also, read evidence actually has to agree on some fraction of reads for a variant to be considered.
+
+In short, I would not trust depth under 20x to give a reliable and complete picture of the observable genome, though if one is only interested in capturing an _incomplete_ picture, specific regions which are not problematic for sequencing or alignment (such as most single-copy genes), you may get away with mean 10x coverage.  Variant call consistency plateaus after 20x and saturates above 30x for 10kbp reads.
+TODO: there should be a plot here from the subsampling analysis.
+
+
 # Edit Validation
-| Edit ID | Name specified in expected edit JSON file |
+Edit ID: Name specified in expected edit JSON file
 
 ## Expected Edit Report
 
