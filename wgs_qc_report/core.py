@@ -2016,6 +2016,14 @@ class ReportGenerator:
         off_target_sites_checked = 0
         offtarget_sites = []
 
+        # Parse on-target site from GuideScan CSV if available
+        ontarget_site = None
+        offtarget_csv = self._safe_get_output("humanwgs_family.offtarget_csv", sample_data.get("sample_idx", 0))
+        if offtarget_csv:
+            offtarget_csv = self._rewrite_path(offtarget_csv)
+            if os.path.exists(offtarget_csv):
+                ontarget_site = self._parse_ontarget_from_guidescan_csv(Path(offtarget_csv))
+
         offtarget_bed = self._safe_get_output("humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0))
         if offtarget_bed:
             offtarget_bed = self._rewrite_path(offtarget_bed)
@@ -2024,10 +2032,10 @@ class ReportGenerator:
                 offtarget_sites = self._parse_offtarget_bed(Path(offtarget_bed))
                 sample_data["offtarget_sites"] = offtarget_sites
 
-                # Write adjusted guide region BED file for IGV
-                if sample_report_dir and offtarget_sites:
+                # Write adjusted guide region BED file for IGV (including on-target site)
+                if sample_report_dir:
                     adjusted_bed_path = sample_report_dir / "data" / "offtarget" / f"{sample_data['sample_id']}-offtarget-sites.bed"
-                    self._write_adjusted_offtarget_bed(offtarget_sites, adjusted_bed_path)
+                    self._write_adjusted_offtarget_bed(offtarget_sites, adjusted_bed_path, ontarget_site)
                     sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
@@ -2095,6 +2103,57 @@ class ReportGenerator:
         except Exception as e:
             self.logger.error(f"Error searching variants in region {chrom}:{start}-{end}: {e}")
             return []
+
+    def _parse_ontarget_from_guidescan_csv(self, csv_file: Path) -> Optional[dict[str, Any]]:
+        """
+        Parse on-target site from GuideScan CSV file.
+        The on-target site is identified by match_distance == 0.
+
+        Args:
+            csv_file: Path to GuideScan CSV output
+
+        Returns:
+            Dictionary with on-target site info (chrom, start, end, guide, strand) or None
+        """
+        if not file_exists(str(csv_file)):
+            return None
+        try:
+            import csv
+            with open(csv_file, 'r') as f:
+                reader = csv.DictReader(f)
+                chrom = ''
+                guide_start = 0
+                guide_end = 0
+                sequence = ''
+                strand = ''
+                best_match = 3  # find min, just in case intentional mismatches (<3)
+                for row in reader:
+                    if int(row.get('match_distance', -1)) < best_match:
+                        best_match = int(row.get('match_distance', -1))
+                        # new candidate on-target site
+                        chrom = row.get('match_chrm', '')
+                        # adjust -1 for bed zero-indexing
+                        position = int(row.get('match_position', 0)) - 1
+                        strand = row.get('match_strand', '+')
+                        sequence = row.get('match_sequence', '')
+                        guide_length = len(sequence) if len(sequence) else 23
+                        # making an NGG PAM assumption here
+                        guide_start = position + (3 if strand == '-' else 0)
+                        guide_end = position + guide_length - 3
+
+                    if best_match == 0:
+                        break
+                return {
+                    'chrom': chrom,
+                    'start': guide_start,
+                    'end': guide_end,
+                    'guide': sequence,
+                    'strand': strand
+                }
+        except Exception as e:
+            self.logger.warning(f"Failed to parse on-target site from GuideScan CSV: {e}")
+
+        return None
 
     def _parse_offtarget_bed(self, bed_file: Path) -> list[dict[str, Any]]:
         """
@@ -2176,17 +2235,31 @@ class ReportGenerator:
         return offtarget_sites
 
     def _write_adjusted_offtarget_bed(
-        self, offtarget_sites: list[dict[str, Any]], output_path: Path
+        self, offtarget_sites: list[dict[str, Any]], output_path: Path, ontarget_site: Optional[dict[str, Any]] = None
     ) -> None:
         """
-        Write adjusted guide region BED file for IGV display.
+        Write adjusted guide region BED file for IGV display, including both on-target and off-target sites.
 
         Args:
             offtarget_sites: List of off-target site dicts from _parse_offtarget_bed
             output_path: Path to write adjusted BED file
+            ontarget_site: Optional dict with on-target site info (chrom, start, end, guide, strand)
         """
         try:
             with open(output_path, "w") as f:
+                # Write on-target site first if provided
+                if ontarget_site:
+                    chrom = ontarget_site["chrom"]
+                    start = ontarget_site["start"]
+                    end = ontarget_site["end"]
+                    sequence = ontarget_site.get("guide", "")
+                    strand = ontarget_site.get("strand", "+")
+
+                    # Write BED format: chr, start, end, name, score, strand
+                    name = f"ON-TARGET_{sequence}_{strand}" if sequence else "ON-TARGET"
+                    f.write(f"{chrom}\t{start}\t{end}\t{name}\t1000\t{strand}\n")
+
+                # Write off-target sites
                 for site in offtarget_sites:
                     chrom = site["chrom"]
                     guide_start = site["guide_start"]
