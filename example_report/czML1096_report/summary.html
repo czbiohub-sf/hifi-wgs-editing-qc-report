@@ -197,12 +197,20 @@
 			display: block;
 			position: initial;
 		}
+		.tabs [id^="tab"] + label {
+			background-color: black;
+			color: #fff;
+		}
+		.tabs [id^="tab"] ~ [id^="tab-content"] {
+			display: block;
+			content-visibility: visible;
+		}
 	}
 </style>
 	<article id="summary">
 		<section id="title">
 			<h1>Whole Genome Sequencing-Based Genome Integrity and CRISPR Edit Report</h1>
-			<p><strong>Report Generated:</strong> 2026-02-26 21:35:28</p>
+			<p><strong>Report Generated:</strong> 2026-03-03 13:51:29</p>
 		</section>
 
 
@@ -245,7 +253,7 @@
 			<h3>On-Target Edit QC</h3>
 				<p>Out of <strong>15</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
 				<table>
-					<tr>
+					<tr class="val-good">
 						<td>100.0%
 						<td>faithful integration
 						<td><strong>15</strong> reads
@@ -270,14 +278,12 @@
 			<h2>P53 Integrity</h2>
 			<table>
 				<tr>
-					<th>P53 Pathway Status</th>
-					<td class="val-caution"><a href="p53-integrity.html#p53-pathway">CAUTION</a></td>
+					<th>P53 Pathway Gene-Overlapping Variants</th>
+					<td class="val-caution"><a href="p53-integrity.html#p53-pathway">8 gene-overlapping variants</a></td>
 				</tr>
 				<tr>
 					<th>Flagged TP53 Loss of Function Mutations</th>
-					<td>
-					<span class="val-good">None found</span>
-					</td>
+					<td><a href="p53-integrity.html#tp53-lof">0 flagged</a></td>
 				</tr>
 			</table>
 		</section>

@@ -197,6 +197,14 @@
 			display: block;
 			position: initial;
 		}
+		.tabs [id^="tab"] + label {
+			background-color: black;
+			color: #fff;
+		}
+		.tabs [id^="tab"] ~ [id^="tab-content"] {
+			display: block;
+			content-visibility: visible;
+		}
 	}
 </style>
 	<article id="read-qc">
