@@ -1,0 +1,190 @@
+{# Interactive controls for the small variant table: sortable columns, row filters, column show/hide.
+   Requires: <table id="snv-table"> with data-biotype, data-difficult-mapping, data-depth on <tr> rows.
+   Progressively enhanced — table remains fully readable without JS. #}
+<style>
+	.tbl-wrap { width: max-content; max-width: 100%; }
+	.tbl-wrap #snv-table { margin-top: 2px; }
+	.tbl-controls {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		margin-bottom: 4px;
+		width: 100%;
+		box-sizing: border-box;
+	}
+	.tbl-filter-check label { font-size: 0.875em; cursor: pointer; white-space: nowrap; }
+	.tbl-filter-check input[type=checkbox] { margin-right: 4px; cursor: pointer; vertical-align: middle; }
+	.col-menu-wrap { margin-left: auto; position: relative; }
+	.col-menu-btn {
+		padding: 3px 10px;
+		border: 1px solid #aaa;
+		border-radius: 3px;
+		background: #f5f5f5;
+		cursor: pointer;
+		font-size: 0.875em;
+		white-space: nowrap;
+	}
+	.col-menu {
+		position: absolute;
+		right: 0;
+		top: 100%;
+		background: #fff;
+		border: 1px solid #aaa;
+		border-radius: 3px;
+		padding: 8px 10px;
+		z-index: 1000;
+		min-width: 170px;
+		box-shadow: 0 2px 6px rgba(0,0,0,.18);
+	}
+	.col-menu label { display: block; padding: 2px 0; cursor: pointer; font-size: 0.875em; white-space: nowrap; }
+	#snv-table th { cursor: pointer; user-select: none; }
+	#snv-table th.sort-asc::after  { content: ' \2191'; }
+	#snv-table th.sort-desc::after { content: ' \2193'; }
+	#snv-table tr[data-biotype*="pseudogene"] td { background-color: #f5f5ee; color: #555; }
+	#snv-table tr[data-difficult-mapping="true"] td { background-color: #fffbe6; }
+	@media print { .tbl-controls { display: none; } }
+</style>
+<script>
+(function () {
+	var tbl = document.getElementById('snv-table');
+	if (!tbl) return;
+
+	var ths = Array.prototype.slice.call(tbl.querySelectorAll('thead tr:first-child th'));
+	var hiddenCols = {};
+	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class'];
+	var sortCol = -1, sortDir = 1;
+	var hidePseudo = true, hideDifficult = false;
+
+	// Dynamic stylesheet for column visibility
+	var styleEl = document.createElement('style');
+	document.head.appendChild(styleEl);
+
+	function colLabel(th) {
+		// First text node only, ignoring tooltip button children
+		var node = th.firstChild;
+		while (node && node.nodeType !== 3) node = node.nextSibling;
+		return node ? node.nodeValue.toLowerCase().trim() : th.textContent.toLowerCase().trim();
+	}
+
+	function applyColVis() {
+		var rules = [];
+		Object.keys(hiddenCols).forEach(function (i) {
+			if (hiddenCols[i]) {
+				var n = parseInt(i, 10) + 1;
+				rules.push('#snv-table th:nth-child(' + n + '),#snv-table td:nth-child(' + n + '){display:none}');
+			}
+		});
+		styleEl.textContent = rules.join('\n');
+	}
+
+	function applyFilter() {
+		var rows = tbl.querySelectorAll('tbody tr');
+		for (var i = 0; i < rows.length; i++) {
+			var row = rows[i];
+			var bio   = (row.getAttribute('data-biotype') || '').toLowerCase();
+			var diff  = row.getAttribute('data-difficult-mapping') === 'true';
+			var depth = parseFloat(row.getAttribute('data-depth') || '');
+			row.hidden = (hidePseudo && bio.indexOf('pseudogene') !== -1)
+			          || (hideDifficult && diff && depth < 20);
+		}
+	}
+
+	function sortTable(ci) {
+		var tbody = tbl.querySelector('tbody');
+		var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+		rows.sort(function (a, b) {
+			var av = a.cells[ci] ? a.cells[ci].textContent.trim() : '';
+			var bv = b.cells[ci] ? b.cells[ci].textContent.trim() : '';
+			var an = parseFloat(av), bn = parseFloat(bv);
+			if (!isNaN(an) && !isNaN(bn)) return sortDir * (an - bn);
+			return sortDir * av.localeCompare(bv);
+		});
+		for (var i = 0; i < rows.length; i++) tbody.appendChild(rows[i]);
+	}
+
+	// Default hidden columns
+	ths.forEach(function (th, i) {
+		if (HIDDEN_DEFAULT.indexOf(colLabel(th)) !== -1) hiddenCols[i] = true;
+	});
+	applyColVis();
+
+	// Sortable headers
+	ths.forEach(function (th, i) {
+		th.title = 'Click to sort';
+		th.addEventListener('click', function () {
+			if (sortCol === i) { sortDir *= -1; } else { sortCol = i; sortDir = 1; }
+			ths.forEach(function (h) { h.classList.remove('sort-asc', 'sort-desc'); });
+			th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
+			sortTable(i);
+		});
+	});
+
+	function makeCheckFilter(labelText, tooltip, defaultChecked, onChange) {
+		var span = document.createElement('span');
+		span.className = 'tbl-filter-check';
+		var lbl = document.createElement('label');
+		if (tooltip) lbl.title = tooltip;
+		var cb = document.createElement('input');
+		cb.type = 'checkbox';
+		cb.checked = defaultChecked;
+		cb.addEventListener('change', function () { onChange(cb.checked); applyFilter(); });
+		lbl.appendChild(cb);
+		lbl.appendChild(document.createTextNode(' Hide ' + labelText));
+		span.appendChild(lbl);
+		return span;
+	}
+
+	// Controls bar — inside a width-matched wrapper
+	var wrapper = document.createElement('div');
+	wrapper.className = 'tbl-wrap';
+	var ctrl = document.createElement('div');
+	ctrl.className = 'tbl-controls';
+
+	ctrl.appendChild(makeCheckFilter(
+		'pseudogenes', null,
+		hidePseudo, function (v) { hidePseudo = v; }
+	));
+	ctrl.appendChild(makeCheckFilter(
+		'difficult mapping',
+		'Hide variants in low-mappability or segmental duplication regions with read depth \u003c 20 (more likely to be false positives)',
+		hideDifficult, function (v) { hideDifficult = v; }
+	));
+
+	// Column visibility dropdown
+	var colWrap = document.createElement('div');
+	colWrap.className = 'col-menu-wrap';
+	var colBtn = document.createElement('button');
+	colBtn.className = 'col-menu-btn';
+	colBtn.textContent = 'Columns \u25BE';
+	var menu = document.createElement('div');
+	menu.className = 'col-menu';
+	menu.hidden = true;
+
+	ths.forEach(function (th, i) {
+		var lbl = document.createElement('label');
+		var cb  = document.createElement('input');
+		cb.type = 'checkbox';
+		cb.checked = !hiddenCols[i];
+		(function (idx) {
+			cb.addEventListener('change', function () { hiddenCols[idx] = !cb.checked; applyColVis(); });
+		}(i));
+		lbl.appendChild(cb);
+		lbl.appendChild(document.createTextNode(' ' + colLabel(th)));
+		menu.appendChild(lbl);
+	});
+
+	colBtn.addEventListener('click', function (e) { menu.hidden = !menu.hidden; e.stopPropagation(); });
+	document.addEventListener('click', function () { menu.hidden = true; });
+	menu.addEventListener('click', function (e) { e.stopPropagation(); });
+
+	colWrap.appendChild(colBtn);
+	colWrap.appendChild(menu);
+	ctrl.appendChild(colWrap);
+
+	wrapper.appendChild(ctrl);
+	tbl.parentNode.insertBefore(wrapper, tbl);
+	wrapper.appendChild(tbl);
+
+	applyFilter();
+}());
+</script>

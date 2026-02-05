@@ -20,12 +20,14 @@ import polars as pl
 from . import __version__
 from .config import (
     FILE_COPY_CONFIG,
+    LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     MIN_COVERAGE,
     REPORT_GENERATORS,
     THRESHOLDS,
 )
+from .igv_builder import merge_overlapping_regions
 from .utils import BcftoolsHelper, PlotCache, file_exists
 
 csv.field_size_limit(10000000)
@@ -315,8 +317,65 @@ class ReportGenerator:
 
         return 0
 
+    def _load_difficult_mapping_regions(self, bed_file: str) -> dict:
+        """Load a BED file of difficult-mapping regions into per-chrom sorted interval arrays.
+
+        Uses merge_overlapping_regions to merge intervals, then builds per-chrom
+        (starts, ends) arrays for fast bisect point-in-interval lookup.
+
+        Returns:
+            Dict mapping chrom -> (starts_list, ends_list).  Empty dict if unavailable.
+        """
+        import bisect
+        import gzip
+
+        if not file_exists(bed_file):
+            self.logger.debug(f"Difficult mapping BED not found: {bed_file}")
+            return {}
+
+        raw_regions: list[tuple[str, int, int]] = []
+        opener = gzip.open if bed_file.endswith(".gz") else open
+        try:
+            with opener(bed_file, "rt") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split("\t", 3)
+                    if len(parts) < 3:
+                        continue
+                    raw_regions.append((parts[0], int(parts[1]), int(parts[2])))
+        except Exception as e:
+            self.logger.warning(f"Error loading difficult mapping regions from {bed_file}: {e}")
+            return {}
+
+        merged = merge_overlapping_regions(raw_regions)
+
+        result: dict[str, tuple[list[int], list[int]]] = {}
+        for chrom, start, end in merged:
+            if chrom not in result:
+                result[chrom] = ([], [])
+            result[chrom][0].append(start)
+            result[chrom][1].append(end)
+        return result
+
+    def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
+        """Return True if pos (1-based) overlaps any difficult-mapping interval for chrom."""
+        import bisect
+
+        region = intervals.get(chrom)
+        if region is None:
+            alt = chrom[3:] if chrom.startswith("chr") else "chr" + chrom
+            region = intervals.get(alt)
+        if not region:
+            return False
+        starts, ends = region
+        idx = bisect.bisect_right(starts, pos) - 1
+        return idx >= 0 and ends[idx] >= pos
+
     def _parse_small_variants(
-        self, variant_file: str, max_variants: int = None, mosdepth_bed: str = ""
+        self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
+        difficult_mapping_intervals: Optional[dict] = None,
     ) -> list[dict[str, Any]]:
         """Parse small variants from TSV file.
 
@@ -360,6 +419,11 @@ class ReportGenerator:
                         format_field, sample_field, chrom, pos, ref, alt, mosdepth_bed
                     )
 
+                    difficult_mapping = (
+                        self._is_difficult_mapping(chrom, int(pos), difficult_mapping_intervals)
+                        if difficult_mapping_intervals is not None
+                        else None
+                    )
                     variant = {
                         "CHROM": chrom,
                         "POS": pos,
@@ -375,6 +439,11 @@ class ReportGenerator:
                         "Amino_acids": row.get("Amino_acids", ""),
                         "Existing_variation": row.get("Existing_variation", ""),
                         "gnomADg_AF": row.get("gnomADg_AF", ""),
+                        "biotype": row.get("BIOTYPE", ""),
+                        "difficult_mapping": difficult_mapping,
+                        "SIFT": row.get("SIFT", ""),
+                        "PolyPhen": row.get("PolyPhen", ""),
+                        "VARIANT_CLASS": row.get("VARIANT_CLASS", ""),
                     }
                     variants.append(variant)
         except Exception as e:
@@ -2741,8 +2810,11 @@ class ReportGenerator:
 
             # Now parse variants with the destination mosdepth bed path
             mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+            difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
             sample_data["small_variants"] = self._parse_small_variants(
-                sample_data.get("small_variants_concerning"), mosdepth_bed=mosdepth_bed
+                sample_data.get("small_variants_concerning"),
+                mosdepth_bed=mosdepth_bed,
+                difficult_mapping_intervals=difficult_mapping_intervals,
             )
             ccg_data = self._parse_ccg_ranked_variants(
                 sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
