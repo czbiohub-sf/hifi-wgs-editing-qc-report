@@ -1,3 +1,12 @@
+# Terminology
+In some cases our report uses terms in ways specific to computational analysis which may be different from their use in other dialects.
+
+ - **CNV**: Copy Number Variation, specifically a large duplication or deletion event _or chromosomal abnormality_ **detected by read depth evidence**
+ - **SV**: Structural Variation, specifically a sequence change (DEL, INS, INV) of at least 50 base pairs **detected by sequence alignment evidence against a reference sequence**
+ - **Small Variant**: Sequence variants affecting less than 50 base pairs, including small indels and single nucleotide variations **detected by sequence alignment evidence against a reference sequence**
+ 
+While CNVs are by definition structural variations, they are detected so differently by bioinformatics software that listing them together in our report is difficult and would confuse interpretation.  Therefore please find non-CNV structural variants under variant reports, and CNVs separately under the CNV report.  Also, we detect chromosomal abnormality and aneuploidy as CNV.
+
 # Read QC
 ## Read Summary Statistics
 | Row                     | Description                   |
