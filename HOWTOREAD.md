@@ -34,6 +34,15 @@ Of course, even with 6x depth, if you have four reads of haplotype 1 and two rea
 In short, I would not trust depth under 20x to give a reliable and complete picture of the observable genome, though if one is only interested in capturing an _incomplete_ picture, specific regions which are not problematic for sequencing or alignment (such as most single-copy genes), you may get away with mean 10x coverage.  Variant call consistency plateaus after 20x and saturates above 30x for 10kbp reads.
 TODO: there should be a plot here from the subsampling analysis.
 
+## Read Length Distribution
+Histogram of read lengths.  At the point read length is an issue, your sequencing team probably caught it, but presented here alongside report results for convenience.
+
+## Read Quality Distribution
+Histogram of read quality Phred scores.  As stated above, reads will not pass HiFi filters if lower than Phred 20.  Shorter lengths in combination with low quality bias indicates sequencing issues, but your sequencing team probably caught that already.  Presented here alongside results for convenience.
+
+## Positional Coverage
+TODO: need to stick a depth overview map or IGV embedded in here.
+
 
 # Edit Validation
 Edit ID: Name specified in expected edit JSON file
