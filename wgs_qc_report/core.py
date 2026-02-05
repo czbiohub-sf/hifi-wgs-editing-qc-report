@@ -33,6 +33,7 @@ from .config import (
     TP53_FLAGGABLE_DB,
 )
 from .igv_builder import merge_overlapping_regions
+from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, file_exists
 
 csv.field_size_limit(10000000)
@@ -137,6 +138,7 @@ class ReportGenerator:
         base_path_rewrite: Optional[str] = None,
         force_regenerate_plots: bool = False,
         version: Optional[str] = None,
+        profile: bool = False,
     ):
         """
         Initialize report generator.
@@ -153,6 +155,9 @@ class ReportGenerator:
         self.base_path_rewrite = base_path_rewrite
         self.force_regenerate_plots = force_regenerate_plots
         self.version = version or __version__
+        self.phase_timer = PhaseTimer() if profile else NullPhaseTimer()
+        self._profile = profile
+        self._igv_cache = {}  # Cache IGV track data per sample_report_dir
 
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         self.logger = logging.getLogger(__name__)
@@ -199,6 +204,14 @@ class ReportGenerator:
 
         return html_content
 
+    def _write_html_report(self, template, context: dict, output_path: Path) -> str:
+        """Render a Jinja2 template and write the HTML report file."""
+        html_content = template.render(context)
+        html_content = self._add_version_metadata(html_content)
+        with open(output_path, "w") as f:
+            f.write(html_content)
+        return str(output_path)
+
     def _get_quality_class(self, value: float, metric: str) -> str:
         """Get CSS class for quality color coding."""
         if metric not in THRESHOLDS:
@@ -227,6 +240,11 @@ class ReportGenerator:
         except (IndexError, KeyError):
             self.logger.warning(f"Error accessing {key}[{sample_idx}]")
             return default
+
+    def _get_output(self, key: str, sample_idx: int) -> Optional[str]:
+        """Get pipeline output value and rewrite path if needed."""
+        value = self._safe_get_output(key, sample_idx)
+        return self._rewrite_path(value) if value else None
 
     def extract_sample_data(self, sample_idx: int) -> dict[str, Any]:
         """Extract all relevant data for a sample."""
@@ -1074,6 +1092,10 @@ class ReportGenerator:
         """
         Generate and embed IGV tracks for sample.
 
+        Results are cached per sample_report_dir — the expensive track building
+        (multi-resolution depth BED, VCF filtering) runs once and is reused by
+        all report generators for the same sample.
+
         Args:
             sample_data: Sample data dict
             sample_report_dir: Report directory
@@ -1082,6 +1104,11 @@ class ReportGenerator:
         Returns:
             Dict with 'tracks' (igv.js track configurations) and 'regions' (notable regions)
         """
+        cache_key = str(sample_report_dir)
+        if cache_key in self._igv_cache:
+            self.logger.info("Using cached IGV track data")
+            return self._igv_cache[cache_key]
+
         from .igv_builder import IGVTrackBuilder, build_notable_regions_bed
 
         if exclude_tracks is None:
@@ -1157,7 +1184,6 @@ class ReportGenerator:
                         "height": 25,
                         "min": 0,
                         "max": 4,
-                        #                        "color": "rgb(255,0,0)",
                     }
                 )
 
@@ -1251,12 +1277,14 @@ class ReportGenerator:
 
             builder.cleanup()
 
-            return {
+            result = {
                 "tracks": tracks,
                 "regions": regions,
                 "roi": roi,
                 "has_tracks": len(tracks) > 0,
             }
+            self._igv_cache[cache_key] = result
+            return result
 
         except Exception as e:
             self.logger.error(f"Error preparing IGV tracks: {e}", exc_info=True)
@@ -1498,22 +1526,14 @@ class ReportGenerator:
             "depth_plots": [],
         }
 
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        output_file = sample_report_dir / "read-qc.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
-
-        return str(output_file)
+        return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
     def generate_variant_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
 
-        snv_plot_path = self._safe_get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
+        snv_plot_path = self._get_output("humanwgs_family.snv_distribution_plot", sample_data.get("sample_idx", 0))
         if snv_plot_path:
-            snv_plot_path = self._rewrite_path(snv_plot_path)
             self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
@@ -1523,14 +1543,7 @@ class ReportGenerator:
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
         }
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        output_file = sample_report_dir / "variant-report.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
-
-        return str(output_file)
+        return self._write_html_report(template, context, sample_report_dir / "variant-report.html")
 
     def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> list[str]:
         """Generate per-chromosome CNV rectangle plots using matplotlib."""
@@ -1580,7 +1593,6 @@ class ReportGenerator:
             plot_paths = []
 
             for chrom in chromosomes:
-                # Check if we have data for this chromosome
                 chrom_data = df.filter(pl.col("chrom") == chrom)
                 if chrom_data.height == 0:
                     continue
@@ -1596,7 +1608,6 @@ class ReportGenerator:
 
                 chrom_df = chrom_data.to_pandas()
 
-                # Draw rectangles for each CNV region
                 for _, row in chrom_df.iterrows():
                     start = row["start"]
                     end = row["end"]
@@ -1621,7 +1632,6 @@ class ReportGenerator:
                     )
                     ax.add_patch(rect)
 
-                # Add horizontal line at CN=2 (normal diploid)
                 baseline_handle = ax.axhline(
                     y=2,
                     color="black",
@@ -1677,16 +1687,9 @@ class ReportGenerator:
         sample_data = self.extract_sample_data(sample_idx)
 
         # Get CNV file paths (note: uses sv_copynum_bedgraph from pipeline)
-        cnv_bedgraph = self._safe_get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
-        cnvpytor_plot = self._safe_get_output("humanwgs_family.cnvpytor_manhattan_plot", sample_idx)
-        cnv_summary_json = self._safe_get_output("humanwgs_family.sv_copynum_summary", sample_idx)
-
-        if cnv_bedgraph:
-            cnv_bedgraph = self._rewrite_path(cnv_bedgraph)
-        if cnvpytor_plot:
-            cnvpytor_plot = self._rewrite_path(cnvpytor_plot)
-        if cnv_summary_json:
-            cnv_summary_json = self._rewrite_path(cnv_summary_json)
+        cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
+        cnvpytor_plot = self._get_output("humanwgs_family.cnvpytor_manhattan_plot", sample_idx)
+        cnv_summary_json = self._get_output("humanwgs_family.sv_copynum_summary", sample_idx)
 
         sample_data["cnv_bedgraph"] = cnv_bedgraph
         sample_data["cnvpytor_manhattan_plot"] = cnvpytor_plot
@@ -1768,12 +1771,10 @@ class ReportGenerator:
         with open(expect_edit_path) as f:
             expect_edit_data = json.load(f)
 
-        edit_qc_tsv = self._safe_get_output(
+        edit_qc_tsv = self._get_output(
             "humanwgs_family.edit_qc_wide_faithful_tsv",
             sample_data.get("sample_idx", 0),
         )
-        if edit_qc_tsv:
-            edit_qc_tsv = self._rewrite_path(edit_qc_tsv)
 
         # Get genbank file paths - use relative paths for portability
         edit_genbank = None
@@ -1849,13 +1850,7 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
         context.update(self._build_igv_context(igv_data))
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        # Write to file
-        output_file = sample_report_dir / "edit-validation.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
+        output_file = self._write_html_report(template, context, sample_report_dir / "edit-validation.html")
 
         # Extract summary statistics for TSV output
         integration_stats = context.get("integration_stats", {})
@@ -1940,7 +1935,6 @@ class ReportGenerator:
                     }
 
                 category = self._categorize_integration(parts_data, target_len)
-                print(row["target_name"], category)
                 if category == "faithful":
                     faithful_count += 1
                 elif category == "failed":
@@ -2240,15 +2234,13 @@ class ReportGenerator:
 
         # Parse on-target site from GuideScan CSV if available
         ontarget_site = None
-        offtarget_csv = self._safe_get_output("humanwgs_family.offtarget_csv", sample_data.get("sample_idx", 0))
+        offtarget_csv = self._get_output("humanwgs_family.offtarget_csv", sample_data.get("sample_idx", 0))
         if offtarget_csv:
-            offtarget_csv = self._rewrite_path(offtarget_csv)
             if os.path.exists(offtarget_csv):
                 ontarget_site = self._parse_ontarget_from_guidescan_csv(Path(offtarget_csv))
 
-        offtarget_bed = self._safe_get_output("humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0))
+        offtarget_bed = self._get_output("humanwgs_family.offtarget_bed", sample_data.get("sample_idx", 0))
         if offtarget_bed:
-            offtarget_bed = self._rewrite_path(offtarget_bed)
             if os.path.exists(offtarget_bed):
                 # Parse off-target sites and populate sample_data for use by IGV builder
                 offtarget_sites = self._parse_offtarget_bed(Path(offtarget_bed))
@@ -2313,13 +2305,19 @@ class ReportGenerator:
         chrom: str,
         start: int,
         end: int,
+        _indexed_vcf: str = None,
     ) -> list[dict[str, Any]]:
-        """Search for variants in a genomic region using bcftools."""
+        """Search for variants in a genomic region using bcftools.
+
+        Args:
+            _indexed_vcf: Pre-indexed VCF reference for faster repeated queries.
+        """
         vcf_file = sample_data.get(vcf_file_key)
         if not file_exists(vcf_file):
             return []
         try:
-            lines = BcftoolsHelper.search_region(vcf_file, chrom, start, end)
+            lines = BcftoolsHelper.search_region(vcf_file, chrom, start, end,
+                                                  _indexed_vcf=_indexed_vcf)
             return self._parse_variant_lines(lines)
         except Exception as e:
             self.logger.error(f"Error searching variants in region {chrom}:{start}-{end}: {e}")
@@ -2507,70 +2505,91 @@ class ReportGenerator:
         overall_level = 0
 
         gene_results = []
-        for gene in P53_PATHWAY_GENES:
-            symbol = gene["symbol"]
-            chrom = gene["chrom"]
-            start = gene["start"]
-            end = gene["end"]
 
-            # Small variants (VAF >= 0.15)
-            raw_small = self._search_variants_in_region(sample_data, "parent_filtered_small_variant_vcf", chrom, start, end)
-            small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+        # Index each VCF once, then query all genes (avoids 12 index creations)
+        from contextlib import ExitStack
 
-            # SV variants
-            sv_variants = self._search_variants_in_region(sample_data, "parent_filtered_sv_vcf", chrom, start, end)
+        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
+        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
 
-            # CNV overlaps for this gene
-            cnv_overlaps = [
-                c for c in all_cnv_calls
-                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
-            ]
+        with ExitStack() as stack:
+            small_idx = None
+            if file_exists(small_vcf):
+                small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
+            sv_idx = None
+            if file_exists(sv_vcf):
+                sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
 
-            gene_level = 0  # per-gene status level
+            for gene in P53_PATHWAY_GENES:
+                symbol = gene["symbol"]
+                chrom = gene["chrom"]
+                start = gene["start"]
+                end = gene["end"]
 
-            # Evaluate FAIL conditions
-            if symbol == "TP53":
-                for c in cnv_overlaps:
-                    if c["copy_number"] == 0:
-                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
-                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
-            if symbol in ("MDM2", "MDM4"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] > 8:
-                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
-                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: gain
-            if symbol in ("ATM", "CDKN2A", "CHEK2"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: deletion
+                # Small variants (VAF >= 0.15)
+                raw_small = self._search_variants_in_region(
+                    sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
+                    _indexed_vcf=small_idx,
+                )
+                small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
 
-            # CAUTION conditions for small variants / SVs apply to all genes
-            if small_variants:
-                gene_level = max(gene_level, 1)
-            if sv_variants:
-                gene_level = max(gene_level, 1)
+                # SV variants
+                sv_variants = self._search_variants_in_region(
+                    sample_data, "parent_filtered_sv_vcf", chrom, start, end,
+                    _indexed_vcf=sv_idx,
+                )
 
-            overall_level = max(overall_level, gene_level)
+                # CNV overlaps for this gene
+                cnv_overlaps = [
+                    c for c in all_cnv_calls
+                    if c["chrom"] == chrom and c["start"] < end and c["end"] > start
+                ]
 
-            level_map = {0: "pass", 1: "caution", 2: "fail"}
-            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+                gene_level = 0  # per-gene status level
 
-            gene_results.append({
-                "symbol": symbol,
-                "chrom": chrom,
-                "start": start,
-                "end": end,
-                "role": gene["role"],
-                "flag_amplification": gene["flag_amplification"],
-                "flag_deletion": gene["flag_deletion"],
-                "small_variants": small_variants,
-                "sv_variants": sv_variants,
-                "cnv_overlaps": cnv_overlaps,
-                "status": level_map[gene_level],
-                "status_class": status_class_map[gene_level],
-            })
+                # Evaluate FAIL conditions
+                if symbol == "TP53":
+                    for c in cnv_overlaps:
+                        if c["copy_number"] == 0:
+                            gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
+                        elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                            gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
+                if symbol in ("MDM2", "MDM4"):
+                    for c in cnv_overlaps:
+                        if c["copy_number"] > 8:
+                            gene_level = max(gene_level, 2)  # FAIL: high-level amplification
+                        elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
+                            gene_level = max(gene_level, 1)  # CAUTION: gain
+                if symbol in ("ATM", "CDKN2A", "CHEK2"):
+                    for c in cnv_overlaps:
+                        if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                            gene_level = max(gene_level, 1)  # CAUTION: deletion
+
+                # CAUTION conditions for small variants / SVs apply to all genes
+                if small_variants:
+                    gene_level = max(gene_level, 1)
+                if sv_variants:
+                    gene_level = max(gene_level, 1)
+
+                overall_level = max(overall_level, gene_level)
+
+                level_map = {0: "pass", 1: "caution", 2: "fail"}
+                status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+
+                gene_results.append({
+                    "symbol": symbol,
+                    "chrom": chrom,
+                    "start": start,
+                    "end": end,
+                    "role": gene["role"],
+                    "flag_amplification": gene["flag_amplification"],
+                    "flag_deletion": gene["flag_deletion"],
+                    "small_variants": small_variants,
+                    "sv_variants": sv_variants,
+                    "cnv_overlaps": cnv_overlaps,
+                    "status": level_map[gene_level],
+                    "status_class": status_class_map[gene_level],
+                })
 
         status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
         status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
@@ -2722,15 +2741,17 @@ class ReportGenerator:
         """Generate P53 integrity HTML report (pathway check + TP53 LoF analysis)."""
         template = self.jinja_env.get_template("p53-integrity-template.html.jinja")
 
-        p53_data = self._check_p53_pathway(sample_data)
+        # Use pre-computed p53 data if available (from generate_sample_reports pre-IGV step)
+        p53_data = sample_data.pop("_cached_p53_data", None) or self._check_p53_pathway(sample_data)
         tp53_lof_data = self._check_tp53_lof(sample_data)
 
-        # Collect p53 pathway variants for IGV notable regions before building tracks
-        p53_pathway_variants = []
-        for gene_result in p53_data["gene_results"]:
-            p53_pathway_variants.extend(gene_result["small_variants"])
-            p53_pathway_variants.extend(gene_result["sv_variants"])
-        sample_data["p53_pathway_variants"] = p53_pathway_variants
+        # Ensure p53_pathway_variants are set (already done if pre-computed)
+        if "p53_pathway_variants" not in sample_data:
+            p53_pathway_variants = []
+            for gene_result in p53_data["gene_results"]:
+                p53_pathway_variants.extend(gene_result["small_variants"])
+                p53_pathway_variants.extend(gene_result["sv_variants"])
+            sample_data["p53_pathway_variants"] = p53_pathway_variants
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
@@ -2741,12 +2762,7 @@ class ReportGenerator:
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
         }
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        output_file = sample_report_dir / "p53-integrity.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
+        output_file = self._write_html_report(template, context, sample_report_dir / "p53-integrity.html")
 
         return {
             "report_path": str(output_file),
@@ -2779,43 +2795,54 @@ class ReportGenerator:
         all_variants = []
 
         try:
-            for site in offtarget_sites:
-                chrom = site["chrom"]
-                guide_start = site["guide_start"]
-                guide_end = site["guide_end"]
-                cut_site = site["cut_site"]
+            # Index each VCF once, then query all sites (avoids N index creations)
+            from contextlib import ExitStack
 
-                # Count variants in this region
-                small_var_count = 0
-                sv_count = 0
-
-                # Search for small variants within 20bp of cut site
+            with ExitStack() as stack:
+                small_idx = None
                 if file_exists(small_vcf):
-                    small_search_start = cut_site - 20
-                    small_search_end = cut_site + 20
-                    small_variants = BcftoolsHelper.search_region(
-                        small_vcf, chrom, small_search_start, small_search_end
-                    )
-                    small_var_count = len(small_variants)
-                    parsed_small = self._parse_variant_lines(small_variants)
-                    # Add cut site to each variant for distance calculation
-                    for var in parsed_small:
-                        var["nearest_cut_site"] = cut_site
-                    all_variants.extend(parsed_small)
-
-                # Search for SVs overlapping the guide region
+                    small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
+                sv_idx = None
                 if file_exists(sv_vcf):
-                    sv_variants = BcftoolsHelper.search_region(sv_vcf, chrom, guide_start, guide_end)
-                    sv_count = len(sv_variants)
-                    parsed_sv = self._parse_variant_lines(sv_variants)
-                    # Add cut site to each variant for distance calculation
-                    for var in parsed_sv:
-                        var["nearest_cut_site"] = cut_site
-                    all_variants.extend(parsed_sv)
+                    sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
 
-                # Update site with variant counts
-                site["small_variant_count"] = small_var_count
-                site["sv_count"] = sv_count
+                for site in offtarget_sites:
+                    chrom = site["chrom"]
+                    guide_start = site["guide_start"]
+                    guide_end = site["guide_end"]
+                    cut_site = site["cut_site"]
+
+                    small_var_count = 0
+                    sv_count = 0
+
+                    # Search for small variants within 20bp of cut site
+                    if small_idx:
+                        small_search_start = cut_site - 20
+                        small_search_end = cut_site + 20
+                        small_variants = BcftoolsHelper.search_region(
+                            small_vcf, chrom, small_search_start, small_search_end,
+                            _indexed_vcf=small_idx,
+                        )
+                        small_var_count = len(small_variants)
+                        parsed_small = self._parse_variant_lines(small_variants)
+                        for var in parsed_small:
+                            var["nearest_cut_site"] = cut_site
+                        all_variants.extend(parsed_small)
+
+                    # Search for SVs overlapping the guide region
+                    if sv_idx:
+                        sv_variants = BcftoolsHelper.search_region(
+                            sv_vcf, chrom, guide_start, guide_end,
+                            _indexed_vcf=sv_idx,
+                        )
+                        sv_count = len(sv_variants)
+                        parsed_sv = self._parse_variant_lines(sv_variants)
+                        for var in parsed_sv:
+                            var["nearest_cut_site"] = cut_site
+                        all_variants.extend(parsed_sv)
+
+                    site["small_variant_count"] = small_var_count
+                    site["sv_count"] = sv_count
 
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
@@ -2938,14 +2965,7 @@ class ReportGenerator:
             "p53_report": p53_report_data,
         }
 
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        output_file = sample_report_dir / "summary.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
-
-        return str(output_file)
+        return self._write_html_report(template, context, sample_report_dir / "summary.html")
 
     def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
         """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
@@ -3090,9 +3110,8 @@ class ReportGenerator:
 
             if parent_idx is not None:
                 # Get parent CNV bedgraph
-                parent_cnv_bedgraph = self._safe_get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
+                parent_cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
                 if parent_cnv_bedgraph:
-                    parent_cnv_bedgraph = self._rewrite_path(parent_cnv_bedgraph)
                     parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
 
         # Calculate parent coverage and copy number for each CNV call
@@ -3116,14 +3135,7 @@ class ReportGenerator:
             **self._build_igv_context(igv_data),
         }
 
-        html_content = template.render(context)
-        html_content = self._add_version_metadata(html_content)
-
-        output_file = sample_report_dir / "cnv-report.html"
-        with open(output_file, "w") as f:
-            f.write(html_content)
-
-        return str(output_file)
+        return self._write_html_report(template, context, sample_report_dir / "cnv-report.html")
 
     def _write_edit_summary_tsv(self, summary_data: list[dict[str, Any]], output_path: Path) -> None:
         """
@@ -3159,8 +3171,12 @@ class ReportGenerator:
             sample_indexes = range(len(self.samples))
 
         for sample_idx in sample_indexes:
+            self.phase_timer.reset()
+            self._igv_cache = {}  # Clear IGV cache for each sample
+
             # Extract basic sample data first (without parsing variants)
-            sample_data = self.extract_sample_data(sample_idx)
+            with self.phase_timer.timer("extract_sample_data"):
+                sample_data = self.extract_sample_data(sample_idx)
             sample_data["sample_idx"] = sample_idx
             sample_data["expect_edit"] = self.samples[sample_idx].get("expected_edit")
             sample_id = sample_data["sample_id"]
@@ -3173,37 +3189,57 @@ class ReportGenerator:
             self._create_report_directories(sample_report_dir)
 
             # Copy data files first
-            try:
-                file_mapping = self._copy_data_files(sample_data, sample_report_dir)
-                self.logger.info(f"Copied {len(file_mapping)} data files to report directory")
+            with self.phase_timer.timer("copy_data_files"):
+                try:
+                    file_mapping = self._copy_data_files(sample_data, sample_report_dir)
+                    self.logger.info(f"Copied {len(file_mapping)} data files to report directory")
 
-                # Update sample_data with destination paths for files that need to be queried
-                if "depth_bed" in file_mapping:
-                    sample_data["mosdepth_region_bed"] = str(sample_report_dir / file_mapping["depth_bed"])
-            except Exception as e:
-                self.logger.error(f"Error copying data files for {sample_id}: {e}")
+                    # Update sample_data with destination paths for files that need to be queried
+                    if "depth_bed" in file_mapping:
+                        sample_data["mosdepth_region_bed"] = str(sample_report_dir / file_mapping["depth_bed"])
+                except Exception as e:
+                    self.logger.error(f"Error copying data files for {sample_id}: {e}")
 
             # Now parse variants with the destination mosdepth bed path
-            mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
-            difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
-            sample_data["small_variants"] = self._parse_small_variants(
-                sample_data.get("small_variants_concerning"),
-                mosdepth_bed=mosdepth_bed,
-                difficult_mapping_intervals=difficult_mapping_intervals,
-            )
-            ccg_data = self._parse_ccg_ranked_variants(
-                sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
-            )
-            sample_data["structural_variants"] = self._parse_structural_variants(
-                sample_data.get("structural_variants_concerning"),
-                sample_idx=sample_idx,
-                mosdepth_bed=mosdepth_bed,
-            )
-            for variant in sample_data["structural_variants"]:
-                annotsv_id = variant.get("AnnotSV_ID", "")
-                if annotsv_id in ccg_data:
-                    variant["ccg_details"] = ccg_data[annotsv_id]
-            sample_data.update(self._calculate_parent_filtering_stats(sample_data))
+            with self.phase_timer.timer("parse_variants"):
+                mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+                difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
+                sample_data["small_variants"] = self._parse_small_variants(
+                    sample_data.get("small_variants_concerning"),
+                    mosdepth_bed=mosdepth_bed,
+                    difficult_mapping_intervals=difficult_mapping_intervals,
+                )
+                ccg_data = self._parse_ccg_ranked_variants(
+                    sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
+                )
+                sample_data["structural_variants"] = self._parse_structural_variants(
+                    sample_data.get("structural_variants_concerning"),
+                    sample_idx=sample_idx,
+                    mosdepth_bed=mosdepth_bed,
+                )
+                for variant in sample_data["structural_variants"]:
+                    annotsv_id = variant.get("AnnotSV_ID", "")
+                    if annotsv_id in ccg_data:
+                        variant["ccg_details"] = ccg_data[annotsv_id]
+                sample_data.update(self._calculate_parent_filtering_stats(sample_data))
+
+            # Pre-populate data needed for complete IGV notable regions so
+            # the single cached _prepare_igv_tracks call has all region sources.
+            with self.phase_timer.timer("pre_igv_data"):
+                # CNV calls (needed for CNV breakpoint regions in IGV)
+                cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
+                if cnv_bedgraph:
+                    sample_data["cnv_bedgraph"] = cnv_bedgraph
+                    sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph)
+
+                # P53 pathway variants (needed for p53 gene regions in IGV)
+                p53_data = self._check_p53_pathway(sample_data)
+                p53_pathway_variants = []
+                for gene_result in p53_data["gene_results"]:
+                    p53_pathway_variants.extend(gene_result["small_variants"])
+                    p53_pathway_variants.extend(gene_result["sv_variants"])
+                sample_data["p53_pathway_variants"] = p53_pathway_variants
+                sample_data["_cached_p53_data"] = p53_data
 
             # Track generated report files for summary
             report_files = []
@@ -3218,14 +3254,18 @@ class ReportGenerator:
                     if condition and not condition(sample_data):
                         continue
 
-                try:
-                    if report_config.get("needs_cnv_data"):
-                        data = self.extract_cnv_data(sample_idx)
-                    else:
-                        data = sample_data
+                # Derive phase name from method, e.g. "generate_cnv_report" -> "cnv_report"
+                phase_name = report_config["method"].removeprefix("generate_")
 
-                    method = getattr(self, report_config["method"])
-                    result = method(data, sample_report_dir)
+                try:
+                    with self.phase_timer.timer(phase_name):
+                        if report_config.get("needs_cnv_data"):
+                            data = self.extract_cnv_data(sample_idx)
+                        else:
+                            data = sample_data
+
+                        method = getattr(self, report_config["method"])
+                        result = method(data, sample_report_dir)
 
                     # Handle result based on return type
                     if report_config.get("returns_qc_status"):
@@ -3271,15 +3311,20 @@ class ReportGenerator:
                     self.logger.error(f"Error generating {report_config['name']} for {sample_id}: {e}")
 
             # Generate summary report (always last, needs QC status)
-            try:
-                summary_report = self.generate_summary_report(
-                    sample_data, sample_report_dir, qc_status, report_files,
-                    p53_report_data=p53_report_result,
-                )
-                generated_reports.append(summary_report)
-                self.logger.info(f"Generated: {summary_report}")
-            except Exception as e:
-                self.logger.error(f"Error generating summary report for {sample_id}: {e}")
+            with self.phase_timer.timer("summary_report"):
+                try:
+                    summary_report = self.generate_summary_report(
+                        sample_data, sample_report_dir, qc_status, report_files,
+                        p53_report_data=p53_report_result,
+                    )
+                    generated_reports.append(summary_report)
+                    self.logger.info(f"Generated: {summary_report}")
+                except Exception as e:
+                    self.logger.error(f"Error generating summary report for {sample_id}: {e}")
+
+            # Log and save phase timing if profiling is enabled
+            self.phase_timer.log_summary(self.logger, sample_id)
+            self.phase_timer.save_jsonl(self.output_dir / "profile.jsonl", sample_id, self.version)
 
             # Collect edit summary data for TSV
             if edit_validation_result:
