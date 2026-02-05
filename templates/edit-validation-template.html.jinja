@@ -199,7 +199,7 @@
 			  {% if has_igv %}
 			  <td>
 				  <button class="igv-view-btn"
-						  onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'Off-Target Variant: {{ variant.chrom }}:{{ variant.pos }}')">
+						  onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 20 }}, {{ variant.pos|int + variant.length|int(50) + 20 }}, 'Off-Target Variant: {{ variant.chrom }}:{{ variant.pos }}')">
 					  &#x1F441;&#xFE0E;
 				  </button>
 			  </td>

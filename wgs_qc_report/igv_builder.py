@@ -320,7 +320,9 @@ class IGVTrackBuilder:
             filter_cmd, output_file = filter_cmd_builder(input_to_use, regions_bed, prefix)
 
             if file_type == "vcf":
-                result = subprocess.run(filter_cmd, capture_output=True, text=True, timeout=300)
+                # we need to run multiple steps on VCF
+                shell_mode = isinstance(filter_cmd, str)
+                result = subprocess.run(filter_cmd, capture_output=True, text=True, timeout=300, shell=shell_mode)
             else:
                 with open(output_file, "w") as outf:
                     result = subprocess.run(filter_cmd, stdout=outf, stderr=subprocess.PIPE, text=True, timeout=300)
@@ -359,8 +361,14 @@ class IGVTrackBuilder:
         """
 
         def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
+            temp_filtered = self.temp_dir / f"{prefix}_temp_filtered.vcf"
             output_file = self.temp_dir / f"{prefix}_filtered.vcf"
-            cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
+            #cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
+            cmd = (
+                f"bcftools annotate -R {str(regions_bed)} -x INFO/FLAG,INFO/COUNT,INFO/ID "
+                f"-o {str(temp_filtered)} {input_file} && "
+                f"bcftools +fill-tags {str(temp_filtered)} -o {str(output_file)} -- -t END,TYPE"
+            )
             return cmd, output_file
 
         return self._filter_and_encode_genomic_file(

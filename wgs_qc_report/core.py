@@ -879,6 +879,7 @@ class ReportGenerator:
             "structural_variants": sample_data.get("structural_variants"),
             "cnv_calls": sample_data.get("cnv_calls"),
             "offtarget_sites": sample_data.get("offtarget_sites"),
+            "offtarget_sites_bed": sample_data.get("offtarget_sites_bed"),
             "edit_sites": sample_data.get("edit_sites"),
         }
 
@@ -960,6 +961,7 @@ class ReportGenerator:
                         "type": "variant",
                         "format": "vcf",
                         "url": track_data["sv_vcf"],
+                        "colorBy": "SVTYPE",
                         "displayMode": "EXPANDED",
                     }
                 )
@@ -1016,7 +1018,7 @@ class ReportGenerator:
                         "format": "bed",
                         "url": track_data["offtarget_sites_bed"],
                         "color": "rgb(255,100,100)",
-                        "height": 30,
+                        "height": 36,
                         "displayMode": "EXPANDED",
                     }
                 )
