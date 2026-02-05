@@ -121,9 +121,11 @@
 
 	<section id="off-target-report">
 	  <h1>Off-Target Report</h1>
-		<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-		High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
-		<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+		<details><summary>Show analysis detail</summary>
+			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
+			High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
+			<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+		</details>
 	  {% if off_target_activity %}
 	  <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
 	  {% else %}

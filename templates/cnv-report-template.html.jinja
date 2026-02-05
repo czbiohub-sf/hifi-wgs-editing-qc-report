@@ -71,10 +71,12 @@
 
 		<section id="cnv-calls" class="result">
 			<h1>Copy Number Variation Calls</h1>
-			<p>Copy number calls from Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
-			Copy number (CN) calibration assumes a diploid baseline (genome-wide CN=2, except sex chromosomes). Larger regions of CN variation may indicate karyotypic abnormality.
-			CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference (centromeres/telomeres) manifest as apparent deletions (CN=0).
-			<strong>Calls affecting ≥15% of chromosome length are highlighted in <span class=val-bad>red</span>. CNVs with &lt;50% overlap with parent CNVs are highlighted in <span class=val-caution>yellow</span>.</strong></p>
+			<details><summary>Show analysis detail</summary>
+				<p>Copy number calls from Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
+				Copy number (CN) calibration assumes a diploid baseline (genome-wide CN=2, except sex chromosomes). Larger regions of CN variation may indicate karyotypic abnormality.
+				CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference (centromeres/telomeres) manifest as apparent deletions (CN=0).
+			</details>
+			<p><strong>Calls affecting ≥15% of chromosome length are highlighted in <span class=val-bad>red</span>. CNVs with &lt;50% overlap with parent CNVs are highlighted in <span class=val-caution>yellow</span>.</strong></p>
 
 			{% if cnv_calls %}
 			<table class="sticky-headers">

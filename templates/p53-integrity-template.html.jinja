@@ -8,24 +8,24 @@
 			font-family: sans-serif;
 		}
 		.gene-section {
-			margin-bottom: 2em;
+			margin-bottom: 20px;
 		}
 		.gene-section h2 {
-			margin-bottom: 0.25em;
+			margin-bottom: 5px;
 		}
 		.gene-summary-table {
-			margin-bottom: 0.25em;
+			margin-bottom: 5px;
 		}
 		details {
-			margin-top: 0.5em;
+			margin-top: 8px;
 		}
 		details summary {
 			cursor: pointer;
 			font-weight: bold;
-			padding: 0.25em 0;
+			padding: 5px 0;
 		}
 		details table {
-			margin-top: 0.5em;
+			margin-top: 8px;
 		}
 	</style>
 
@@ -41,14 +41,14 @@
 	<section id="p53-pathway" class="result">
 		<h1>P53 Pathway Integrity</h1>
 		<p>Overall status: <span class="{{ p53_pathway.status_class }}">{{ p53_pathway.status }}</span></p>
-		<div class="warning-box">
-			<strong>Scope &amp; Limitations</strong>
+		<details><summary>Show analysis detail</summary>
+			<p><strong>Scope &amp; Limitations</strong>
 			<ul>
 				<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included &mdash; variants present in the parent are not checked.</li>
 				<li>Variants are taken directly from the parent-filtered VCF without annotation filtering. No VEP consequence information is available; review any findings manually in IGV.</li>
 				<li>Small variants are filtered to VAF &ge; 0.15 to reduce noise.</li>
-			</ul>
-		</div>
+			</ul></p>
+		</details>
 
 		{% for gene in p53_pathway.gene_results %}
 		{% set has_small = gene.small_variants | length > 0 %}
@@ -171,15 +171,15 @@
 
 	<section id="tp53-lof" class="result">
 		<h1>TP53 Loss of Function Check</h1>
-		<p>Variants in the TP53 locus are cross-referenced against the
-		<a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a>
-		(MutationView r21). A variant is flagged if it matches a database entry where 3 or more of the
-		following criteria apply: Effect is frameshift/splice/nonsense, Hotspot classification,
-		AGVGD class not C0, BayesDel &ge; 0.16, REVEL &gt; 0.5, SIFT damaging,
-		PolyPhen2 D or P, non-functional transactivation, DNE_LOF class, DNE, non-functional
-		structure/function, or EffectGroup3 = 4. Variants matching the validated polymorphism
-		whitelist are excluded.</p>
-
+		<p>Variants in the TP53 locus are cross-referenced against the <a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a> (MutationView r21).</p>
+		<details><summary>Show analysis detail</summary>
+			<p>A variant is flagged if it matches a database entry where 3 or more of the following criteria apply:
+			1) Effect is frameshift/splice/nonsense, 2) Hotspot classification,
+			3) AGVGD class not C0, 4) BayesDel &ge; 0.16, 5) REVEL &gt; 0.5, 6) SIFT damaging,
+			7) PolyPhen2 D or P, 8) non-functional transactivation, 9) DNE_LOF class, 10) DNE,
+			11) non-functional structure/function, or 12) EffectGroup3 = 4.
+			Variants matching the validated polymorphism whitelist are excluded.</p>
+		</details>
 		{% if not tp53_lof.db_available %}
 		<div class="warning-box">
 			<strong>&#x26A0; TP53 database not available.</strong>
@@ -187,9 +187,9 @@
 			in the <code>reference_data/</code> directory to enable this check.</p>
 		</div>
 		{% elif tp53_lof.flagged_variants | length == 0 %}
-		<p class="val-good">No TP53 Loss of Function mutations flagged.</p>
+		<p class="result-good">No TP53 Loss of Function mutations flagged.</p>
 		{% else %}
-		<p class="val-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) flagged.</strong></p>
+		<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) flagged.</strong></p>
 		<table id="tp53-lof-table">
 		<thead>
 			<tr>
