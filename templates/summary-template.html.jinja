@@ -107,6 +107,38 @@
 		</section>
 		{% endif %}
 
+		{% if p53_report %}
+		<section id="p53-integrity-status">
+			<h2>P53 Integrity</h2>
+			{% set p53 = p53_report.p53_data %}
+			{% set lof = p53_report.tp53_lof_data %}
+			{% set pathway_clear = p53.status == 'PASS' %}
+			{% set lof_clear = not lof.has_findings %}
+			{% if pathway_clear and lof_clear %}
+			<p class="val-good">No P53 pathway or TP53 loss of function concerns found. See <a href="p53-integrity.html">p53-integrity.html</a>.</p>
+			{% else %}
+			<table>
+				<tr>
+					<th>P53 Pathway Status</th>
+					<td class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ p53.status }}</a></td>
+				</tr>
+				<tr>
+					<th>Flagged TP53 Loss of Function Mutations</th>
+					<td>
+					{% if not lof.db_available %}
+					<span>Database unavailable</span>
+					{% elif lof.has_findings %}
+					<span class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof.flagged_variants | length }} flagged</strong></a></span>
+					{% else %}
+					<span class="val-good">None found</span>
+					{% endif %}
+					</td>
+				</tr>
+			</table>
+			{% endif %}
+		</section>
+		{% endif %}
+
 		<section id="report-files">
 			<h2>Included Detailed Reports</h2>
 			<table class="sticky-headers">

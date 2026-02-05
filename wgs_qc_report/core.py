@@ -4,6 +4,7 @@ import csv
 import json
 import logging
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any, Optional
@@ -29,6 +30,7 @@ from .config import (
     P53_PATHWAY_GENES,
     REPORT_GENERATORS,
     THRESHOLDS,
+    TP53_FLAGGABLE_DB,
 )
 from .igv_builder import merge_overlapping_regions
 from .utils import BcftoolsHelper, PlotCache, file_exists
@@ -42,6 +44,89 @@ def _vaf_float(vaf_str) -> float:
         return float(vaf_str)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _parse_g_description(g_desc: str) -> Optional[dict]:
+    """Parse g_description_GRCh38 for any HGVS variant type.
+
+    Returns dict with 'start', 'end', 'type', and optionally 'ref'/'alt', or None.
+    Handles: SNV (A>T), del, dup, ins, delins (single and range forms).
+    """
+    if not g_desc or g_desc in ("NA", ""):
+        return None
+
+    m = re.match(r"^g\.(\d+)([A-Z])>([A-Z])$", g_desc)
+    if m:
+        pos = int(m.group(1))
+        return {"start": pos, "end": pos, "type": "snv", "ref": m.group(2), "alt": m.group(3)}
+
+    m = re.match(r"^g\.(\d+)del$", g_desc)
+    if m:
+        pos = int(m.group(1))
+        return {"start": pos, "end": pos, "type": "del"}
+
+    m = re.match(r"^g\.(\d+)_(\d+)del$", g_desc)
+    if m:
+        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "del"}
+
+    m = re.match(r"^g\.(\d+)dup$", g_desc)
+    if m:
+        pos = int(m.group(1))
+        return {"start": pos, "end": pos, "type": "dup"}
+
+    m = re.match(r"^g\.(\d+)_(\d+)dup$", g_desc)
+    if m:
+        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "dup"}
+
+    m = re.match(r"^g\.(\d+)_(\d+)ins(\S+)$", g_desc)
+    if m:
+        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "ins"}
+
+    m = re.match(r"^g\.(\d+)_(\d+)delins(\S+)$", g_desc)
+    if m:
+        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "delins"}
+
+    m = re.match(r"^g\.(\d+)delins(\S+)$", g_desc)
+    if m:
+        pos = int(m.group(1))
+        return {"start": pos, "end": pos, "type": "delins"}
+
+    return None
+
+
+def _vcf_variant_range(pos: int, ref: str, alt: str) -> tuple[int, int, str]:
+    """Convert VCF (pos, ref, alt) to HGVS-equivalent affected genomic range.
+
+    VCF indels include an anchor base; this strips it to get the actual affected range.
+    Returns (hgvs_start, hgvs_end, variant_class) where class is 'snv', 'del', 'ins', or 'delins'.
+    """
+    if len(ref) == 1 and len(alt) == 1:
+        return pos, pos, "snv"
+
+    # Find common prefix length (shared anchor bases)
+    min_len = min(len(ref), len(alt))
+    prefix = 0
+    while prefix < min_len and ref[prefix] == alt[prefix]:
+        prefix += 1
+
+    # Find common suffix length
+    suffix = 0
+    while suffix < min_len - prefix and ref[-(suffix + 1)] == alt[-(suffix + 1)]:
+        suffix += 1
+
+    ref_core = ref[prefix: len(ref) - suffix if suffix else len(ref)]
+    alt_core = alt[prefix: len(alt) - suffix if suffix else len(alt)]
+    core_pos = pos + prefix
+
+    if not alt_core:
+        # Pure deletion
+        return core_pos, core_pos + len(ref_core) - 1, "del"
+    elif not ref_core:
+        # Pure insertion — HGVS places it between (core_pos-1) and core_pos
+        return core_pos - 1, core_pos, "ins"
+    else:
+        # Complex substitution (delins or MNV)
+        return core_pos, core_pos + len(ref_core) - 1, "delins"
 
 
 class ReportGenerator:
@@ -1297,6 +1382,24 @@ class ReportGenerator:
                 }
             )
 
+        for variant in sample_data.get("p53_pathway_variants", []):
+            chrom = variant["chrom"]
+            try:
+                pos = int(variant["pos"])
+            except (ValueError, TypeError):
+                continue
+            var_type = variant.get("type", "variant")
+            regions.append(
+                {
+                    "label": f"P53 {var_type}: {chrom}:{pos}",
+                    "chrom": chrom,
+                    "start": max(0, pos - 500),
+                    "end": pos + 500,
+                    "category": "p53_variant",
+                    "bookmark": True,
+                }
+            )
+
         return regions
 
     def _copy_plot_file(self, source_path: str, sample_report_dir: Path, plot_name: str) -> str:
@@ -1414,11 +1517,9 @@ class ReportGenerator:
             self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
-        p53_data = self._check_p53_pathway(sample_data)
 
         context = {
             "sample": sample_data,
-            "p53_pathway": p53_data,
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
         }
@@ -2217,7 +2318,6 @@ class ReportGenerator:
         vcf_file = sample_data.get(vcf_file_key)
         if not file_exists(vcf_file):
             return []
-
         try:
             lines = BcftoolsHelper.search_region(vcf_file, chrom, start, end)
             return self._parse_variant_lines(lines)
@@ -2414,11 +2514,11 @@ class ReportGenerator:
             end = gene["end"]
 
             # Small variants (VAF >= 0.15)
-            raw_small = self._search_variants_in_region(sample_data, "small_variant_vcf", chrom, start, end)
+            raw_small = self._search_variants_in_region(sample_data, "parent_filtered_small_variant_vcf", chrom, start, end)
             small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
 
             # SV variants
-            sv_variants = self._search_variants_in_region(sample_data, "sv_vcf", chrom, start, end)
+            sv_variants = self._search_variants_in_region(sample_data, "parent_filtered_sv_vcf", chrom, start, end)
 
             # CNV overlaps for this gene
             cnv_overlaps = [
@@ -2481,6 +2581,177 @@ class ReportGenerator:
             "status_class": status_classes[overall_level],
             "gene_results": gene_results,
             "has_findings": has_findings,
+        }
+
+    def _load_tp53_db(self) -> dict[str, Any]:
+        """Load precomputed TP53 flaggable mutations from tp53_flaggable.csv.gz.
+
+        Generated by prepare_tp53_db.py: entries passing >= 3 LoF criteria, with
+        validated polymorphisms pre-excluded. Includes a criteria_met column.
+
+        Returns dict with keys:
+          'available': bool — True if DB was found and loaded
+          'snv_dict':  {(pos, ref, alt): row} for O(1) exact SNV matching
+          'indel_list': [{'parsed': {...}, 'row': {...}}] for range-based indel matching
+        Lazily loaded and cached on self._tp53_db_cache.
+        """
+        if hasattr(self, "_tp53_db_cache"):
+            return self._tp53_db_cache
+
+        import gzip as _gzip
+
+        empty = {"available": False, "snv_dict": {}, "indel_list": []}
+        db_path = Path(TP53_FLAGGABLE_DB)
+
+        if not db_path.exists():
+            self.logger.warning(
+                f"TP53 flaggable DB not found: {db_path}. Run prepare_tp53_db.py to generate it."
+            )
+            self._tp53_db_cache = empty
+            return empty
+
+        snv_dict: dict[tuple[int, str, str], dict] = {}
+        indel_list: list[dict] = []
+
+        try:
+            with _gzip.open(db_path, "rt", newline="") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    g_desc = row.get("g_description_GRCh38", "")
+                    parsed = _parse_g_description(g_desc)
+                    if parsed is None:
+                        continue
+                    if parsed["type"] == "snv":
+                        key = (parsed["start"], parsed["ref"], parsed["alt"])
+                        snv_dict[key] = row
+                    else:
+                        indel_list.append({"parsed": parsed, "row": row})
+        except Exception as e:
+            self.logger.warning(f"Failed to load TP53 flaggable DB: {e}")
+            self._tp53_db_cache = empty
+            return empty
+
+        result = {"available": True, "snv_dict": snv_dict, "indel_list": indel_list}
+        self._tp53_db_cache = result
+        return result
+
+    def _check_tp53_lof(self, sample_data: dict[str, Any]) -> dict[str, Any]:
+        """Check for TP53 Loss of Function mutations using the precomputed flaggable DB.
+
+        Searches parent-filtered small variant VCF for TP53 region variants and matches
+        each against the pre-filtered database. SNVs use exact (pos, ref, alt) lookup;
+        indels (del, dup, ins, delins) use genomic range overlap.
+        All DB entries already meet >= 3 LoF criteria with polymorphisms pre-excluded.
+
+        Returns dict with flagged_variants list, has_findings bool, and db_available bool.
+        """
+        db = self._load_tp53_db()
+        db_available = db["available"]
+
+        if not db_available:
+            return {"flagged_variants": [], "has_findings": False, "db_available": False}
+
+        tp53_gene = next((g for g in P53_PATHWAY_GENES if g["symbol"] == "TP53"), None)
+        if not tp53_gene:
+            return {"flagged_variants": [], "has_findings": False, "db_available": db_available}
+
+        raw_variants = self._search_variants_in_region(
+            sample_data, "parent_filtered_small_variant_vcf",
+            tp53_gene["chrom"], tp53_gene["start"], tp53_gene["end"],
+        )
+        tp53_variants = [v for v in raw_variants if _vaf_float(v.get("vaf")) >= 0.15]
+
+        snv_dict = db["snv_dict"]
+        indel_list = db["indel_list"]
+
+        flagged_variants = []
+        for variant in tp53_variants:
+            try:
+                pos = int(variant.get("pos", 0))
+            except (ValueError, TypeError):
+                continue
+            ref = variant.get("ref", "")
+            alt = variant.get("alt", "")
+
+            vcf_start, vcf_end, vcf_type = _vcf_variant_range(pos, ref, alt)
+
+            if vcf_type == "snv":
+                db_match = snv_dict.get((vcf_start, ref, alt))
+            else:
+                # Exact coordinate + type match against indel entries
+                db_match = None
+                for entry in indel_list:
+                    p = entry["parsed"]
+                    if vcf_type == p["type"] and vcf_start == p["start"] and vcf_end == p["end"]:
+                        db_match = entry["row"]
+                        break
+
+            if db_match is None:
+                continue
+
+            flagged_variants.append({
+                **variant,
+                "tp53_effect": db_match.get("Effect", ""),
+                "tp53_codon": db_match.get("Codon_number", ""),
+                "tp53_prot": db_match.get("ProtDescription", ""),
+                "tp53_hotspot": db_match.get("Hotspot", ""),
+                "tp53_transactivation": db_match.get("TransactivationClass", ""),
+                "tp53_agvgd": db_match.get("AGVGDClass", ""),
+                "tp53_bayesdel": db_match.get("BayesDel", ""),
+                "tp53_revel": db_match.get("REVEL", ""),
+                "tp53_sift": db_match.get("SIFTClass", ""),
+                "tp53_polyphen": db_match.get("Polyphen2", ""),
+                "tp53_dne_lof": db_match.get("DNE_LOFclass", ""),
+                "tp53_dne": db_match.get("DNEclass", ""),
+                "tp53_sf_class": db_match.get("StructureFunctionClass", ""),
+                "tp53_effect_group": db_match.get("EffectGroup3", ""),
+                "tp53_criteria_met": db_match.get("criteria_met", ""),
+                "tp53_cosmic_link": db_match.get("COSMIClink", ""),
+                "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
+            })
+
+        return {
+            "flagged_variants": flagged_variants,
+            "has_findings": len(flagged_variants) > 0,
+            "db_available": db_available,
+        }
+
+    def generate_p53_integrity_report(
+        self, sample_data: dict[str, Any], sample_report_dir: Path
+    ) -> dict[str, Any]:
+        """Generate P53 integrity HTML report (pathway check + TP53 LoF analysis)."""
+        template = self.jinja_env.get_template("p53-integrity-template.html.jinja")
+
+        p53_data = self._check_p53_pathway(sample_data)
+        tp53_lof_data = self._check_tp53_lof(sample_data)
+
+        # Collect p53 pathway variants for IGV notable regions before building tracks
+        p53_pathway_variants = []
+        for gene_result in p53_data["gene_results"]:
+            p53_pathway_variants.extend(gene_result["small_variants"])
+            p53_pathway_variants.extend(gene_result["sv_variants"])
+        sample_data["p53_pathway_variants"] = p53_pathway_variants
+
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+
+        context = {
+            "sample": sample_data,
+            "p53_pathway": p53_data,
+            "tp53_lof": tp53_lof_data,
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
+            **self._build_igv_context(igv_data),
+        }
+        html_content = template.render(context)
+        html_content = self._add_version_metadata(html_content)
+
+        output_file = sample_report_dir / "p53-integrity.html"
+        with open(output_file, "w") as f:
+            f.write(html_content)
+
+        return {
+            "report_path": str(output_file),
+            "p53_data": p53_data,
+            "tp53_lof_data": tp53_lof_data,
         }
 
     def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
@@ -2629,6 +2900,7 @@ class ReportGenerator:
         sample_report_dir: Path,
         qc_status: dict[str, str],
         report_files: list[dict[str, str]],
+        p53_report_data: Optional[dict[str, Any]] = None,
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
@@ -2663,6 +2935,7 @@ class ReportGenerator:
             "report_files": report_files,
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "p53_report": p53_report_data,
         }
 
         html_content = template.render(context)
@@ -2936,6 +3209,7 @@ class ReportGenerator:
             report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
             edit_validation_result = None
+            p53_report_result = None
 
             for report_config in REPORT_GENERATORS:
                 # Check if report should be generated
@@ -2968,6 +3242,19 @@ class ReportGenerator:
                                 }
                             )
                             self.logger.info(f"Generated: {result['report_path']}")
+                    elif report_config.get("returns_p53_data"):
+                        # P53 integrity report returns dict with report_path and p53 data
+                        if result.get("report_path"):
+                            generated_reports.append(result["report_path"])
+                            p53_report_result = result
+                            report_files.append(
+                                {
+                                    "name": report_config["name"],
+                                    "description": report_config["description"],
+                                    "path": report_config["filename"],
+                                }
+                            )
+                            self.logger.info(f"Generated: {result['report_path']}")
                     else:
                         # Standard report generators return path string
                         generated_reports.append(result)
@@ -2985,7 +3272,10 @@ class ReportGenerator:
 
             # Generate summary report (always last, needs QC status)
             try:
-                summary_report = self.generate_summary_report(sample_data, sample_report_dir, qc_status, report_files)
+                summary_report = self.generate_summary_report(
+                    sample_data, sample_report_dir, qc_status, report_files,
+                    p53_report_data=p53_report_result,
+                )
                 generated_reports.append(summary_report)
                 self.logger.info(f"Generated: {summary_report}")
             except Exception as e:

@@ -119,6 +119,15 @@ def build_notable_regions_bed(
         end = int(edit_site["end"])
         regions.append((chrom, max(0, start - padding), end + padding))
 
+    # Add p53 pathway variants (lowercase chrom/pos format from _parse_variant_lines)
+    for variant in sample_data.get("p53_pathway_variants", []):
+        chrom = variant["chrom"]
+        try:
+            pos = int(variant["pos"])
+        except (ValueError, TypeError):
+            continue
+        regions.append((chrom, max(0, pos - padding), pos + padding))
+
     # Merge overlapping regions
     merged_regions = merge_overlapping_regions(regions)
 
