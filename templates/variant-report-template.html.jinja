@@ -108,7 +108,8 @@
 				Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).	Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.
 				Normalized variants are filtered against variants shared by the parent sample if available.
 				Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
-				<em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
+				<em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em>
+			Variants in difficult-to-map reference regions (GIAB low-mappability or segmental duplications) are shaded <span style="background-color:#fffbe6;padding:0 3px;">yellow</span> and may have reduced reliability.</p>
 				<table id="snv-table">
 				<thead>
 					<tr>
@@ -135,7 +136,7 @@
 					</tr>
 					<tbody>
 					{% for variant in sample.small_variants %}
-					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}">
+					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}">
 						{% if has_igv %}
 						<td>
 						<button class="igv-view-btn" onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">&#x1F441;&#xFE0E;</button>
