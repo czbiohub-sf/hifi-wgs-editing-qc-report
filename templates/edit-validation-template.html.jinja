@@ -122,7 +122,7 @@
 	<section id="off-target-report">
 	  <h1>Off-Target Report</h1>
 		<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-		All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.
+		High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
 		<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 	  {% if off_target_activity %}
 	  <p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
@@ -140,11 +140,11 @@
 			  <td>{{ off_target_sites_checked }}</td>
 		  </tr>
 		  <tr>
-			  <th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
 			  <td>{{ off_target_hits }}</td>
 		  </tr>
 		  <tr>
-			  <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
 			  <td>{{ concerning_off_target_hits }}</td>
 		  </tr>
 	  </table>
@@ -158,8 +158,8 @@
 			  <th>Chrom</th>
 			  <th>Start</th>
 			  <th>End</th>
-			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
-			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>All high quality parent-filtered variants overlapping a region within 20bp of off-target gRNA binding sites are considered.</p></th>
+			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered small variants within 20bp of predicted cut site.</p></th>
+			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region.</p></th>
 		  </tr>
 		  {% for site in offtarget_sites %}
 		  <tr>
@@ -183,6 +183,7 @@
 	  <h2>Putative Off-Target Mutations</h2>
 	  <table class="sticky-headers">
 		  <tr>
+			  {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
 			  <th>Chrom</th>
 			  <th>Pos</th>
 			  <th>Change</th>
@@ -191,9 +192,18 @@
 			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
 			  <th>Depth</th>
 			  <th>VAF</th>
+			  <th>OT Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Distance from variant to nearest predicted cut site (bp)</p></th>
 		  </tr>
 		  {% for variant in off_target_variants %}
 		  <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>
+			  {% if has_igv %}
+			  <td>
+				  <button class="igv-view-btn"
+						  onclick="openIGV('{{ variant.chrom }}', {{ variant.pos|int - 2000 }}, {{ variant.pos|int + variant.length|int(1000) + 2000 }}, 'Off-Target Variant: {{ variant.chrom }}:{{ variant.pos }}')">
+					  &#x1F441;&#xFE0E;
+				  </button>
+			  </td>
+			  {% endif %}
 			  <td>{{ variant.chrom }}</td>
 			  <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target="_blank">{{ variant.pos }}</a></td>
 			  <td>{{ variant.ref }}&gt;{{ variant.alt }}</td>
@@ -202,6 +212,7 @@
 			  <td>{{ variant.genotype }}</td>
 			  <td>{{ variant.depth }}</td>
 			  <td>{{ variant.vaf }}</td>
+			  <td>{{ variant.ot_distance if variant.ot_distance is defined else 'N/A' }}</td>
 		  </tr>
 		  {% endfor %}
 	  </table>

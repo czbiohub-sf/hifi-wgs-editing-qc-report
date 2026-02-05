@@ -229,6 +229,22 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
+            # Add off-target guide regions BED file if available
+            offtarget_sites_bed = self.sample_data.get("offtarget_sites_bed")
+            if offtarget_sites_bed:
+                # Convert relative path to absolute for file operations
+                offtarget_sites_full_path = self.sample_report_dir / offtarget_sites_bed
+                self.logger.info(f"Processing off-target regions: {offtarget_sites_full_path}")
+                if file_exists(str(offtarget_sites_full_path)):
+                    size_before = self.total_size
+                    guides_url = self._encode_full_bed(str(offtarget_sites_full_path), "offtarget_sites")
+                    if guides_url:
+                        tracks["offtarget_sites_bed"] = guides_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  Off-target site BED track: {track_size_kb:.2f} KB")
+                else:
+                    self.logger.warning(f"Off-target site BED file not found: {offtarget_sites_full_path}")
+
             from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_URL
 
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):

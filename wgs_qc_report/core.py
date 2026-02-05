@@ -1008,6 +1008,19 @@ class ReportGenerator:
                     }
                 )
 
+            if "offtarget_sites_bed" in track_data:
+                tracks.append(
+                    {
+                        "name": "Off-Target Guide Sites",
+                        "type": "annotation",
+                        "format": "bed",
+                        "url": track_data["offtarget_sites_bed"],
+                        "color": "rgb(255,100,100)",
+                        "height": 30,
+                        "displayMode": "EXPANDED",
+                    }
+                )
+
             if "giab_segdup_bed" in track_data:
                 tracks.append(
                     {
@@ -1594,7 +1607,7 @@ class ReportGenerator:
 
         edit_results = []
         for edit in expect_edit_data.get("edits", []):
-            edit_result = self._process_expected_edit(edit, sample_data, edit_qc_tsv)
+            edit_result = self._process_expected_edit(edit, sample_data, edit_qc_tsv, sample_report_dir)
             edit_results.append(edit_result)
 
         # Use first edit for template (assuming single edit per sample for now)
@@ -1655,9 +1668,9 @@ class ReportGenerator:
         # Extract summary statistics for TSV output
         integration_stats = context.get("integration_stats", {})
         concerning_off_target_hits = context.get("concerning_off_target_hits", 0)
-        
+
         return {
-            "report_path": str(output_file), 
+            "report_path": str(output_file),
             "qc_status": qc_status,
             "integration_stats": integration_stats,
             "concerning_off_target_hits": concerning_off_target_hits,
@@ -1960,7 +1973,11 @@ class ReportGenerator:
         return None
 
     def _process_expected_edit(
-        self, edit: dict[str, Any], sample_data: dict[str, Any], edit_qc_tsv: str = None
+        self,
+        edit: dict[str, Any],
+        sample_data: dict[str, Any],
+        edit_qc_tsv: str = None,
+        sample_report_dir: Path = None,
     ) -> dict[str, Any]:
         """Process expected edit and find matching variants."""
         target = edit["target"]
@@ -2004,6 +2021,12 @@ class ReportGenerator:
                 # Parse off-target sites and populate sample_data for use by IGV builder
                 offtarget_sites = self._parse_offtarget_bed(Path(offtarget_bed))
                 sample_data["offtarget_sites"] = offtarget_sites
+
+                # Write adjusted guide region BED file for IGV
+                if sample_report_dir and offtarget_sites:
+                    adjusted_bed_path = sample_report_dir / "data" / "offtarget" / f"{sample_data['sample_id']}-offtarget-sites.bed"
+                    self._write_adjusted_offtarget_bed(offtarget_sites, adjusted_bed_path)
+                    sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
                 off_target_variants, off_target_sites_checked, offtarget_sites = self._search_off_target_variants(
@@ -2073,13 +2096,21 @@ class ReportGenerator:
 
     def _parse_offtarget_bed(self, bed_file: Path) -> list[dict[str, Any]]:
         """
-        Parse off-target sites from BED file.
+        Parse off-target sites from BED file and calculate cut sites.
 
         Args:
             bed_file: Path to off-target BED file
 
         Returns:
-            List of off-target site dicts with keys: chrom, start, end
+            List of off-target site dicts with keys:
+                - chrom: chromosome
+                - start: original start position
+                - end: original end position
+                - guide_start: adjusted guide region start (for 60bp format)
+                - guide_end: adjusted guide region end (for 60bp format)
+                - strand: strand direction
+                - cut_site: predicted cut site position
+                - sequence: gRNA sequence (if available)
         """
         if not file_exists(str(bed_file) if bed_file else None):
             return []
@@ -2097,13 +2128,44 @@ class ReportGenerator:
                     if len(parts) < 3:
                         continue
 
-                    chrom, start, end = parts[0], int(parts[1]), int(parts[2])
+                    chrom = parts[0]
+                    start = int(parts[1])
+                    end = int(parts[2])
+                    sequence = parts[3] if len(parts) > 3 else ""
+                    score = parts[4] if len(parts) > 4 else ""
+                    strand = parts[5] if len(parts) > 5 else "+"
+
+                    # Detect old format (60bp) vs new format (20bp)
+                    region_size = abs(end - start)
+
+                    if region_size == 60:
+                        # Old format: adjust by 20bp towards midpoint to get guide region
+                        guide_start = start + 20
+                        guide_end = end - 20
+                    else:
+                        # New format (20bp): use as-is (actual gRNA binding site without PAM)
+                        guide_start = start
+                        guide_end = end
+
+                    # Calculate cut site based on strand
+                    # For + strand: 17bp forward from guide start
+                    # For - strand: 17bp backward from guide end
+                    if strand == "+":
+                        cut_site = guide_start + 17
+                    else:
+                        cut_site = guide_end - 17
 
                     offtarget_sites.append(
                         {
                             "chrom": chrom,
                             "start": start,
                             "end": end,
+                            "guide_start": guide_start,
+                            "guide_end": guide_end,
+                            "strand": strand,
+                            "cut_site": cut_site,
+                            "sequence": sequence,
+                            "score": score,
                         }
                     )
         except Exception as e:
@@ -2111,11 +2173,39 @@ class ReportGenerator:
 
         return offtarget_sites
 
+    def _write_adjusted_offtarget_bed(
+        self, offtarget_sites: list[dict[str, Any]], output_path: Path
+    ) -> None:
+        """
+        Write adjusted guide region BED file for IGV display.
+
+        Args:
+            offtarget_sites: List of off-target site dicts from _parse_offtarget_bed
+            output_path: Path to write adjusted BED file
+        """
+        try:
+            with open(output_path, "w") as f:
+                for site in offtarget_sites:
+                    chrom = site["chrom"]
+                    guide_start = site["guide_start"]
+                    guide_end = site["guide_end"]
+                    sequence = site.get("sequence", "")
+                    score = site.get("score", "")
+                    strand = site.get("strand", "+")
+
+                    # Write BED format: chr, start, end, name, score, strand
+                    name = f"{sequence}_{strand}" if sequence else f"guide_{strand}"
+                    f.write(f"{chrom}\t{guide_start}\t{guide_end}\t{name}\t{score}\t{strand}\n")
+        except Exception as e:
+            self.logger.error(f"Error writing adjusted off-target BED file: {e}")
+
     def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
         """
         Search for variants in off-target regions using parent-filtered VCF files only.
 
         Uses offtarget_sites from sample_data (should be pre-populated by _parse_offtarget_bed).
+        - SVs are searched in the guide region
+        - Small variants are searched within 20bp of the cut site
 
         Args:
             sample_data: Sample data dict with offtarget_sites and parent-filtered VCF paths
@@ -2136,22 +2226,37 @@ class ReportGenerator:
         try:
             for site in offtarget_sites:
                 chrom = site["chrom"]
-                start = site["start"]
-                end = site["end"]
+                guide_start = site["guide_start"]
+                guide_end = site["guide_end"]
+                cut_site = site["cut_site"]
 
                 # Count variants in this region
                 small_var_count = 0
                 sv_count = 0
 
+                # Search for small variants within 20bp of cut site
                 if file_exists(small_vcf):
-                    small_variants = BcftoolsHelper.search_region(small_vcf, chrom, start, end)
+                    small_search_start = cut_site - 20
+                    small_search_end = cut_site + 20
+                    small_variants = BcftoolsHelper.search_region(
+                        small_vcf, chrom, small_search_start, small_search_end
+                    )
                     small_var_count = len(small_variants)
-                    all_variants.extend(self._parse_variant_lines(small_variants))
+                    parsed_small = self._parse_variant_lines(small_variants)
+                    # Add cut site to each variant for distance calculation
+                    for var in parsed_small:
+                        var["nearest_cut_site"] = cut_site
+                    all_variants.extend(parsed_small)
 
+                # Search for SVs overlapping the guide region
                 if file_exists(sv_vcf):
-                    sv_variants = BcftoolsHelper.search_region(sv_vcf, chrom, start, end)
+                    sv_variants = BcftoolsHelper.search_region(sv_vcf, chrom, guide_start, guide_end)
                     sv_count = len(sv_variants)
-                    all_variants.extend(self._parse_variant_lines(sv_variants))
+                    parsed_sv = self._parse_variant_lines(sv_variants)
+                    # Add cut site to each variant for distance calculation
+                    for var in parsed_sv:
+                        var["nearest_cut_site"] = cut_site
+                    all_variants.extend(parsed_sv)
 
                 # Update site with variant counts
                 site["small_variant_count"] = small_var_count
@@ -2159,6 +2264,13 @@ class ReportGenerator:
 
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
+
+        # Calculate distance to nearest cut site for all variants
+        for variant in all_variants:
+            if "nearest_cut_site" in variant:
+                var_pos = int(variant.get("pos", 0))
+                cut_site = variant["nearest_cut_site"]
+                variant["ot_distance"] = abs(var_pos - cut_site)
 
         # Mark variants that appear in concerning variant lists
         all_variants = self._mark_concerning_variants(all_variants, sample_data)
@@ -2459,16 +2571,16 @@ class ReportGenerator:
     def _write_edit_summary_tsv(self, summary_data: list[dict[str, Any]], output_path: Path) -> None:
         """
         Write edit summary data to TSV file.
-        
+
         Args:
-            summary_data: List of dicts with keys: sample_id, faithful_edit, no_edit, 
+            summary_data: List of dicts with keys: sample_id, faithful_edit, no_edit,
                          misintegration, inconclusive, num_concerning_offtarget
             output_path: Path to output TSV file
         """
         with open(output_path, "w") as f:
             # Write header
             f.write("sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\tnum_concerning_offtarget\n")
-            
+
             # Write data rows
             for row in summary_data:
                 f.write(
