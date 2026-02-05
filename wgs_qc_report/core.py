@@ -24,6 +24,9 @@ from .config import (
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     MIN_COVERAGE,
+    P53_AMP_CN_THRESHOLD,
+    P53_DEL_CN_THRESHOLD,
+    P53_PATHWAY_GENES,
     REPORT_GENERATORS,
     THRESHOLDS,
 )
@@ -31,6 +34,15 @@ from .igv_builder import merge_overlapping_regions
 from .utils import BcftoolsHelper, PlotCache, file_exists
 
 csv.field_size_limit(10000000)
+
+
+def _vaf_float(vaf_str) -> float:
+    """Parse VAF string to float, returning 0.0 on failure."""
+    try:
+        return float(vaf_str)
+    except (TypeError, ValueError):
+        return 0.0
+
 
 class ReportGenerator:
     def __init__(
@@ -1402,9 +1414,11 @@ class ReportGenerator:
             self._copy_plot_file(snv_plot_path, sample_report_dir, f"{sample_data['sample_id']}_snv_distribution")
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+        p53_data = self._check_p53_pathway(sample_data)
 
         context = {
             "sample": sample_data,
+            "p53_pathway": p53_data,
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
         }
@@ -2380,6 +2394,94 @@ class ReportGenerator:
                     f.write(f"{chrom}\t{guide_start}\t{guide_end}\t{name}\t{score}\t{strand}\n")
         except Exception as e:
             self.logger.error(f"Error writing adjusted off-target BED file: {e}")
+
+    def _check_p53_pathway(self, sample_data: dict[str, Any]) -> dict[str, Any]:
+        """Check P53 pathway gene integrity using parent-filtered VCFs and CNV bedgraph.
+
+        Returns a dict with overall status, per-gene results, and a has_findings flag.
+        """
+        cnv_bedgraph = sample_data.get("cnv_bedgraph")
+        all_cnv_calls = self._parse_cnv_calls(cnv_bedgraph) if cnv_bedgraph else []
+
+        # Status levels: 0=PASS, 1=CAUTION, 2=FAIL
+        overall_level = 0
+
+        gene_results = []
+        for gene in P53_PATHWAY_GENES:
+            symbol = gene["symbol"]
+            chrom = gene["chrom"]
+            start = gene["start"]
+            end = gene["end"]
+
+            # Small variants (VAF >= 0.15)
+            raw_small = self._search_variants_in_region(sample_data, "small_variant_vcf", chrom, start, end)
+            small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+
+            # SV variants
+            sv_variants = self._search_variants_in_region(sample_data, "sv_vcf", chrom, start, end)
+
+            # CNV overlaps for this gene
+            cnv_overlaps = [
+                c for c in all_cnv_calls
+                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
+            ]
+
+            gene_level = 0  # per-gene status level
+
+            # Evaluate FAIL conditions
+            if symbol == "TP53":
+                for c in cnv_overlaps:
+                    if c["copy_number"] == 0:
+                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
+                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
+            if symbol in ("MDM2", "MDM4"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] > 8:
+                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
+                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: gain
+            if symbol in ("ATM", "CDKN2A", "CHEK2"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: deletion
+
+            # CAUTION conditions for small variants / SVs apply to all genes
+            if small_variants:
+                gene_level = max(gene_level, 1)
+            if sv_variants:
+                gene_level = max(gene_level, 1)
+
+            overall_level = max(overall_level, gene_level)
+
+            level_map = {0: "pass", 1: "caution", 2: "fail"}
+            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+
+            gene_results.append({
+                "symbol": symbol,
+                "chrom": chrom,
+                "start": start,
+                "end": end,
+                "role": gene["role"],
+                "flag_amplification": gene["flag_amplification"],
+                "flag_deletion": gene["flag_deletion"],
+                "small_variants": small_variants,
+                "sv_variants": sv_variants,
+                "cnv_overlaps": cnv_overlaps,
+                "status": level_map[gene_level],
+                "status_class": status_class_map[gene_level],
+            })
+
+        status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
+        status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+        has_findings = overall_level > 0
+
+        return {
+            "status": status_labels[overall_level],
+            "status_class": status_classes[overall_level],
+            "gene_results": gene_results,
+            "has_findings": has_findings,
+        }
 
     def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
         """

@@ -193,3 +193,22 @@ IGV_DEPTH_LOWRES_WINDOW = 100000  # Window size (bp) for low-resolution depth ou
 # IGV bookmark thresholds
 IGV_CNV_SIZE_THRESHOLD = 1000000  # CNVs >= 1Mb included in bookmarks
 IGV_CNV_PERCENT_THRESHOLD = 5.0  # CNVs affecting >= 5% of chromosome included in bookmarks
+
+# P53 pathway integrity gene panel (GRCh38 coordinates)
+P53_PATHWAY_GENES = [
+    {"symbol": "TP53",   "chrom": "chr17", "start": 7571720,   "end": 7590868,
+     "role": "tumor suppressor",   "flag_amplification": False, "flag_deletion": True},
+    {"symbol": "MDM2",   "chrom": "chr12", "start": 68808718,  "end": 68850178,
+     "role": "negative regulator", "flag_amplification": True,  "flag_deletion": False},
+    {"symbol": "MDM4",   "chrom": "chr1",  "start": 204485511, "end": 204537265,
+     "role": "negative regulator", "flag_amplification": True,  "flag_deletion": False},
+    {"symbol": "ATM",    "chrom": "chr11", "start": 108222832, "end": 108369069,
+     "role": "upstream activator", "flag_amplification": False, "flag_deletion": True},
+    {"symbol": "CDKN2A", "chrom": "chr9",  "start": 21967751,  "end": 21995301,
+     "role": "upstream regulator", "flag_amplification": False, "flag_deletion": True},
+    {"symbol": "CHEK2",  "chrom": "chr22", "start": 28687743,  "end": 28742054,
+     "role": "upstream activator", "flag_amplification": False, "flag_deletion": True},
+]
+
+P53_AMP_CN_THRESHOLD = 4   # CN > threshold → flag amplification for MDM2/MDM4
+P53_DEL_CN_THRESHOLD = 1   # CN <= threshold → flag deletion for TP53/ATM/CDKN2A/CHEK2
