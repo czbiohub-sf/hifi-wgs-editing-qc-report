@@ -246,8 +246,22 @@ annotation maps may not reflect cell outcomes if the read-level analysis indicat
 integration or misintegration.
 
 #### Off-Target Validation
-Reports putative off-target mutations found in GuideScan2-predicted off-target sites (±20bp).
-Includes table of analyzed sites and any variants found within those regions.
+Reports putative off-target mutations found in GuideScan2-predicted off-target sites.
+
+**Detection Strategy**:
+1. **Cut Site Identification**: For each off-target site, calculate the predicted cut site:
+   - For + strand: 17bp forward from guide region start
+   - For - strand: 17bp backward from guide region end
+   - Handle legacy 60bp format: adjust start/end by 20bp towards midpoint to get guide region
+
+2. **Variant Search**:
+   - **Structural variants**: Search for SVs overlapping the guide region
+   - **Small variants**: Search within ±20bp of the predicted cut site
+
+3. **Results Display**:
+   - Table includes "View" column with IGV browser links
+   - "OT Distance" column shows distance from variant to nearest cut site
+   - Adjusted guide region BED file included as IGV track for visualization
 
 ### cnv-report.html
 
