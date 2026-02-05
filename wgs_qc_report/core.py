@@ -1845,30 +1845,62 @@ class ReportGenerator:
                     hdr_cov_ok = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
 
                     if has_left and not has_right:
-                        # Check if missing right_HA would be offcut from read end
-                        if is_negative:
-                            offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
-                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
+                        # Check if missing/partial right_HA would be offcut from read end
+                        if right_coords:
+                            # Alignment exists but coverage is low — check if truncated at read boundary
+                            if is_negative:
+                                offcut = right_coords["start"] <= GAP_TOLERANCE
+                            else:
+                                offcut = right_coords["end"] >= target_len - GAP_TOLERANCE
+                            if offcut:
+                                observed = right_coords["end"] - right_coords["start"]
+                                adjusted_min = MIN_COVERAGE * (observed / right_ha.get("len", 1))
+                                if right_ha.get("cov", 0) >= adjusted_min:
+                                    hdr_excuses = hdr_cov_ok and (
+                                        hdr_coords["start"] <= GAP_TOLERANCE if is_negative
+                                        else hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                                    )
+                                    return "faithful" if hdr_excuses else "insufficient"
                         else:
-                            offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
-                        if offcut and hdr_excuses:
-                            return "faithful"
-                        elif offcut:
-                            return "insufficient"
+                            if is_negative:
+                                offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
+                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
+                            else:
+                                offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                            if offcut and hdr_excuses:
+                                return "faithful"
+                            elif offcut:
+                                return "insufficient"
 
                     if has_right and not has_left:
-                        # Check if missing left_HA would be offcut from read end
-                        if is_negative:
-                            offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
+                        # Check if missing/partial left_HA would be offcut from read end
+                        if left_coords:
+                            # Alignment exists but coverage is low — check if truncated at read boundary
+                            if is_negative:
+                                offcut = left_coords["end"] >= target_len - GAP_TOLERANCE
+                            else:
+                                offcut = left_coords["start"] <= GAP_TOLERANCE
+                            if offcut:
+                                observed = left_coords["end"] - left_coords["start"]
+                                adjusted_min = MIN_COVERAGE * (observed / left_ha.get("len", 1))
+                                if left_ha.get("cov", 0) >= adjusted_min:
+                                    hdr_excuses = hdr_cov_ok and (
+                                        hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE if is_negative
+                                        else hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                                    )
+                                    return "faithful" if hdr_excuses else "insufficient"
                         else:
-                            offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
-                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
-                        if offcut and hdr_excuses:
-                            return "faithful"
-                        elif offcut:
-                            return "insufficient"
+                            if is_negative:
+                                offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
+                            else:
+                                offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
+                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                            if offcut and hdr_excuses:
+                                return "faithful"
+                            elif offcut:
+                                return "insufficient"
 
         # Insufficient: one arm present but other parts would be offcut
         if left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not right_coords:
