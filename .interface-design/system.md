@@ -73,6 +73,8 @@ Standard: 1px solid #ddd
 Emphasis: 2px solid (black, #ffc107, #bbb)
 ```
 
+**Exception:** Interactive floating UI (dropdowns, popups) may use `box-shadow` to convey layer depth where borders alone are insufficient. Example: `snv-table-interactive.html.jinja` column menu.
+
 ---
 
 ## Patterns
