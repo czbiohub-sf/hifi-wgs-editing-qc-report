@@ -118,16 +118,16 @@
 						{% endif %}
 					<th>Chrom
 					<th>Pos
+					<th>Gene
 					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
+					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
+					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
 					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
 					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)</p>
 					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele</p>
 					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants</p>
-					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
 					<th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)</p>
-					<th>Gene
 					<th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT</p>
-					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
 					<th>Biotype<button class=tipbtn>ⓘ</button><p role=tooltip>Transcript biotype of the affected feature (e.g., protein_coding, pseudogene). From Ensembl VEP</p>
 					<th>Difficult mapping<button class=tipbtn>ⓘ</button><p role=tooltip>Position overlaps GIAB low-mappability or segmental duplication regions. Variants here may have reduced reliability</p>
 					<th>SIFT<button class=tipbtn>ⓘ</button><p role=tooltip>SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious)</p>
@@ -144,13 +144,6 @@
 						{% endif %}
 						<td>{{ variant.CHROM }}
 						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a>
-						<td>{{ variant.REF }}&gt;{{ variant.ALT }}
-						<td>{{ variant.genotype }}
-						<td>{{ variant.depth }}
-						<td>{{ variant.vaf | default('N/A') }}
-						<td>{{ variant.gnomADg_AF | default('N/A') }}
-						<td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
-						<td>{{ variant.IMPACT }}
 						<td>
 						{% if variant.SYMBOL %}
 						{% if variant.SYMBOL.startswith('LOC') %}
@@ -161,8 +154,8 @@
 						{% else %}
 						{{ variant.Gene | default('N/A') }}
 						{% endif %}
-
-						<td>{{ variant.Amino_acids | default('N/A') }}
+						<td>{{ variant.REF }}&gt;{{ variant.ALT }}
+						<td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
 						<td>
 						{% if variant.Existing_variation and variant.Existing_variation != '' %}
 						{% set variation_ids = variant.Existing_variation.split('&') %}
@@ -180,6 +173,12 @@
 						{% else %}
 						N/A
 						{% endif %}
+						<td>{{ variant.genotype }}
+						<td>{{ variant.depth }}
+						<td>{{ variant.vaf | default('N/A') }}
+						<td>{{ variant.gnomADg_AF | default('N/A') }}
+						<td>{{ variant.IMPACT }}
+						<td>{{ variant.Amino_acids | default('N/A') }}
 						<td>{{ variant.biotype | default('') }}
 						<td>{{ '⚠' if variant.difficult_mapping else '' }}
 						<td>{{ variant.SIFT | default('') }}
