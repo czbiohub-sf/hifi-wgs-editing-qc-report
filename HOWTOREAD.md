@@ -4,9 +4,16 @@ In some cases our report uses terms in ways specific to computational analysis w
  - **CNV**: Copy Number Variation, specifically a large duplication or deletion event _or chromosomal abnormality_ **detected by read depth evidence**
  - **SV**: Structural Variation, specifically a sequence change (DEL, INS, INV) of at least 50 base pairs **detected by sequence alignment evidence against a reference sequence**
  - **Small Variant**: Sequence variants affecting less than 50 base pairs, including small indels and single nucleotide variations **detected by sequence alignment evidence against a reference sequence**
- - **Parent**: Source cells from which an edited cell line was derived from, relationship defined in sample input JSON.  Aligning directly against a parent "reference sequence" is currently not possible while supporting arbitrary cell lines and maintaining annotation quality (though we are currently exploring options): it is important to define a parent sample against which to filter alignment-based variant calls against.
+ - **Parent**: Referring to source cells from which an edited cell line was derived from, relationship defined in sample input JSON.  Aligning directly against a parent "reference sequence" is currently not possible while supporting arbitrary cell lines and maintaining annotation quality (though we are currently exploring options): it is important to define a parent sample against which to filter alignment-based variant calls against.
  
 While CNVs are by definition structural variations, they are detected so differently by bioinformatics software that listing them together in our report is difficult and would confuse interpretation.  Therefore please find non-CNV structural variants under variant reports, and CNVs separately under the CNV report.  Also, we detect chromosomal abnormality and aneuploidy as CNV.
+
+# Summary
+Presents a table summarizing basic sample configuration (ID, expected edit specified, depth, read length).
+
+If a parent sample relationship is not provided (or the parent sample has very low coverage), a warning banner will be displayed because of the expectation that variant interpretation (including at on- and off-targets) will be more difficult.
+
+Also presents links to the various component reports.
 
 # Read QC
 ## Read Summary Statistics
@@ -43,6 +50,7 @@ Histogram of read quality Phred scores.  As stated above, reads will not pass Hi
 ## Positional Coverage
 TODO: need to stick a depth overview map or IGV embedded in here.
 
+There will be regions with 0 depth due to lack of representation in the hg38 reference.  These are primarily found in centromeric, telomeric, and the acrocentric small arms, though other smaller reference gaps or regions masked with N also dot the genome.
 
 # Edit Validation
 Edit ID: Name specified in expected edit JSON file
