@@ -1621,26 +1621,32 @@ class ReportGenerator:
 
             # Determine QC status
             # Check if multiple variants found first
-            if context.get("multiple_variants_found", False):
-                qc_status["on_target"] = "MULTIPLE VARIANTS FOUND AT TARGET SITE"
-            else:
-                # PASS if: at least one faithful edit, no "no_edit" reads, no misintegration reads
-                # Inconclusive reads are acceptable
-                stats = context.get("integration_stats", {})
-                faithful = stats.get("faithful_integration", 0)
-                no_edit = stats.get("failed_integration", 0)
-                misintegration = stats.get("misintegration", 0)
+            stats = context.get("integration_stats", {})
+            faithful = stats.get("faithful_integration", 0)
+            no_edit = stats.get("failed_integration", 0)
+            misintegration = stats.get("misintegration", 0)
+            inconclusive = stats.get("insufficient_evidence", 0)
+            total_assessed = faithful + no_edit + misintegration
+            def pct(n):
+                return round(n / total_assessed * 100, 1) if total_assessed > 0 else None
 
-                if faithful >= 1 and no_edit == 0 and misintegration == 0:
-                    qc_status["on_target"] = "PASS"
-                else:
-                    qc_status["on_target"] = "FAIL"
+            qc_status["on_target"] = {
+                "reads_covering": total_assessed,
+                "inconclusive": inconclusive,
+                "faithful_count": faithful,
+                "faithful_pct": pct(faithful),
+                "no_edit_count": no_edit,
+                "no_edit_pct": pct(no_edit),
+                "misintegration_count": misintegration,
+                "misintegration_pct": pct(misintegration),
+                "multiple_variants_found": context.get("multiple_variants_found", False),
+            }
 
-            # Off-target status
-            if context.get("off_target_activity", False):
-                qc_status["off_target"] = "POSSIBLE OFF-TARGET ACTIVITY"
-            else:
-                qc_status["off_target"] = "NO CONCERNING MUTATIONS FOUND"
+            qc_status["off_target"] = {
+                "sites_checked": context.get("off_target_sites_checked", 0),
+                "total_variants": context.get("off_target_hits", 0),
+                "concerning_count": context.get("concerning_off_target_hits", 0),
+            }
         else:
             context = {
                 "sample": sample_data,
@@ -1835,7 +1841,7 @@ class ReportGenerator:
                     if has_left and has_right:
                         return "faithful"
 
-                    # Missing arm excused if offcut andd covered by HDR template
+                    # Missing arm excused if offcut and covered by HDR template
                     hdr_cov_ok = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
 
                     if has_left and not has_right:
