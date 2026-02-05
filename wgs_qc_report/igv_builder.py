@@ -83,6 +83,9 @@ def build_notable_regions_bed(
     # Add structural variants
     for variant in sample_data.get("structural_variants", []):
         chrom = variant["SV_chrom"]
+        # AnnotSV strips chr prefix - add it back if missing to match VCF format
+        if not chrom.startswith("chr"):
+            chrom = f"chr{chrom}"
         start = int(variant["SV_start"])
         length = int(variant.get("SV_length", 1))
         end = start + length
