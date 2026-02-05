@@ -62,8 +62,8 @@ Reports structural variants (if expected edit is >=50bp) or small variants (is <
 
 This is the coarsest view of the edit site, and mainly helps validate extreme misintegrations or input/screening problems (if no matching variants surface).
 
-In faithful integration, should see one variant, around expected payload length.  The genotype is reported here.
-We occasionally see other variants called, which must be considered on a case by case basis, e.g. sometimes they are inconsequential changes to an existing parent variant
+In faithful editing, should see one variant, of expected payload length.  The genotype is reported here.
+We recommend reviewing any additional variants detected beyond the expected parent variants. Evaluate these on a case-by-case basis, as some may be minor modifications of a known parental variant with no biological or clinical significance.
 
 ### Read-Level Payload Integration Analysis
 This table summarizes, for each read overlapping the edit site, the outcome evidenced.
@@ -73,8 +73,8 @@ This table summarizes, for each read overlapping the edit site, the outcome evid
  - Misintegration: read fails one or more assumptions, such as part(s) not meeting match threshold, multi-insertion, etc.
  - Inconclusive: read has some edit site parts in correct order and coverage, but does not cover the entire insert to fully validate.
 
-Most reads with the edit site offcut should be categorized as "Inconclusive," but we currently see some tricky partial observations result in tricky alignments that cause the read to look like a mismatched alignment and get classified as "Misintegration," which still need to be fixed.
-That is, 1 or even 2 reported misintegration when all other reads are good is probably not concerning.  Inconclusive read rate may also be a clue that reads are being offcut in the insert.
+Most reads with incomplete observations of the edit site should be categorized as "Inconclusive," but we currently see some tricky partial observations result in tricky alignments that cause the read to look like a mismatched alignment and get classified as "Misintegration," which still need to be fixed.
+That is, 1 or even 2 reported misintegration when all other reads are good is probably not concerning.  Inconclusive read rate may also be a clue that reads are being cut short in the insert.
 
 Heterozygous outcomes should show up as relatively even splits between classifications (other than inconclusive reads)
 
@@ -103,13 +103,13 @@ Note, however, that the haplotype consensus method requires consistent (diploid)
 ## Off-Target Report
 We use GuideScan2 (doi.org/10.1186/s13059-025-03488-8) to predict possible CRISPR off-target sites for the expected edit gRNA.
 
-For each off-target site, we check for any novel variants (not in parent) within 20bp of the off-target binding site and report them.
+For each predicted off-target site, we check for any filtered variants (not in parent) within 20 bp extending from both the 5′ and 3′ ends of the off-target binding site and report them.
 Because GuideScan2 allows up to 5 mismatched bases, some guides will end up with many (over 100) off-target sites checked, and it is not unusual to see 1-2 non-concerning small variants reported at one of the sites.
 
 ### Putative Off-Target Mutations
 Each novel variant is presented in a table below the off-target sites table, showing variant details including position, type, variant allele fraction, and genotype.
 
-The embedded IGV browser may be useful for evaluating putative off-target mutations.
+The embedded IGV browser may be useful for evaluating putative off-target mutations in their genomic context.
 
 # Variant Report
 This report lists tables of variants flagged as "possibly concerning" by the pipeline.
@@ -119,7 +119,7 @@ Firstly, note that variants are called against GRCh38 (hg38) reference sequence,
 To make up for differences between hg38 and the provided lines, we recommend providing a parent sample to filter variants against.  In our experience this reduces the concerning variant calls listed by ~75% (unfortunately, this implying that at least 75% of calls are merely differences from hg38).  The number of variants filtered by matching parent variants are listed in the summary tables at the top of the page.
 In our experience, (as of 2026-01-27) we see slightly over 100 "concerning small variants" and 1-4 "concerning structural variants" reported in good-coverage successful lines with parent filtering.
 
-"Concerning" means
+"Concerning" means all of the following apply
  - The variant passed basic quality filtering
  - Not found as variant in the parent sample (after truvari normalization)
  - (Small Var) gnomAD population allele frequency, if present, is < 0.001
@@ -132,17 +132,17 @@ There are some important limitations that should inform interpretation.
  - a variant not characterized (or not characterized in human populations) will not have gnomAD AF, weakening this rare variant check.  (Around half of small variants we see are not known to be rare, just missing AF).
  - "Impact" more or less selects for annotated coding regions (also splice acceptor...).  We tend to see some of the same "Gene" entries show up between samples and lines, such as MUC2, MUC4, NPIPB, NBPF, GOLGA6L, USP17, LOC124903229, LOC124905153.  Many of these recurring concern sites overlap hg38 low mapping/segmental duplication regions and may reflect reference/mappability issues more than true concerning variants. (TODO: color-code these rows, and add a point recommending looking at non-problematic site variants first)
  - (Structural Var) "TRDN;LOC105377982 DEL-6059 0/1" and "TRPM4 DEL-3145 ./1" show up between samples and lines in our experiments.
- - We suspect that false negatives in parent variant calling occurs at some rate, and this leads to various technical noise variants being surfaces in the variant report (especially at loci such as the above).
+ - We suspect that false negatives in parent variant calling occurs at some rate, and this leads to various technical noise variants being surfaced in the variant report (especially at loci such as the above).
  - The "Depth" and "VAF" fields may be inexact or not match pileup depth in some cases where the variant caller considers some reads "uninformative" and drops them from allele counting.
  - The "Depth" and "VAF" fields may be inaccurate at multiallelic sites.
  - (Structural Var) "Depth" and "VAF" fields may be estimated or unavailable if a variant was called using assembly evidence.
 
 ## Variant Report: Small Variants
-Small variants not found in parent variants that pass a basic "concern" filter are presented in a table.
+Small variants after parent-filtering that pass a basic "concern" filter are presented in a table.
 Only variants with an (Ensembl IMPACT rating)[https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html] of at least "MODERATE" is presented.  These are generally variants that affect the protein or could disrupt transcription.
 
-### IMPACT typical WGS counts
-This is a example of the small var counts by IMPACT rating.  All variant counts are against hg38 and after basic quality filtering*.  `Edit (-Parent)` is a successfully CRISPR-edited child line after filtering out `Parent` variants (via `truvari` matching), i.e. what would be presented for a typical edited line case.
+### Typical WGS counts by IMPACT category
+This is an example of the small var counts by IMPACT rating for `czML1181`, KOLF-2.1J-derived line with C-terminus mEGFP insertion at LAMP1 vs parent KOLF2.1J.  All variant counts are against hg38 and after basic quality filtering*.  `Edit (-Parent)` is a successfully CRISPR-edited child line after filtering out `Parent` variants (via `truvari` matching), i.e. what would be presented for a typical edited line case.
 
 (* `(PASS), AF ≤ max_af, nhomalt ≤ max_nhomalt, AC ≤ max_ac, GQ ≥ 20, AB ≥ 0.20, DP ≥ 6`)
 | IMPACT   | Parent   | Edit (-Parent)  |
@@ -152,7 +152,7 @@ This is a example of the small var counts by IMPACT rating.  All variant counts 
 | Low      |    18948 |             318 |
 | Modifier |  5384875 |          148110 |
 
-We identified a behavior in our GLnexus configuration that caused low-quality overlapping variants to prevent the well-evidenced overlapping variant presence in joint-call output.  These are the numbers observed after requiring a mininum allele quality of Phred 2 before attempting overlap merging.
+We identified a behavior in our GLnexus configuration that caused low-quality overlapping variants to prevent the well-evidenced overlapping variant presence in joint-call output.  These are the numbers observed after requiring a minimum allele quality of Phred 2 before attempting overlap merging.
 For comparison we show the effect of this GLnexus sensitivity change on small variant counts.  (Note that `Edit (-Parent)` difference will show effect of both lower sensitivity and any parent variants now visible for parent filtering -- consider e.g. LOW total `Parent` calls decrease by 13 while `Edit (-Parent)` filtered calls decrease by 37.)
 | IMPACT   | Parent   | Edit (-Parent)  |
 |:---------|---------:|----------------:|
@@ -186,7 +186,7 @@ to repeat from general variant report guidance:
 
 We suspect that in some problematic mapping cases, e.g. in the GOLGA6 family, variants may be reported with greater than expected frequency due in part to poor characterization by older sequencing technologies, including those used to construct the hg38 reference genome.
 We pull this informative snippet from the NCBI gene page for GOLGA6A:
-> This gene is found in a large, low copy repeat sequence or duplicon that is found in multiple copies, that are greather than 90% similar, on chromosome 15. Duplicons are associated with deletions, inversions and other chromosome rearrangements that underlie genomic disease.
+> This gene is found in a large, low copy repeat sequence or duplicon that is found in multiple copies, that are greater than 90% similar, on chromosome 15. Duplicons are associated with deletions, inversions and other chromosome rearrangements that underlie genomic disease.
 
 and urge caution interpreting the impact of small variants at this time.  We recommend checking if an indel seems repetitive, and using the embedded IGV viewer to check whether its position overlaps with the "Low Map + SegDup" reference annotation track.
 
