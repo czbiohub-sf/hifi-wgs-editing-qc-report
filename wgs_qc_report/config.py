@@ -120,6 +120,13 @@ FILE_COPY_CONFIG = [
         "use_sample_idx": True,
     },
     {
+        "key": "offtarget_csv",
+        "output_key": "humanwgs_family.offtarget_csv",
+        "dest_pattern": "data/offtarget/{sample_id}-guidescan.csv",
+        "has_index": False,
+        "use_sample_idx": True,
+    },
+    {
         "key": "depth_bed",
         "output_key": "humanwgs_family.mosdepth_region_bed",
         "dest_pattern": "data/depth/{basename}",

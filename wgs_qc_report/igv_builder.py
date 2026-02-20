@@ -83,6 +83,9 @@ def build_notable_regions_bed(
     # Add structural variants
     for variant in sample_data.get("structural_variants", []):
         chrom = variant["SV_chrom"]
+        # AnnotSV strips chr prefix - add it back if missing to match VCF format
+        if not chrom.startswith("chr"):
+            chrom = f"chr{chrom}"
         start = int(variant["SV_start"])
         length = int(variant.get("SV_length", 1))
         end = start + length
@@ -229,6 +232,22 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning(f"Parent CNV bedgraph file not found: {parent_cnv_bedgraph}")
 
+            # Add off-target guide regions BED file if available
+            offtarget_sites_bed = self.sample_data.get("offtarget_sites_bed")
+            if offtarget_sites_bed:
+                # Convert relative path to absolute for file operations
+                offtarget_sites_full_path = self.sample_report_dir / offtarget_sites_bed
+                self.logger.info(f"Processing off-target regions: {offtarget_sites_full_path}")
+                if file_exists(str(offtarget_sites_full_path)):
+                    size_before = self.total_size
+                    guides_url = self._encode_full_bed(str(offtarget_sites_full_path), "offtarget_sites")
+                    if guides_url:
+                        tracks["offtarget_sites_bed"] = guides_url
+                        track_size_kb = (self.total_size - size_before) / 1024
+                        self.logger.info(f"  Off-target site BED track: {track_size_kb:.2f} KB")
+                else:
+                    self.logger.warning(f"Off-target site BED file not found: {offtarget_sites_full_path}")
+
             from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_URL
 
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):
@@ -304,7 +323,9 @@ class IGVTrackBuilder:
             filter_cmd, output_file = filter_cmd_builder(input_to_use, regions_bed, prefix)
 
             if file_type == "vcf":
-                result = subprocess.run(filter_cmd, capture_output=True, text=True, timeout=300)
+                # we need to run multiple steps on VCF
+                shell_mode = isinstance(filter_cmd, str)
+                result = subprocess.run(filter_cmd, capture_output=True, text=True, timeout=300, shell=shell_mode)
             else:
                 with open(output_file, "w") as outf:
                     result = subprocess.run(filter_cmd, stdout=outf, stderr=subprocess.PIPE, text=True, timeout=300)
@@ -343,8 +364,14 @@ class IGVTrackBuilder:
         """
 
         def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
+            temp_filtered = self.temp_dir / f"{prefix}_temp_filtered.vcf"
             output_file = self.temp_dir / f"{prefix}_filtered.vcf"
-            cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
+            #cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
+            cmd = (
+                f"bcftools annotate -R {str(regions_bed)} -x INFO/FLAG,INFO/COUNT,INFO/ID "
+                f"-o {str(temp_filtered)} {input_file} && "
+                f"bcftools +fill-tags {str(temp_filtered)} -o {str(output_file)} -- -t END,TYPE"
+            )
             return cmd, output_file
 
         return self._filter_and_encode_genomic_file(

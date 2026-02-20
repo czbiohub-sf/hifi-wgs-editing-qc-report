@@ -213,13 +213,13 @@
 						{% if has_igv %}
 						<td>
 						<button class="igv-view-btn"
-								onclick="openIGV('{{ variant.SV_chrom }}', {{ variant.SV_start|int - 1000 }}, {{ (variant.SV_start|int + variant.SV_length|int(1000) + 1000) }}, 'SV: {{ variant.SV_type }} {{ variant.SV_chrom }}:{{ variant.SV_start }}')">
+								onclick="openIGV('{{ 'chr' if not variant.SV_chrom.startswith('chr') else '' }}{{ variant.SV_chrom }}', {{ variant.SV_start|int - 1000 }}, {{ (variant.SV_start|int + (variant.SV_length|default(1000)|int|abs) + 1000) }}, 'SV: {{ variant.SV_type }} {{ variant.SV_chrom }}:{{ variant.SV_start }}')">
 							&#x1F441;&#xFE0E;
 						</button>
 						</td>
 						{% endif %}
 						<td>{{ variant.SV_chrom }}
-						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | int(1))) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | int(1)) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a>
+						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | default(1) | int | abs)) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | default(1) | int | abs) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target="_blank">{{ variant.SV_start }}</a>
 						<td>{{ variant.SV_length }}
 						<td>{{ variant.SV_type }}
 						<td>{{ variant.genotype | default('') }}
