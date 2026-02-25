@@ -7,6 +7,7 @@
 		/* Template-specific styles for variant report */
 		.genedetails th {
 			background-color: #e8e8f8;
+			position: static;
 		}
 		.genedetails td {
 			background-color: #f2f2f8;
@@ -108,7 +109,7 @@
 				Normalized variants are filtered against variants shared by the parent sample if available.
 				Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.
 				<em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen. This filtering is limited by variant database completeness and may not reflect all benign variants.</em></p>
-				<table>
+				<table id="snv-table">
 				<thead>
 					<tr>
 					{% if has_igv %}
@@ -126,10 +127,15 @@
 					<th>Gene
 					<th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT</p>
 					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
+					<th>Biotype<button class=tipbtn>ⓘ</button><p role=tooltip>Transcript biotype of the affected feature (e.g., protein_coding, pseudogene). From Ensembl VEP</p>
+					<th>Difficult mapping<button class=tipbtn>ⓘ</button><p role=tooltip>Position overlaps GIAB low-mappability or segmental duplication regions. Variants here may have reduced reliability</p>
+					<th>SIFT<button class=tipbtn>ⓘ</button><p role=tooltip>SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious)</p>
+					<th>PolyPhen<button class=tipbtn>ⓘ</button><p role=tooltip>PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses</p>
+					<th>Variant class<button class=tipbtn>ⓘ</button><p role=tooltip>Sequence Ontology variant class (e.g., SNV, insertion, deletion). From Ensembl VEP</p>
 					</tr>
 					<tbody>
 					{% for variant in sample.small_variants %}
-					<tr>
+					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}">
 						{% if has_igv %}
 						<td>
 						<button class="igv-view-btn" onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">&#x1F441;&#xFE0E;</button>
@@ -173,10 +179,15 @@
 						{% else %}
 						N/A
 						{% endif %}
+						<td>{{ variant.biotype | default('') }}
+						<td>{{ '⚠' if variant.difficult_mapping else '' }}
+						<td>{{ variant.SIFT | default('') }}
+						<td>{{ variant.PolyPhen | default('') }}
+						<td>{{ variant.VARIANT_CLASS | default('') }}
 					</tr>
 					{% else %}
 					<tr>
-						<td colspan="12">No concerning small variants found
+						<td colspan="18">No concerning small variants found
 					</tr>
 					{% endfor %}
 					</tbody>
@@ -287,4 +298,5 @@
 		</section>
 	</article>
 
+{% include 'snv-table-interactive.html.jinja' %}
 {% include 'igv_integration.html.jinja' %}

@@ -11,7 +11,7 @@
       "Read(*.vcf)",
       "Read(*.vcf.gz)",
       "Read(*.fa)",
-      "Read(*.fa.gz)",
+      "Read(*.fa.gz)"
    	]
   }
 }

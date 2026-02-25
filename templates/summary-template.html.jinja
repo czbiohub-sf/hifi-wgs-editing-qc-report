@@ -59,23 +59,50 @@
 		<section id="qc-status">
 			<h2>CRISPR Edit QC Overview</h2>
 			<h3>On-Target Edit QC</h3>
-			{% if qc_status.on_target == 'PASS' %}
-			<p class="result-good">✓ PASS</p>
-			{% elif qc_status.on_target == 'FAIL' %}
-			<p class="result-bad">✗ FAIL</p>
-			{% elif qc_status.on_target == 'MULTIPLE VARIANTS FOUND AT TARGET SITE' %}
-			<p class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</p>
+			{% set ot = qc_status.on_target %}
+			{% if ot is mapping %}
+				{% if ot.multiple_variants_found %}
+				<p class="result-warning">⚠ Multiple variants found at target site</p>
+				{% endif %}
+				{% if ot.reads_covering == 0 %}
+				<p>No reads sufficiently covering edit site assessed.</p>
+				{% else %}
+				<p>Out of <strong>{{ ot.reads_covering }}</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
+				{% set max_count = [ot.faithful_count, ot.no_edit_count, ot.misintegration_count] | max %}
+				<table>
+					<tr>
+						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%
+						<td>faithful integration
+						<td>{% if ot.faithful_count == max_count %}<strong>{{ ot.faithful_count }}</strong>{% else %}{{ ot.faithful_count }}{% endif %} reads
+					<tr {% if ot.no_edit_count == max_count %}class="val-bad"{% endif %}>
+						<td>{{ ot.no_edit_pct if ot.no_edit_pct is not none else 'N/A' }}%
+						<td>no-edit / wild type
+						<td>{% if ot.no_edit_count == max_count %}<strong>{{ ot.no_edit_count }}</strong>{% else %}{{ ot.no_edit_count }}{% endif %} reads
+					<tr {% if ot.misintegration_count == max_count %}class="val-bad"{% endif %}>
+						<td>{{ ot.misintegration_pct if ot.misintegration_pct is not none else 'N/A' }}%
+						<td>possible misintegration
+						<td>{% if ot.misintegration_count == max_count %}<strong>{{ ot.misintegration_count }}</strong>{% else %}{{ ot.misintegration_count }}{% endif %} reads
+				</table>
+				{% if ot.inconclusive > 0 %}
+				<p>{{ ot.inconclusive }} additional inconclusive reads excluded from denominator.</p>
+				{% endif %}
+				{% endif %}
 			{% else %}
-			<p class="result-warning">? {{ qc_status.on_target }}</p>
+			<p>{{ ot }}</p>
 			{% endif %}
 
 			<h3>Off-Target Activity QC</h3>
-			{% if qc_status.off_target == 'NONE FOUND' %}
-			<p class="result-good">✓ NONE FOUND</p>
-			{% elif qc_status.off_target == 'POSSIBLE OFF-TARGET ACTIVITY' %}
-			<p class="result-bad">⚠ POSSIBLE OFF-TARGET ACTIVITY</p>
+			{% set oft = qc_status.off_target %}
+			{% if oft is mapping %}
+				{% if oft.sites_checked == 0 %}
+				<p>No off-target sites checked.</p>
+				{% else %}
+				<p>Out of <strong>{{ oft.sites_checked }}</strong> <a href="edit-validation.html#off-target-report">off-target sites</a> checked:
+				{{ oft.total_variants }} variant(s) found,
+				<strong>{{ oft.concerning_count }} variant(s) likely concerning</strong></p>
+				{% endif %}
 			{% else %}
-			<p class="result-warning">? {{ qc_status.off_target }}</p>
+			<p>{{ oft }}</p>
 			{% endif %}
 		</section>
 		{% endif %}

@@ -17,6 +17,9 @@
 	.result-bad {
 		color: #721c24;
 	}
+	.result-warning {
+		color: #856404;
+	}
 
 	/* table styling */
 	td.val-good, tr.val-good td, span.val-good {
@@ -90,7 +93,7 @@
 		background-color: #fff3cd;
 		border: 1px solid #ccc;
 		padding: 5px;
-		z-index: 100;
+		z-index: 200;
 		min-width: 20ch;
 	}
 	button.tipbtn {
@@ -199,7 +202,7 @@
 	<article id="summary">
 		<section id="title">
 			<h1>Whole Genome Sequencing-Based Genome Integrity and CRISPR Edit Report</h1>
-			<p><strong>Report Generated:</strong> 2026-02-12 11:25:19</p>
+			<p><strong>Report Generated:</strong> 2026-02-25 10:44:20</p>
 		</section>
 
 
@@ -240,10 +243,27 @@
 		<section id="qc-status">
 			<h2>CRISPR Edit QC Overview</h2>
 			<h3>On-Target Edit QC</h3>
-			<p class="result-good">✓ PASS</p>
+				<p>Out of <strong>15</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
+				<table>
+					<tr>
+						<td>100.0%
+						<td>faithful integration
+						<td><strong>15</strong> reads
+					<tr >
+						<td>0.0%
+						<td>no-edit / wild type
+						<td>0 reads
+					<tr >
+						<td>0.0%
+						<td>possible misintegration
+						<td>0 reads
+				</table>
+				<p>2 additional inconclusive reads excluded from denominator.</p>
 
 			<h3>Off-Target Activity QC</h3>
-			<p class="result-warning">? NO CONCERNING MUTATIONS FOUND</p>
+				<p>Out of <strong>27</strong> <a href="edit-validation.html#off-target-report">off-target sites</a> checked:
+				0 variant(s) found,
+				<strong>0 variant(s) likely concerning</strong></p>
 		</section>
 
 		<section id="report-files">

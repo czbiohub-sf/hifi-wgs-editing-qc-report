@@ -20,12 +20,14 @@ import polars as pl
 from . import __version__
 from .config import (
     FILE_COPY_CONFIG,
+    LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     MIN_COVERAGE,
     REPORT_GENERATORS,
     THRESHOLDS,
 )
+from .igv_builder import merge_overlapping_regions
 from .utils import BcftoolsHelper, PlotCache, file_exists
 
 csv.field_size_limit(10000000)
@@ -315,8 +317,65 @@ class ReportGenerator:
 
         return 0
 
+    def _load_difficult_mapping_regions(self, bed_file: str) -> dict:
+        """Load a BED file of difficult-mapping regions into per-chrom sorted interval arrays.
+
+        Uses merge_overlapping_regions to merge intervals, then builds per-chrom
+        (starts, ends) arrays for fast bisect point-in-interval lookup.
+
+        Returns:
+            Dict mapping chrom -> (starts_list, ends_list).  Empty dict if unavailable.
+        """
+        import bisect
+        import gzip
+
+        if not file_exists(bed_file):
+            self.logger.debug(f"Difficult mapping BED not found: {bed_file}")
+            return {}
+
+        raw_regions: list[tuple[str, int, int]] = []
+        opener = gzip.open if bed_file.endswith(".gz") else open
+        try:
+            with opener(bed_file, "rt") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split("\t", 3)
+                    if len(parts) < 3:
+                        continue
+                    raw_regions.append((parts[0], int(parts[1]), int(parts[2])))
+        except Exception as e:
+            self.logger.warning(f"Error loading difficult mapping regions from {bed_file}: {e}")
+            return {}
+
+        merged = merge_overlapping_regions(raw_regions)
+
+        result: dict[str, tuple[list[int], list[int]]] = {}
+        for chrom, start, end in merged:
+            if chrom not in result:
+                result[chrom] = ([], [])
+            result[chrom][0].append(start)
+            result[chrom][1].append(end)
+        return result
+
+    def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
+        """Return True if pos (1-based) overlaps any difficult-mapping interval for chrom."""
+        import bisect
+
+        region = intervals.get(chrom)
+        if region is None:
+            alt = chrom[3:] if chrom.startswith("chr") else "chr" + chrom
+            region = intervals.get(alt)
+        if not region:
+            return False
+        starts, ends = region
+        idx = bisect.bisect_right(starts, pos) - 1
+        return idx >= 0 and ends[idx] >= pos
+
     def _parse_small_variants(
-        self, variant_file: str, max_variants: int = None, mosdepth_bed: str = ""
+        self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
+        difficult_mapping_intervals: Optional[dict] = None,
     ) -> list[dict[str, Any]]:
         """Parse small variants from TSV file.
 
@@ -360,6 +419,11 @@ class ReportGenerator:
                         format_field, sample_field, chrom, pos, ref, alt, mosdepth_bed
                     )
 
+                    difficult_mapping = (
+                        self._is_difficult_mapping(chrom, int(pos), difficult_mapping_intervals)
+                        if difficult_mapping_intervals is not None
+                        else None
+                    )
                     variant = {
                         "CHROM": chrom,
                         "POS": pos,
@@ -375,6 +439,11 @@ class ReportGenerator:
                         "Amino_acids": row.get("Amino_acids", ""),
                         "Existing_variation": row.get("Existing_variation", ""),
                         "gnomADg_AF": row.get("gnomADg_AF", ""),
+                        "biotype": row.get("BIOTYPE", ""),
+                        "difficult_mapping": difficult_mapping,
+                        "SIFT": row.get("SIFT", ""),
+                        "PolyPhen": row.get("PolyPhen", ""),
+                        "VARIANT_CLASS": row.get("VARIANT_CLASS", ""),
                     }
                     variants.append(variant)
         except Exception as e:
@@ -1621,26 +1690,32 @@ class ReportGenerator:
 
             # Determine QC status
             # Check if multiple variants found first
-            if context.get("multiple_variants_found", False):
-                qc_status["on_target"] = "MULTIPLE VARIANTS FOUND AT TARGET SITE"
-            else:
-                # PASS if: at least one faithful edit, no "no_edit" reads, no misintegration reads
-                # Inconclusive reads are acceptable
-                stats = context.get("integration_stats", {})
-                faithful = stats.get("faithful_integration", 0)
-                no_edit = stats.get("failed_integration", 0)
-                misintegration = stats.get("misintegration", 0)
+            stats = context.get("integration_stats", {})
+            faithful = stats.get("faithful_integration", 0)
+            no_edit = stats.get("failed_integration", 0)
+            misintegration = stats.get("misintegration", 0)
+            inconclusive = stats.get("insufficient_evidence", 0)
+            total_assessed = faithful + no_edit + misintegration
+            def pct(n):
+                return round(n / total_assessed * 100, 1) if total_assessed > 0 else None
 
-                if faithful >= 1 and no_edit == 0 and misintegration == 0:
-                    qc_status["on_target"] = "PASS"
-                else:
-                    qc_status["on_target"] = "FAIL"
+            qc_status["on_target"] = {
+                "reads_covering": total_assessed,
+                "inconclusive": inconclusive,
+                "faithful_count": faithful,
+                "faithful_pct": pct(faithful),
+                "no_edit_count": no_edit,
+                "no_edit_pct": pct(no_edit),
+                "misintegration_count": misintegration,
+                "misintegration_pct": pct(misintegration),
+                "multiple_variants_found": context.get("multiple_variants_found", False),
+            }
 
-            # Off-target status
-            if context.get("off_target_activity", False):
-                qc_status["off_target"] = "POSSIBLE OFF-TARGET ACTIVITY"
-            else:
-                qc_status["off_target"] = "NO CONCERNING MUTATIONS FOUND"
+            qc_status["off_target"] = {
+                "sites_checked": context.get("off_target_sites_checked", 0),
+                "total_variants": context.get("off_target_hits", 0),
+                "concerning_count": context.get("concerning_off_target_hits", 0),
+            }
         else:
             context = {
                 "sample": sample_data,
@@ -1835,34 +1910,66 @@ class ReportGenerator:
                     if has_left and has_right:
                         return "faithful"
 
-                    # Missing arm excused if offcut andd covered by HDR template
+                    # Missing arm excused if offcut and covered by HDR template
                     hdr_cov_ok = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
 
                     if has_left and not has_right:
-                        # Check if missing right_HA would be offcut from read end
-                        if is_negative:
-                            offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
-                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
+                        # Check if missing/partial right_HA would be offcut from read end
+                        if right_coords:
+                            # Alignment exists but coverage is low — check if truncated at read boundary
+                            if is_negative:
+                                offcut = right_coords["start"] <= GAP_TOLERANCE
+                            else:
+                                offcut = right_coords["end"] >= target_len - GAP_TOLERANCE
+                            if offcut:
+                                observed = right_coords["end"] - right_coords["start"]
+                                adjusted_min = MIN_COVERAGE * (observed / right_ha.get("len", 1))
+                                if right_ha.get("cov", 0) >= adjusted_min:
+                                    hdr_excuses = hdr_cov_ok and (
+                                        hdr_coords["start"] <= GAP_TOLERANCE if is_negative
+                                        else hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                                    )
+                                    return "faithful" if hdr_excuses else "insufficient"
                         else:
-                            offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
-                        if offcut and hdr_excuses:
-                            return "faithful"
-                        elif offcut:
-                            return "insufficient"
+                            if is_negative:
+                                offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
+                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
+                            else:
+                                offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
+                            if offcut and hdr_excuses:
+                                return "faithful"
+                            elif offcut:
+                                return "insufficient"
 
                     if has_right and not has_left:
-                        # Check if missing left_HA would be offcut from read end
-                        if is_negative:
-                            offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                            hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
+                        # Check if missing/partial left_HA would be offcut from read end
+                        if left_coords:
+                            # Alignment exists but coverage is low — check if truncated at read boundary
+                            if is_negative:
+                                offcut = left_coords["end"] >= target_len - GAP_TOLERANCE
+                            else:
+                                offcut = left_coords["start"] <= GAP_TOLERANCE
+                            if offcut:
+                                observed = left_coords["end"] - left_coords["start"]
+                                adjusted_min = MIN_COVERAGE * (observed / left_ha.get("len", 1))
+                                if left_ha.get("cov", 0) >= adjusted_min:
+                                    hdr_excuses = hdr_cov_ok and (
+                                        hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE if is_negative
+                                        else hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                                    )
+                                    return "faithful" if hdr_excuses else "insufficient"
                         else:
-                            offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
-                            hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
-                        if offcut and hdr_excuses:
-                            return "faithful"
-                        elif offcut:
-                            return "insufficient"
+                            if is_negative:
+                                offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
+                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
+                            else:
+                                offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
+                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
+                            if offcut and hdr_excuses:
+                                return "faithful"
+                            elif offcut:
+                                return "insufficient"
 
         # Insufficient: one arm present but other parts would be offcut
         if left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not right_coords:
@@ -2703,8 +2810,11 @@ class ReportGenerator:
 
             # Now parse variants with the destination mosdepth bed path
             mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+            difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
             sample_data["small_variants"] = self._parse_small_variants(
-                sample_data.get("small_variants_concerning"), mosdepth_bed=mosdepth_bed
+                sample_data.get("small_variants_concerning"),
+                mosdepth_bed=mosdepth_bed,
+                difficult_mapping_intervals=difficult_mapping_intervals,
             )
             ccg_data = self._parse_ccg_ranked_variants(
                 sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
