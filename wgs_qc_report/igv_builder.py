@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any, Optional
 
-from .config import IGV_CNV_EDGE_PADDING, IGV_MAX_EMBEDDED_SIZE, IGV_PADDING
+from .config import IGV_CNV_EDGE_PADDING, IGV_DEPTH_LOWRES_WINDOW, IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_URL, IGV_MAX_EMBEDDED_SIZE, IGV_PADDING
 from .utils import file_exists
 
 
@@ -25,7 +25,6 @@ def merge_overlapping_regions(regions: list[tuple[str, int, int]]) -> list[tuple
     if not regions:
         return []
 
-    # Sort by chromosome and start position
     sorted_regions = sorted(regions, key=lambda x: (x[0], x[1]))
 
     merged = []
@@ -33,14 +32,11 @@ def merge_overlapping_regions(regions: list[tuple[str, int, int]]) -> list[tuple
 
     for chrom, start, end in sorted_regions[1:]:
         if chrom == current_chrom and start <= current_end:
-            # Overlapping - merge by extending end
             current_end = max(current_end, end)
         else:
-            # Non-overlapping - save current and start new
             merged.append((current_chrom, current_start, current_end))
             current_chrom, current_start, current_end = chrom, start, end
 
-    # Add final region
     merged.append((current_chrom, current_start, current_end))
 
     return merged
@@ -118,6 +114,15 @@ def build_notable_regions_bed(
         start = int(edit_site["start"])
         end = int(edit_site["end"])
         regions.append((chrom, max(0, start - padding), end + padding))
+
+    # Add p53 pathway variants (lowercase chrom/pos format from _parse_variant_lines)
+    for variant in sample_data.get("p53_pathway_variants", []):
+        chrom = variant["chrom"]
+        try:
+            pos = int(variant["pos"])
+        except (ValueError, TypeError):
+            continue
+        regions.append((chrom, max(0, pos - padding), pos + padding))
 
     # Merge overlapping regions
     merged_regions = merge_overlapping_regions(regions)
@@ -248,8 +253,6 @@ class IGVTrackBuilder:
                 else:
                     self.logger.warning(f"Off-target site BED file not found: {offtarget_sites_full_path}")
 
-            from .config import IGV_GIAB_SEGDUP_FILE, IGV_LOWMAP_SEGDUP_URL
-
             if IGV_GIAB_SEGDUP_FILE and file_exists(IGV_GIAB_SEGDUP_FILE):
                 self.logger.info(f"Processing GIAB segmental duplications: {IGV_GIAB_SEGDUP_FILE}")
                 if self.total_size < IGV_MAX_EMBEDDED_SIZE * 0.8:  # Only if under 80% capacity
@@ -278,6 +281,17 @@ class IGVTrackBuilder:
             tracks = {}
 
         return tracks
+
+    def _run_cmd(self, cmd: list, output_file=None, timeout: int = 300) -> subprocess.CompletedProcess:
+        """Run a subprocess command with standard error handling."""
+        if output_file is not None:
+            with open(output_file, "w") as f:
+                result = subprocess.run(cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=timeout)
+        else:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if result.returncode != 0:
+            raise RuntimeError(f"{cmd[0]} failed: {result.stderr.strip()}")
+        return result
 
     def _filter_and_encode_genomic_file(
         self,
@@ -366,7 +380,6 @@ class IGVTrackBuilder:
         def vcf_filter_cmd_builder(input_file, regions_bed, prefix):
             temp_filtered = self.temp_dir / f"{prefix}_temp_filtered.vcf"
             output_file = self.temp_dir / f"{prefix}_filtered.vcf"
-            #cmd = ["bcftools", "annotate", "-R", str(regions_bed), "-x", "INFO/FLAG,INFO/COUNT,INFO/ID", "-o", str(output_file), input_file]
             cmd = (
                 f"bcftools annotate -R {str(regions_bed)} -x INFO/FLAG,INFO/COUNT,INFO/ID "
                 f"-o {str(temp_filtered)} {input_file} && "
@@ -401,41 +414,55 @@ class IGVTrackBuilder:
             Path to multi-resolution depth BED file or None on failure
         """
         try:
-            # Step 0a: Filter depth BED to only include chromosomes in genome file
-            # This avoids errors with chromosomes like chrEBV that may be in the depth file
-            # but not in our genome file
-            depth_filtered_bed = self.temp_dir / "depth_filtered.bed"
-
-            # Extract chromosome names from genome file
-            valid_chroms = set()
+            # Read genome file chromosome order (used for both tabix extraction and bedtools)
+            genome_chroms = []
             with open(genome_file, "r") as f:
                 for line in f:
-                    chrom = line.split('\t')[0]
-                    valid_chroms.add(chrom)
+                    chrom = line.split('\t')[0].strip()
+                    if chrom:
+                        genome_chroms.append(chrom)
 
-            # Filter depth BED to only valid chromosomes
-            filter_cmd = ["zcat" if depth_bed.endswith(".gz") else "cat", depth_bed]
-            grep_cmd = ["grep", "-E", f"^({'|'.join(valid_chroms)})\t"]
-
-            with open(depth_filtered_bed, "w") as f:
-                p1 = subprocess.Popen(filter_cmd, stdout=subprocess.PIPE)
-                p2 = subprocess.Popen(grep_cmd, stdin=p1.stdout, stdout=f, stderr=subprocess.PIPE, text=True)
-                p1.stdout.close()
-                p2.communicate(timeout=300)
-
-            if p2.returncode != 0:
-                self.logger.warning(f"Failed to filter depth BED to valid chromosomes")
-                # Try without filtering as fallback
-                depth_filtered_bed = depth_bed
-
-            # Step 0b: Sort the filtered depth BED file to match genome file order
             depth_sorted_bed = self.temp_dir / "depth_sorted.bed"
-            sort_cmd = ["bedtools", "sort", "-i", str(depth_filtered_bed), "-faidx", genome_file]
-            with open(depth_sorted_bed, "w") as f:
-                result = subprocess.run(sort_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
-            if result.returncode != 0:
-                self.logger.warning(f"Failed to sort depth BED: {result.stderr}")
-                return None
+
+            # Step 0: Extract chromosomes in genome-file order using tabix.
+            # This replaces filter (zcat|grep) + bedtools sort -faidx which together
+            # took ~23s on a 6M-row depth BED. tabix uses the .csi index to jump
+            # directly to each chromosome, emitting rows sorted by position, in the
+            # order the chromosomes are requested — matching genome-file order exactly.
+            index_file = depth_bed + ".csi"
+            use_tabix = (
+                depth_bed.endswith(".gz")
+                and shutil.which("tabix") is not None
+                and (Path(index_file).exists() or Path(depth_bed + ".tbi").exists())
+            )
+
+            if use_tabix:
+                tabix_cmd = ["tabix", depth_bed] + genome_chroms
+                with open(depth_sorted_bed, "w") as f:
+                    result = subprocess.run(tabix_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+                if result.returncode != 0:
+                    self.logger.warning(f"tabix failed ({result.stderr.strip()}), falling back to filter+sort")
+                    use_tabix = False
+
+            if not use_tabix:
+                # Fallback: filter with grep then sort with bedtools
+                depth_filtered_bed = self.temp_dir / "depth_filtered.bed"
+                valid_chroms = set(genome_chroms)
+                filter_cmd = ["zcat" if depth_bed.endswith(".gz") else "cat", depth_bed]
+                grep_cmd = ["grep", "-E", f"^({'|'.join(valid_chroms)})\t"]
+                with open(depth_filtered_bed, "w") as f:
+                    p1 = subprocess.Popen(filter_cmd, stdout=subprocess.PIPE)
+                    p2 = subprocess.Popen(grep_cmd, stdin=p1.stdout, stdout=f, stderr=subprocess.PIPE, text=True)
+                    p1.stdout.close()
+                    p2.communicate(timeout=300)
+                if p2.returncode != 0:
+                    depth_filtered_bed = depth_bed
+                sort_cmd = ["bedtools", "sort", "-i", str(depth_filtered_bed), "-faidx", genome_file]
+                with open(depth_sorted_bed, "w") as f:
+                    result = subprocess.run(sort_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
+                if result.returncode != 0:
+                    self.logger.warning(f"Failed to sort depth BED: {result.stderr}")
+                    return None
 
             # Step 1: Create genome-wide windows
             windows_bed = self.temp_dir / f"windows{window_size}.bed"
@@ -530,8 +557,6 @@ class IGVTrackBuilder:
         """
         # Special handling for depth bed files - create multi-resolution version
         if prefix == "depth":
-            from .config import IGV_DEPTH_LOWRES_WINDOW
-
             genome_file = Path(__file__).parent.parent / "human.hg38.genome"
             if not genome_file.exists():
                 self.logger.warning(f"Genome file not found: {genome_file}, using standard filtering")

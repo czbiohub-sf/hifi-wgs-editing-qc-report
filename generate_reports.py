@@ -9,6 +9,7 @@ Supports multiple samples and flexible path rewriting.
 import argparse
 import logging
 import sys
+from pathlib import Path
 
 from wgs_qc_report import ReportGenerator, __version__
 
@@ -38,6 +39,7 @@ def main():
         nargs="+",
         help="Generate reports only for specified sample indexes (0-based, space-separated)",
     )
+    parser.add_argument("--profile", action="store_true", help="Enable performance profiling (pyinstrument + per-phase timing)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
         "--version",
@@ -57,9 +59,29 @@ def main():
             base_path_rewrite=args.rewrite_base_path,
             force_regenerate_plots=args.force_regenerate_plots,
             version=__version__,
+            profile=args.profile,
         )
 
+        if args.profile:
+            from pyinstrument import Profiler
+
+            profiler = Profiler()
+            profiler.start()
+
         reports = generator.generate_sample_reports(sample_indexes=args.sample_indexes)
+
+        if args.profile:
+            profiler.stop()
+            output_dir = Path(args.output)
+            output_dir.mkdir(parents=True, exist_ok=True)
+
+            profile_html = output_dir / "profile.html"
+            profile_html.write_text(profiler.output_html())
+            print(f"Profile flame graph: {profile_html}")
+
+            profile_txt = output_dir / "profile.txt"
+            profile_txt.write_text(profiler.output_text())
+            print(f"Profile text summary: {profile_txt}")
 
         print(f"Generated {len(reports)} reports")
         for report in reports:

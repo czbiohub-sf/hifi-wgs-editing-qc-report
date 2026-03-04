@@ -186,7 +186,7 @@
 		}
 
 		/* Always show tab content in print */
-		.tabs li {
+		ul.tabs > li {
 			display: table;
 			break-after: page;
 		}
@@ -197,12 +197,20 @@
 			display: block;
 			position: initial;
 		}
+		.tabs [id^="tab"] + label {
+			background-color: black;
+			color: #fff;
+		}
+		.tabs [id^="tab"] ~ [id^="tab-content"] {
+			display: block;
+			content-visibility: visible;
+		}
 	}
 </style>
 	<article id="summary">
 		<section id="title">
 			<h1>Whole Genome Sequencing-Based Genome Integrity and CRISPR Edit Report</h1>
-			<p><strong>Report Generated:</strong> 2026-02-25 10:44:20</p>
+			<p><strong>Report Generated:</strong> 2026-03-03 17:45:09</p>
 		</section>
 
 
@@ -245,7 +253,7 @@
 			<h3>On-Target Edit QC</h3>
 				<p>Out of <strong>15</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
 				<table>
-					<tr>
+					<tr class="val-good">
 						<td>100.0%
 						<td>faithful integration
 						<td><strong>15</strong> reads
@@ -266,6 +274,20 @@
 				<strong>0 variant(s) likely concerning</strong></p>
 		</section>
 
+		<section id="p53-integrity-status">
+			<h2>P53 Integrity</h2>
+			<table>
+				<tr>
+					<th>P53 Pathway Gene-Overlapping Variants</th>
+					<td class="val-caution"><a href="p53-integrity.html#p53-pathway">8 gene-overlapping variants</a></td>
+				</tr>
+				<tr>
+					<th>Flagged TP53 Loss of Function Mutations</th>
+					<td><a href="p53-integrity.html#tp53-lof">0 flagged</a></td>
+				</tr>
+			</table>
+		</section>
+
 		<section id="report-files">
 			<h2>Included Detailed Reports</h2>
 			<table class="sticky-headers">
@@ -283,6 +305,11 @@
 					<td><strong>Edit Validation Report</strong></td>
 					<td>CRISPR edit integration and off-target analysis</td>
 					<td><a href="edit-validation.html">edit-validation.html</a></td>
+				</tr>
+				<tr>
+					<td><strong>P53 Integrity Report</strong></td>
+					<td>P53 pathway integrity and TP53 loss of function analysis</td>
+					<td><a href="p53-integrity.html">p53-integrity.html</a></td>
 				</tr>
 				<tr>
 					<td><strong>Variant Report</strong></td>

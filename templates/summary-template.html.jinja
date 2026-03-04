@@ -70,7 +70,7 @@
 				<p>Out of <strong>{{ ot.reads_covering }}</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
 				{% set max_count = [ot.faithful_count, ot.no_edit_count, ot.misintegration_count] | max %}
 				<table>
-					<tr>
+					<tr {% if ot.faithful_count == max_count %}class="val-good"{% endif %}>
 						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%
 						<td>faithful integration
 						<td>{% if ot.faithful_count == max_count %}<strong>{{ ot.faithful_count }}</strong>{% else %}{{ ot.faithful_count }}{% endif %} reads
@@ -104,6 +104,37 @@
 			{% else %}
 			<p>{{ oft }}</p>
 			{% endif %}
+		</section>
+		{% endif %}
+
+		{% if p53_report %}
+		<section id="p53-integrity-status">
+			<h2>P53 Integrity</h2>
+			{% set p53 = p53_report.p53_data %}
+			{% set lof = p53_report.tp53_lof_data %}
+			{% set ns = namespace(total_gene_variants=0) %}
+			{% for gene in p53.gene_results %}
+				{% set ns.total_gene_variants = ns.total_gene_variants + (gene.small_variants | length) + (gene.sv_variants | length) %}
+			{% endfor %}
+			<table>
+				<tr>
+					<th>P53 Pathway Gene-Overlapping Variants</th>
+					<td class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }} gene-overlapping variant{{ 's' if ns.total_gene_variants != 1 else '' }}</a></td>
+				</tr>
+				<tr>
+					<th>Flagged TP53 Loss of Function Mutations</th>
+					{% if not lof.db_available %}
+					<td>Database unavailable</td>
+					{% else %}
+					{% set lof_count = lof.flagged_variants | length %}
+					{% if lof_count > 0 %}
+					<td class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }} flagged</strong></a></td>
+					{% else %}
+					<td><a href="p53-integrity.html#tp53-lof">0 flagged</a></td>
+					{% endif %}
+					{% endif %}
+				</tr>
+			</table>
 		</section>
 		{% endif %}
 

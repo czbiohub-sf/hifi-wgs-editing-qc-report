@@ -40,11 +40,24 @@ class BcftoolsHelper:
             return 0
 
     @staticmethod
-    def search_region(vcf_file: str, chrom: str, start: int, end: int) -> list[str]:
-        """Search variants in genomic region."""
-        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
-            region = f"{chrom}:{start}-{end}"
-            output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ["-r", region])
+    def search_region(vcf_file: str, chrom: str, start: int, end: int,
+                      _indexed_vcf: str = None) -> list[str]:
+        """Search variants in genomic region.
+
+        Args:
+            vcf_file: Path to VCF file
+            chrom: Chromosome name
+            start: Start position
+            end: End position
+            _indexed_vcf: Pre-indexed VCF reference from indexed_vcf() context manager.
+                          If provided, skips index creation for faster repeated queries.
+        """
+        region = f"{chrom}:{start}-{end}"
+        if _indexed_vcf:
+            output = BcftoolsHelper.run_bcftools_view(_indexed_vcf, ["-r", region])
+            return [line for line in output.strip().split("\n") if line.strip()]
+        with BcftoolsHelper._temp_index(vcf_file) as indexed:
+            output = BcftoolsHelper.run_bcftools_view(indexed, ["-r", region])
             return [line for line in output.strip().split("\n") if line.strip()]
 
     @staticmethod
@@ -53,6 +66,19 @@ class BcftoolsHelper:
         with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
             output = BcftoolsHelper.run_bcftools_view(indexed_vcf, ["-R", bed_file])
             return [line for line in output.strip().split("\n") if line.strip()]
+
+    @staticmethod
+    @contextmanager
+    def indexed_vcf(vcf_file: str):
+        """Context manager that creates a temporary index for repeated queries.
+
+        Usage:
+            with BcftoolsHelper.indexed_vcf(vcf_path) as idx:
+                lines1 = BcftoolsHelper.search_region(vcf_path, "chr1", 100, 200, _indexed_vcf=idx)
+                lines2 = BcftoolsHelper.search_region(vcf_path, "chr2", 300, 400, _indexed_vcf=idx)
+        """
+        with BcftoolsHelper._temp_index(vcf_file) as indexed:
+            yield indexed
 
     @staticmethod
     @contextmanager
