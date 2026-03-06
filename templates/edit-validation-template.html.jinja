@@ -105,6 +105,18 @@
 		</ul>
 		{% endif %}
 
+		{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
+		<h2>Knock-Knock Outcome Diagrams</h2>
+		{% if knock_knock.all_lengths_path %}
+		<img src="{{ knock_knock.all_lengths_path }}" alt="All outcome lengths">
+		{% endif %}
+		{% for outcome in knock_knock.outcomes %}
+		<h3>{{ outcome.name }}</h3>
+		{% if outcome.png_path %}<img src="{{ outcome.png_path }}" alt="{{ outcome.name }} first examples">{% endif %}
+		{% if outcome.html_path %}<p><a href="{{ outcome.html_path }}">all read diagrams for {{ outcome.name }} outcome</a></p>{% endif %}
+		{% endfor %}
+		{% endif %}
+
 		{% if edit_genbank_path or parent_genbank_path %}
 		<h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
 		<ul>
@@ -116,6 +128,28 @@
 			{% endif %}
 		</ul>
 		<p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.</p>
+		{% endif %}
+
+		{% if loh_data %}
+		<h2>Loss-of-Heterozygosity Check</h2>
+		<p>Heterozygous SNVs in 100 kbp windows flanking the edit site are checked to detect loss of heterozygosity.</p>
+		<table>
+			<tr>
+				<th></th>
+				<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}</p></th>
+				<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}</p></th>
+			</tr>
+			<tr>
+				<th>Het SNVs intact / total</th>
+				<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }}</td>
+				<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }}</td>
+			</tr>
+			<tr>
+				<th>% Intact</th>
+				<td>{{ loh_data.upstream_pct }}%</td>
+				<td>{{ loh_data.downstream_pct }}%</td>
+			</tr>
+		</table>
 		{% endif %}
 	</section>
 

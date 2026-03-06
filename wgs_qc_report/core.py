@@ -1972,6 +1972,7 @@ class ReportGenerator:
             "qc_status": qc_status,
             "integration_stats": integration_stats,
             "concerning_off_target_hits": concerning_off_target_hits,
+            "loh_data": loh_data,
         }
 
     def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> dict[str, Any]:
@@ -3039,6 +3040,7 @@ class ReportGenerator:
         qc_status: dict[str, str],
         report_files: list[dict[str, str]],
         p53_report_data: Optional[dict[str, Any]] = None,
+        loh_data: Optional[dict[str, Any]] = None,
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
@@ -3074,6 +3076,7 @@ class ReportGenerator:
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             "p53_report": p53_report_data,
+            "loh_data": loh_data,
         }
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
@@ -3427,6 +3430,7 @@ class ReportGenerator:
                     summary_report = self.generate_summary_report(
                         sample_data, sample_report_dir, qc_status, report_files,
                         p53_report_data=p53_report_result,
+                        loh_data=edit_validation_result.get("loh_data") if edit_validation_result else None,
                     )
                     generated_reports.append(summary_report)
                     self.logger.info(f"Generated: {summary_report}")
