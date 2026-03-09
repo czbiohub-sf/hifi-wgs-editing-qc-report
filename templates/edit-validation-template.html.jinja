@@ -107,11 +107,12 @@
 
 		{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
 		<h2>Knock-Knock Outcome Diagrams</h2>
+		<h3>Read distribution by edit-size change</h3>
 		{% if knock_knock.all_lengths_path %}
 		<img src="{{ knock_knock.all_lengths_path }}" alt="All outcome lengths">
 		{% endif %}
 		{% for outcome in knock_knock.outcomes %}
-		<h3>{{ outcome.name }}</h3>
+		<h3>knock-knock category: {{ outcome.name }}</h3>
 		{% if outcome.png_path %}<img src="{{ outcome.png_path }}" alt="{{ outcome.name }} first examples">{% endif %}
 		{% if outcome.html_path %}<p><a href="{{ outcome.html_path }}">all read diagrams for {{ outcome.name }} outcome</a></p>{% endif %}
 		{% endfor %}
