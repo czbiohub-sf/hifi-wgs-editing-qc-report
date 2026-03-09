@@ -18,7 +18,6 @@
 		{% endif %}
 
 		<section id="sample-info">
-			<h2>Sample Information</h2>
 			<table>
 				<tr>
 					<th>Sample ID</th>
@@ -57,7 +56,6 @@
 
 		{% if edit_info.has_expected_edit %}
 		<section id="qc-status">
-			<h2>CRISPR Edit QC Overview</h2>
 			<h3>On-Target Edit QC</h3>
 			{% set ot = qc_status.on_target %}
 			{% if ot is mapping %}
@@ -132,8 +130,8 @@
 			{% endfor %}
 			<table>
 				<tr>
-					<th>P53 Pathway Gene-Overlapping Variants</th>
-					<td class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }} gene-overlapping variant{{ 's' if ns.total_gene_variants != 1 else '' }}</a></td>
+					<th>Variants found in P53 pathway core/regulators</th>
+					<td style="text-align: right" class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }}</a></td>
 				</tr>
 				<tr>
 					<th>Flagged TP53 Loss of Function Mutations</th>
@@ -142,9 +140,9 @@
 					{% else %}
 					{% set lof_count = lof.flagged_variants | length %}
 					{% if lof_count > 0 %}
-					<td class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }} flagged</strong></a></td>
+					<td style="text-align: right" class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }}</strong></a></td>
 					{% else %}
-					<td><a href="p53-integrity.html#tp53-lof">0 flagged</a></td>
+					<td style="text-align: right"><a href="p53-integrity.html#tp53-lof">0</a></td>
 					{% endif %}
 					{% endif %}
 				</tr>
