@@ -38,9 +38,81 @@
 	</div>
 	{% endif %}
 
+	<section id="tp53-lof" class="result">
+		<h1>TP53 Loss of Function Check</h1>
+		<p>Variants in the TP53 locus are cross-referenced against the <a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a> (MutationView r21).</p>
+		<details><summary>Show analysis detail</summary>
+			<p>A variant is flagged if it matches a database entry where 3 or more of the following criteria apply:
+			1) Effect is frameshift/splice/nonsense, 2) Hotspot classification,
+			3) AGVGD class not C0, 4) BayesDel &ge; 0.16, 5) REVEL &gt; 0.5, 6) SIFT damaging,
+			7) PolyPhen2 D or P, 8) non-functional transactivation, 9) DNE_LOF class, 10) DNE,
+			11) non-functional structure/function, or 12) EffectGroup3 = 4.
+			Variants matching the validated polymorphism whitelist are excluded.</p>
+		</details>
+		{% if not tp53_lof.db_available %}
+		<div class="warning-box">
+			<strong>&#x26A0; TP53 database not available.</strong>
+			<p>Place <code>tp53_mutations.csv</code> and <code>tp53_polymorphisms.csv</code>
+			in the <code>reference_data/</code> directory to enable this check.</p>
+		</div>
+		{% elif tp53_lof.flagged_variants | length == 0 %}
+		<p class="result-good">No TP53 Loss of Function mutations flagged.</p>
+		{% else %}
+		<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) flagged.</strong></p>
+		<table id="tp53-lof-table">
+		<thead>
+			<tr>
+			{% if has_igv %}<th class="igv-view-col">View{% endif %}
+			<th>Chrom
+			<th>Pos
+			<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele</p>
+			<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database</p>
+			<th>Genotype
+			<th>Depth
+			<th>VAF
+			<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database</p>
+			<th>Hotspot<button class=tipbtn>&#x24D8;</button><p role=tooltip>Classified as hotspot in TP53 database</p>
+			<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Transactivation classification</p>
+			<th>AGVGD<button class=tipbtn>&#x24D8;</button><p role=tooltip>Align-GVGD class (C0 = likely neutral)</p>
+			<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel pathogenicity score (&ge; 0.16 = deleterious)</p>
+			<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&gt; 0.5 = pathogenic)</p>
+			<th>Criteria<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of LoF criteria met (of 12 possible)</p>
+			</tr>
+		</thead>
+		<tbody>
+		{% for v in tp53_lof.flagged_variants %}
+		<tr class="val-bad">
+			{% if has_igv %}
+			<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'TP53 LoF: {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+			{% endif %}
+			<td>{{ v.chrom }}
+			<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.chrom | replace('chr', '') }}&from={{ v.pos }}&to={{ v.pos }}&mk={{ v.pos }}:{{ v.pos }}|{{ v.ref }}>{{ v.alt }}" target="_blank">{{ v.pos }}</a>
+			<td>{{ v.ref }}&gt;{{ v.alt }}
+			<td>
+			{% if v.tp53_cosmic_link %}
+			<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ v.tp53_cosmic_link }}" target="_blank">{{ v.tp53_prot | default('') }}</a>
+			{% else %}
+			{{ v.tp53_prot | default('') }}
+			{% endif %}
+			<td>{{ v.genotype }}
+			<td>{{ v.depth }}
+			<td>{{ v.vaf }}
+			<td>{{ v.tp53_effect }}
+			<td>{{ v.tp53_hotspot }}
+			<td>{{ v.tp53_transactivation }}
+			<td>{{ v.tp53_agvgd }}
+			<td>{{ v.tp53_bayesdel }}
+			<td>{{ v.tp53_revel }}
+			<td>{{ v.tp53_criteria_met }}/12
+		</tr>
+		{% endfor %}
+		</tbody>
+		</table>
+		{% endif %}
+	</section>
+
 	<section id="p53-pathway" class="result">
 		<h1>P53 Pathway Integrity</h1>
-		<p>Overall status: <span class="{{ p53_pathway.status_class }}">{{ p53_pathway.status }}</span></p>
 		<details><summary>Show analysis detail</summary>
 			<p><strong>Scope &amp; Limitations</strong>
 			<ul>
@@ -59,7 +131,6 @@
 		<div class="gene-section" id="p53-gene-{{ gene.symbol }}">
 		<h2>
 			<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a>
-			{% if has_gene_findings %}<span class="{{ gene.status_class }}">&nbsp;{{ gene.status | upper }}</span>{% endif %}
 		</h2>
 
 		<table class="gene-summary-table">
@@ -73,7 +144,7 @@
 				</tr>
 			</thead>
 			<tbody>
-				<tr class="{{ gene.status_class if has_gene_findings else '' }}">
+				<tr>
 				<td>{{ gene.role }}
 				<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
 				<td>{{ gene.small_variants | length if has_small else '&mdash;' }}
@@ -167,79 +238,6 @@
 
 		</div>
 		{% endfor %}
-	</section>
-
-	<section id="tp53-lof" class="result">
-		<h1>TP53 Loss of Function Check</h1>
-		<p>Variants in the TP53 locus are cross-referenced against the <a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a> (MutationView r21).</p>
-		<details><summary>Show analysis detail</summary>
-			<p>A variant is flagged if it matches a database entry where 3 or more of the following criteria apply:
-			1) Effect is frameshift/splice/nonsense, 2) Hotspot classification,
-			3) AGVGD class not C0, 4) BayesDel &ge; 0.16, 5) REVEL &gt; 0.5, 6) SIFT damaging,
-			7) PolyPhen2 D or P, 8) non-functional transactivation, 9) DNE_LOF class, 10) DNE,
-			11) non-functional structure/function, or 12) EffectGroup3 = 4.
-			Variants matching the validated polymorphism whitelist are excluded.</p>
-		</details>
-		{% if not tp53_lof.db_available %}
-		<div class="warning-box">
-			<strong>&#x26A0; TP53 database not available.</strong>
-			<p>Place <code>tp53_mutations.csv</code> and <code>tp53_polymorphisms.csv</code>
-			in the <code>reference_data/</code> directory to enable this check.</p>
-		</div>
-		{% elif tp53_lof.flagged_variants | length == 0 %}
-		<p class="result-good">No TP53 Loss of Function mutations flagged.</p>
-		{% else %}
-		<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) flagged.</strong></p>
-		<table id="tp53-lof-table">
-		<thead>
-			<tr>
-			{% if has_igv %}<th class="igv-view-col">View{% endif %}
-			<th>Chrom
-			<th>Pos
-			<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele</p>
-			<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database</p>
-			<th>Genotype
-			<th>Depth
-			<th>VAF
-			<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database</p>
-			<th>Hotspot<button class=tipbtn>&#x24D8;</button><p role=tooltip>Classified as hotspot in TP53 database</p>
-			<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Transactivation classification</p>
-			<th>AGVGD<button class=tipbtn>&#x24D8;</button><p role=tooltip>Align-GVGD class (C0 = likely neutral)</p>
-			<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel pathogenicity score (&ge; 0.16 = deleterious)</p>
-			<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&gt; 0.5 = pathogenic)</p>
-			<th>Criteria<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of LoF criteria met (of 12 possible)</p>
-			</tr>
-		</thead>
-		<tbody>
-		{% for v in tp53_lof.flagged_variants %}
-		<tr class="val-bad">
-			{% if has_igv %}
-			<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'TP53 LoF: {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
-			{% endif %}
-			<td>{{ v.chrom }}
-			<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.chrom | replace('chr', '') }}&from={{ v.pos }}&to={{ v.pos }}&mk={{ v.pos }}:{{ v.pos }}|{{ v.ref }}>{{ v.alt }}" target="_blank">{{ v.pos }}</a>
-			<td>{{ v.ref }}&gt;{{ v.alt }}
-			<td>
-			{% if v.tp53_cosmic_link %}
-			<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ v.tp53_cosmic_link }}" target="_blank">{{ v.tp53_prot | default('') }}</a>
-			{% else %}
-			{{ v.tp53_prot | default('') }}
-			{% endif %}
-			<td>{{ v.genotype }}
-			<td>{{ v.depth }}
-			<td>{{ v.vaf }}
-			<td>{{ v.tp53_effect }}
-			<td>{{ v.tp53_hotspot }}
-			<td>{{ v.tp53_transactivation }}
-			<td>{{ v.tp53_agvgd }}
-			<td>{{ v.tp53_bayesdel }}
-			<td>{{ v.tp53_revel }}
-			<td>{{ v.tp53_criteria_met }}/12
-		</tr>
-		{% endfor %}
-		</tbody>
-		</table>
-		{% endif %}
 	</section>
 
 	</article>

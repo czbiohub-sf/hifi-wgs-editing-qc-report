@@ -24,3 +24,4 @@ CLAUDE.md
 
 *.egg-info
 __pycache__/
+venv

@@ -104,6 +104,20 @@
 			{% else %}
 			<p>{{ oft }}</p>
 			{% endif %}
+
+			{% if loh_data %}
+			<h3>Loss-of-Heterozygosity Check</h3>
+			<table>
+				<tr>
+					<th>Upstream het intact</th>
+					<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }} ({{ loh_data.upstream_pct }}%)</td>
+				</tr>
+				<tr>
+					<th>Downstream het intact</th>
+					<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }} ({{ loh_data.downstream_pct }}%)</td>
+				</tr>
+			</table>
+			{% endif %}
 		</section>
 		{% endif %}
 

@@ -208,15 +208,15 @@ P53_PATHWAY_GENES = [
     {"symbol": "TP53",   "chrom": "chr17", "start": 7661779,   "end": 7687546,
      "role": "tumor suppressor",   "flag_amplification": False, "flag_deletion": True},
     {"symbol": "MDM2",   "chrom": "chr12", "start": 68808175,  "end": 68845544,
-     "role": "negative regulator", "flag_amplification": True,  "flag_deletion": False},
+     "role": "negative regulator of TP53", "flag_amplification": True,  "flag_deletion": False},
     {"symbol": "MDM4",   "chrom": "chr1",  "start": 204516369, "end": 204558120,
-     "role": "negative regulator", "flag_amplification": True,  "flag_deletion": False},
+     "role": "negative regulator of TP53", "flag_amplification": True,  "flag_deletion": False},
     {"symbol": "ATM",    "chrom": "chr11", "start": 108222804, "end": 108369102,
-     "role": "upstream activator", "flag_amplification": False, "flag_deletion": True},
+     "role": "upstream activator of TP53", "flag_amplification": False, "flag_deletion": True},
     {"symbol": "CDKN2A", "chrom": "chr9",  "start": 21967752,  "end": 21995301,
-     "role": "upstream regulator", "flag_amplification": False, "flag_deletion": True},
+     "role": "upstream regulator of TP53", "flag_amplification": False, "flag_deletion": True},
     {"symbol": "CHEK2",  "chrom": "chr22", "start": 28687738,  "end": 28742422,
-     "role": "upstream activator", "flag_amplification": False, "flag_deletion": True},
+     "role": "upstream activator of TP53", "flag_amplification": False, "flag_deletion": True},
 ]
 
 P53_AMP_CN_THRESHOLD = 4   # CN > threshold → flag amplification for MDM2/MDM4

@@ -12,6 +12,25 @@ def file_exists(path: Optional[str]) -> bool:
     return bool(path and os.path.exists(path))
 
 
+def extract_tarball_strip_prefix(tarball_path: str, dest_dir: Path, strip_components: int = 1) -> bool:
+    """Extract a tarball into dest_dir, stripping the given number of leading path components.
+
+    Returns True on success, False on failure.
+    """
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        subprocess.run(
+            ["tar", "xzf", tarball_path, f"--strip-components={strip_components}", "-C", str(dest_dir)],
+            check=True,
+            capture_output=True,
+        )
+        return True
+    except subprocess.CalledProcessError as e:
+        return False
+    except Exception:
+        return False
+
+
 class BcftoolsHelper:
     """Utility class for bcftools operations."""
 

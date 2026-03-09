@@ -34,7 +34,7 @@ from .config import (
 )
 from .igv_builder import merge_overlapping_regions
 from .profiler import NullPhaseTimer, PhaseTimer
-from .utils import BcftoolsHelper, PlotCache, file_exists
+from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
 
@@ -1444,6 +1444,110 @@ class ReportGenerator:
 
         return f"resources/plots/{plot_name}.png"
 
+    def _extract_knock_knock_outcomes(
+        self, sample_idx: int, sample_id: str, sample_report_dir: Path
+    ) -> dict[str, Any]:
+        """Extract knock-knock outcome tarballs and return data for template."""
+        result: dict[str, Any] = {"all_lengths_path": None, "outcomes": []}
+
+        all_lengths_png = self._get_output("humanwgs_family.knock_knock_edit_lengths_png", sample_idx)
+        if all_lengths_png and file_exists(all_lengths_png):
+            result["all_lengths_path"] = self._copy_plot_file(
+                all_lengths_png, sample_report_dir, f"{sample_id}_kk_all_lengths"
+            )
+
+        kk_dir = sample_report_dir / "resources" / "knock_knock_outcomes"
+
+        for output_key in (
+            "humanwgs_family.knock_knock_outcome_png_tarball",
+            "humanwgs_family.knock_knock_outcome_diagrams_html_tarball",
+        ):
+            tarball_path = self._get_output(output_key, sample_idx)
+            if tarball_path and file_exists(tarball_path):
+                if not extract_tarball_strip_prefix(tarball_path, kk_dir):
+                    self.logger.warning(f"Failed to extract knock-knock tarball: {tarball_path}")
+
+        if not kk_dir.exists():
+            return result
+
+        outcomes = []
+        for cat_dir in sorted(kk_dir.iterdir()):
+            if not cat_dir.is_dir():
+                continue
+            if not re.match(r"^category\d+$", cat_dir.name):
+                continue
+
+            # Derive display name from the diagrams.html title tag (most reliable source)
+            html_file = cat_dir / "diagrams.html"
+            display_name = cat_dir.name  # fallback
+            if html_file.exists():
+                try:
+                    title_match = re.search(r"<title>(.*?)</title>", html_file.read_text(errors="replace"))
+                    if title_match:
+                        display_name = title_match.group(1)
+                except Exception:
+                    pass
+
+            if display_name == "uninformative":
+                continue
+
+            rel_png = f"resources/knock_knock_outcomes/{cat_dir.name}/first_examples.png"
+            rel_html = f"resources/knock_knock_outcomes/{cat_dir.name}/diagrams.html"
+            if not (cat_dir / "first_examples.png").exists():
+                rel_png = None
+            if not html_file.exists():
+                rel_html = None
+            if rel_png or rel_html:
+                outcomes.append({
+                    "category": cat_dir.name,
+                    "name": display_name,
+                    "png_path": rel_png,
+                    "html_path": rel_html,
+                })
+
+        result["outcomes"] = outcomes
+        return result
+
+    def _parse_loh_summary(self, sample_idx: int) -> Optional[dict[str, Any]]:
+        """Parse loss-of-heterozygosity summary TSV for a sample."""
+        loh_tsv = self._get_output("humanwgs_family.loh_summary", sample_idx)
+        if not loh_tsv or not file_exists(loh_tsv):
+            return None
+        fields: dict[str, str] = {}
+        try:
+            with open(loh_tsv) as f:
+                for line in f:
+                    line = line.strip()
+                    if line and "\t" in line:
+                        key, value = line.split("\t", 1)
+                        fields[key] = value
+        except Exception as e:
+            self.logger.warning(f"Error parsing LoH summary {loh_tsv}: {e}")
+            return None
+
+        def safe_int(v: Optional[str]) -> Optional[int]:
+            try:
+                return int(v) if v is not None else None
+            except (ValueError, TypeError):
+                return None
+
+        def safe_float(v: Optional[str]) -> Optional[float]:
+            try:
+                return round(float(v), 2) if v is not None else None
+            except (ValueError, TypeError):
+                return None
+
+        return {
+            "upstream_region": fields.get("upstream_region", "N/A"),
+            "downstream_region": fields.get("downstream_region", "N/A"),
+            "upstream_het_total": safe_int(fields.get("upstream_het_total")),
+            "upstream_het_intact": safe_int(fields.get("upstream_het_intact")),
+            "upstream_pct": safe_float(fields.get("het_intact_upstream_pct")),
+            "downstream_het_total": safe_int(fields.get("downstream_het_total")),
+            "downstream_het_intact": safe_int(fields.get("downstream_het_intact")),
+            "downstream_pct": safe_float(fields.get("het_intact_downstream_pct")),
+        }
+
     def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
         """Copy all data files to report directory using configuration."""
         file_mapping = {}
@@ -1848,6 +1952,13 @@ class ReportGenerator:
                 "parent_genbank_path": parent_genbank,
             }
 
+        sample_idx = sample_data.get("sample_idx", 0)
+        context["knock_knock"] = self._extract_knock_knock_outcomes(
+            sample_idx, sample_data["sample_id"], sample_report_dir
+        )
+        loh_data = self._parse_loh_summary(sample_idx)
+        context["loh_data"] = loh_data
+
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
         context.update(self._build_igv_context(igv_data))
         output_file = self._write_html_report(template, context, sample_report_dir / "edit-validation.html")
@@ -1861,6 +1972,7 @@ class ReportGenerator:
             "qc_status": qc_status,
             "integration_stats": integration_stats,
             "concerning_off_target_hits": concerning_off_target_hits,
+            "loh_data": loh_data,
         }
 
     def _analyze_edit_integration_reads(self, edit_qc_tsv_path: str, edit_id: str) -> dict[str, Any]:
@@ -2928,6 +3040,7 @@ class ReportGenerator:
         qc_status: dict[str, str],
         report_files: list[dict[str, str]],
         p53_report_data: Optional[dict[str, Any]] = None,
+        loh_data: Optional[dict[str, Any]] = None,
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
@@ -2963,6 +3076,7 @@ class ReportGenerator:
             "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "show_parent_warning": self._should_show_parent_warning(sample_data),
             "p53_report": p53_report_data,
+            "loh_data": loh_data,
         }
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
@@ -3316,6 +3430,7 @@ class ReportGenerator:
                     summary_report = self.generate_summary_report(
                         sample_data, sample_report_dir, qc_status, report_files,
                         p53_report_data=p53_report_result,
+                        loh_data=edit_validation_result.get("loh_data") if edit_validation_result else None,
                     )
                     generated_reports.append(summary_report)
                     self.logger.info(f"Generated: {summary_report}")
