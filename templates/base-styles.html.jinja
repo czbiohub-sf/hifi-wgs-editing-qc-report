@@ -156,10 +156,31 @@
 		overflow: visible;
 	}
 
+	/* Table of contents */
+	nav#toc {
+		border: 1px solid #ddd;
+		border-radius: 5px;
+		padding: 8px 15px;
+		margin: 20px 0;
+		display: inline-block;
+	}
+	nav#toc h2 {
+		margin: 8px 0;
+		font-size: 1em;
+	}
+	nav#toc ul {
+		margin: 4px 0;
+		padding-left: 20px;
+	}
+	nav#toc li {
+		margin: 4px 0;
+	}
+
 	@media print {
 		#header,
 		#footer,
-		#nav {
+		#nav,
+		nav#toc {
 			display: none !important;
 		}
 		section {
