@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang=en>
 	<meta charset=utf-8>
-	<title>{{ sample.sample_id }} Expected Edit Report</title>
+	<title>{{ sample.sample_id }} Edit Validation Report</title>
 	{%+ include 'base-styles.html.jinja' %}
 	<style>
 		/* Template-specific override: wider cells for edit validation tables */
@@ -12,7 +12,7 @@
 
   <article id="edit-validation">
 	<section id="on-targets" class="result">
-		<h1>Expected Edit Report</h1>
+		<h1>Edit Validation Report</h1>
 		{% if edit_id %}
 		<p><strong>Edit ID:</strong> {{ edit_id }}</p>
 		{% endif %}
@@ -64,7 +64,7 @@
 
 		{% if integration_stats and integration_stats.total_reads > 0 %}
 		<h2>Read-Level Payload Integration Analysis</h2>
-		<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
+		<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of donor template elements (5′/3′ homology arms and payload).</p>
 		<table class="sticky-headers">
 			<tr>
 				<th>Total Reads Analyzed</th>
@@ -119,7 +119,7 @@
 		{% endif %}
 
 		{% if edit_genbank_path or parent_genbank_path %}
-		<h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
+		<h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with donor template element locations:</p>
 		<ul>
 			{% if edit_genbank_path %}
 			<li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (.gbk)</a></li>
