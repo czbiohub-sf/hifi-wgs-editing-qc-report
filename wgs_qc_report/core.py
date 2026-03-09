@@ -1450,14 +1450,19 @@ class ReportGenerator:
         intended_edit_length: Optional[int],
         output_path: Path,
     ) -> bool:
-        """Parse knock-knock outcome_list.txt and plot read % vs length change.
-
-        Returns True on success.
+        """Parse knock-knock outcome_list.txt and plot % of reads vs length change,
+        stacked by outcome category.  Returns True on success.
         """
         import collections
 
-        # Map read_name -> length_change (int or None); deduplicates per read
-        read_lengths: dict = {}
+        _HDR_COLOR = "#2e7d32"  # mid-dark green for HDR
+        _PALETTE = [
+            "#1565c0", "#6a1b9a", "#e65100", "#ad1457",
+            "#00695c", "#f9a825", "#37474f", "#558b2f",
+        ]
+
+        # Map read_name -> (length: int|None, category: str); dedup by first occurrence
+        read_data: dict = {}
         try:
             with open(outcome_list_path) as f:
                 for line in f:
@@ -1467,34 +1472,66 @@ class ReportGenerator:
                     if len(parts) < 2:
                         continue
                     read_name = parts[0]
+                    if read_name in read_data:
+                        continue
                     val = parts[1]
+                    category = parts[4].strip() if len(parts) > 4 else "unknown"
+                    length = None
                     if val != "None":
                         try:
-                            read_lengths[read_name] = int(val)
+                            length = int(val)
                         except ValueError:
-                            read_lengths.setdefault(read_name, None)
-                    else:
-                        read_lengths.setdefault(read_name, None)
+                            pass
+                    read_data[read_name] = (length, category)
         except Exception as e:
             self.logger.warning(f"Failed to parse outcome_list.txt: {e}")
             return False
 
-        counts: collections.Counter = collections.Counter(
-            v for v in read_lengths.values() if v is not None
-        )
-        total = sum(counts.values())
-        if total == 0 or not counts:
+        # Only plot reads with a non-None length
+        plotable = [(length, cat) for length, cat in read_data.values() if length is not None]
+        if not plotable:
             return False
 
+        # Collect unique categories (sorted, HDR first for color assignment)
+        all_cats = sorted({cat for _, cat in plotable})
+        if "HDR" in all_cats:
+            all_cats = ["HDR"] + [c for c in all_cats if c != "HDR"]
+
+        palette_iter = iter(_PALETTE)
+        cat_colors = {}
+        for cat in all_cats:
+            cat_colors[cat] = _HDR_COLOR if cat == "HDR" else next(palette_iter, "#888888")
+
+        # Build per-(length, category) counts; total = reads with a length value
+        counts: dict = collections.defaultdict(lambda: collections.defaultdict(int))
+        for length, cat in plotable:
+            counts[length][cat] += 1
+        total = len(plotable)
+
         lengths = sorted(counts.keys())
-        percentages = [counts[l] / total * 100 for l in lengths]
-        print(total, total*100, lengths, counts, percentages)
         x_min = min(lengths) - 100
         x_max = max(lengths) + 100
+        bar_width = max(2, (x_max - x_min) / 150)
 
         fig, ax = plt.subplots(figsize=(4, 2), dpi=150)
 
-        ax.bar(lengths, percentages, width=max(1, (x_max - x_min) / 200), color="#4878CF")
+        bottoms = {l: 0.0 for l in lengths}
+        legend_handles = []
+        for cat in all_cats:
+            heights = [counts[l].get(cat, 0) / total * 100 for l in lengths]
+            if all(h == 0 for h in heights):
+                continue
+            bars = ax.bar(
+                lengths, heights, width=bar_width,
+                bottom=[bottoms[l] for l in lengths],
+                color=cat_colors[cat], label=cat,
+            )
+            for l, h in zip(lengths, heights):
+                bottoms[l] += h
+            legend_handles.append(bars)
+
+        ax.set_xlim(x_min, x_max)
+        ax.set_ylim(0, 100)
 
         if intended_edit_length is not None:
             ax.axvline(
@@ -1504,24 +1541,27 @@ class ReportGenerator:
                 linewidth=1,
                 zorder=0,
             )
+            # Place label just above the top spine, in data x / axes y coordinates
             from matplotlib.transforms import blended_transform_factory
             trans = blended_transform_factory(ax.transData, ax.transAxes)
-            ax.text(
-                intended_edit_length,
-                0.98,
+            ax.annotate(
                 "intended edit",
-                transform=trans,
+                xy=(intended_edit_length, 1.0),
+                xytext=(intended_edit_length, 1.02),
+                xycoords=trans,
+                textcoords=trans,
                 ha="center",
-                va="top",
+                va="bottom",
                 fontsize=6,
                 color="#888888",
+                annotation_clip=False,
             )
 
-        ax.set_xlim(x_min, x_max)
-        ax.set_ylim(0, 100)
         ax.set_xlabel("Read length change from unedited (bp)", fontsize=7)
         ax.set_ylabel("% of reads", fontsize=7)
         ax.tick_params(labelsize=6)
+        ax.legend(fontsize=5, loc="upper right", framealpha=0.7, borderpad=0.4,
+                  handlelength=1, handleheight=0.8)
 
         fig.tight_layout()
         output_path.parent.mkdir(parents=True, exist_ok=True)
