@@ -1444,17 +1444,112 @@ class ReportGenerator:
 
         return f"resources/plots/{plot_name}.png"
 
+    def _plot_kk_outcome_lengths(
+        self,
+        outcome_list_path: str,
+        intended_edit_length: Optional[int],
+        output_path: Path,
+    ) -> bool:
+        """Parse knock-knock outcome_list.txt and plot read % vs length change.
+
+        Returns True on success.
+        """
+        import collections
+
+        # Map read_name -> length_change (int or None); deduplicates per read
+        read_lengths: dict = {}
+        try:
+            with open(outcome_list_path) as f:
+                for line in f:
+                    if line.startswith("#"):
+                        continue
+                    parts = line.strip().split("\t")
+                    if len(parts) < 2:
+                        continue
+                    read_name = parts[0]
+                    val = parts[1]
+                    if val != "None":
+                        try:
+                            read_lengths[read_name] = int(val)
+                        except ValueError:
+                            read_lengths.setdefault(read_name, None)
+                    else:
+                        read_lengths.setdefault(read_name, None)
+        except Exception as e:
+            self.logger.warning(f"Failed to parse outcome_list.txt: {e}")
+            return False
+
+        counts: collections.Counter = collections.Counter(
+            v for v in read_lengths.values() if v is not None
+        )
+        total = sum(counts.values())
+        if total == 0 or not counts:
+            return False
+
+        lengths = sorted(counts.keys())
+        percentages = [counts[l] / total * 100 for l in lengths]
+        print(total, total*100, lengths, counts, percentages)
+        x_min = min(lengths) - 100
+        x_max = max(lengths) + 100
+
+        fig, ax = plt.subplots(figsize=(4, 2), dpi=150)
+
+        ax.bar(lengths, percentages, width=max(1, (x_max - x_min) / 200), color="#4878CF")
+
+        if intended_edit_length is not None:
+            ax.axvline(
+                intended_edit_length,
+                color="#AAAAAA",
+                linestyle="--",
+                linewidth=1,
+                zorder=0,
+            )
+            from matplotlib.transforms import blended_transform_factory
+            trans = blended_transform_factory(ax.transData, ax.transAxes)
+            ax.text(
+                intended_edit_length,
+                0.98,
+                "intended edit",
+                transform=trans,
+                ha="center",
+                va="top",
+                fontsize=6,
+                color="#888888",
+            )
+
+        ax.set_xlim(x_min, x_max)
+        ax.set_ylim(0, 100)
+        ax.set_xlabel("Read length change from unedited (bp)", fontsize=7)
+        ax.set_ylabel("% of reads", fontsize=7)
+        ax.tick_params(labelsize=6)
+
+        fig.tight_layout()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        return True
+
     def _extract_knock_knock_outcomes(
-        self, sample_idx: int, sample_id: str, sample_report_dir: Path
+        self, sample_idx: int, sample_id: str, sample_report_dir: Path,
+        intended_edit_length: Optional[int] = None,
     ) -> dict[str, Any]:
         """Extract knock-knock outcome tarballs and return data for template."""
         result: dict[str, Any] = {"all_lengths_path": None, "outcomes": []}
 
-        all_lengths_png = self._get_output("humanwgs_family.knock_knock_edit_lengths_png", sample_idx)
-        if all_lengths_png and file_exists(all_lengths_png):
-            result["all_lengths_path"] = self._copy_plot_file(
-                all_lengths_png, sample_report_dir, f"{sample_id}_kk_all_lengths"
-            )
+        # Generate our own lengths plot from outcome_list.txt if available
+        outcome_list_txt = self._get_output("humanwgs_family.knock_knock_outcome_list_txt", sample_idx)
+        if outcome_list_txt and file_exists(outcome_list_txt):
+            plot_out = sample_report_dir / "resources" / "plots" / f"{sample_id}_kk_all_lengths.png"
+            if self._plot_kk_outcome_lengths(outcome_list_txt, intended_edit_length, plot_out):
+                result["all_lengths_path"] = f"resources/plots/{sample_id}_kk_all_lengths.png"
+
+        # Fall back to pipeline-generated plot if we didn't produce our own
+        if result["all_lengths_path"] is None:
+            all_lengths_png = self._get_output("humanwgs_family.knock_knock_edit_lengths_png", sample_idx)
+            if all_lengths_png and file_exists(all_lengths_png):
+                result["all_lengths_path"] = self._copy_plot_file(
+                    all_lengths_png, sample_report_dir, f"{sample_id}_kk_all_lengths"
+                )
 
         kk_dir = sample_report_dir / "resources" / "knock_knock_outcomes"
 
@@ -1953,8 +2048,11 @@ class ReportGenerator:
             }
 
         sample_idx = sample_data.get("sample_idx", 0)
+        first_edit_info = expect_edit_data.get("edits", [{}])[0].get("edit", {})
+        payload_length = len(first_edit_info.get("payload", "")) or None
         context["knock_knock"] = self._extract_knock_knock_outcomes(
-            sample_idx, sample_data["sample_id"], sample_report_dir
+            sample_idx, sample_data["sample_id"], sample_report_dir,
+            intended_edit_length=payload_length,
         )
         loh_data = self._parse_loh_summary(sample_idx)
         context["loh_data"] = loh_data
