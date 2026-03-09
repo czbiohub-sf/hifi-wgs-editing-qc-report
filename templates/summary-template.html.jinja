@@ -3,6 +3,29 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
+	<style>
+		/* Summary page: tighter heading/table spacing */
+		article#summary h2,
+		article#summary h3 {
+			margin-top: 14px;
+			margin-bottom: 4px;
+		}
+		article#summary section:first-child h1 {
+			margin-top: 0;
+		}
+		article#summary table {
+			margin: 4px 0 12px 0;
+			max-width: 100%;
+			width: max-content;
+		}
+		article#summary th,
+		article#summary td {
+			max-width: none;
+		}
+		article#summary p {
+			margin: 4px 0;
+		}
+	</style>
 
 	<article id="summary">
 		<section id="title">
