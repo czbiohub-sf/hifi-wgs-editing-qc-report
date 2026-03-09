@@ -119,8 +119,11 @@
 		styleEl.textContent = rules.join('\n');
 	}
 
+	var countEl = null;
+
 	function applyFilter() {
 		var rows = tbl.querySelectorAll('tbody tr');
+		var shown = 0, total = 0;
 		for (var i = 0; i < rows.length; i++) {
 			var row   = rows[i];
 			var bio   = (row.getAttribute('data-biotype') || '').toLowerCase();
@@ -137,8 +140,14 @@
 			        && (!isDiff     || showDifficult)
 			        && (!isLowDepth || showLowDepth);
 			if (showHighImpact && isHigh) show = true;
+			// Only count rows that have filterable data attributes (not the "no variants" placeholder row)
+			if (row.hasAttribute('data-impact')) {
+				total++;
+				if (show) shown++;
+			}
 			row.hidden = !show;
 		}
+		if (countEl) countEl.textContent = '(Showing ' + shown + '/' + total + ')';
 	}
 
 	function sortTable(ci) {
@@ -204,6 +213,10 @@
 	wrapper.className = 'tbl-wrap';
 	var ctrl = document.createElement('div');
 	ctrl.className = 'tbl-controls';
+
+	countEl = document.createElement('span');
+	countEl.style.cssText = 'font-size:0.875em;color:#555;white-space:nowrap;flex-shrink:0';
+	ctrl.appendChild(countEl);
 
 	ctrl.appendChild(makeCheckFilter(
 		'Always show HIGH impact', null,
