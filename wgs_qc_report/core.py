@@ -2184,7 +2184,7 @@ class ReportGenerator:
             insufficient_count = 0
 
             for row in df.iter_rows(named=True):
-                target_len = row.get("target_len", 0)
+                target_len = row.get("target_len") or 0
 
                 parts_data = {}
                 for part in part_names:
@@ -2490,7 +2490,7 @@ class ReportGenerator:
         )
 
         # Check all variants for length matching (within 5bp tolerance)
-        length_matching_variants = [v for v in on_target_variants if abs(v.get("length", 0) - payload_length) < 5]
+        length_matching_variants = [v for v in on_target_variants if abs((v.get("length") or 0) - payload_length) < 5]
         edit_confirmed = len(length_matching_variants) > 0
         multiple_variants_found = len(length_matching_variants) > 1
 
