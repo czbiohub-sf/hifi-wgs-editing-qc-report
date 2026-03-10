@@ -445,7 +445,12 @@ class ReportGenerator:
         import gzip
 
         if not file_exists(bed_file):
-            self.logger.debug(f"Difficult mapping BED not found: {bed_file}")
+            self.logger.warning(
+                f"Difficult mapping BED not found: {bed_file!r} "
+                f"(resolved from cwd={os.getcwd()!r}). "
+                "Difficult-mapping annotation will be DISABLED (all variants will appear as not difficult-mapping). "
+                "Download the file with: ./download_giab_segdup.sh"
+            )
             return {}
 
         raw_regions: list[tuple[str, int, int]] = []
@@ -472,6 +477,10 @@ class ReportGenerator:
                 result[chrom] = ([], [])
             result[chrom][0].append(start)
             result[chrom][1].append(end)
+        self.logger.info(
+            f"Loaded difficult mapping regions from {bed_file!r}: "
+            f"{len(raw_regions)} raw intervals -> {sum(len(v[0]) for v in result.values())} merged intervals across {len(result)} chromosomes"
+        )
         return result
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
@@ -3042,6 +3051,9 @@ class ReportGenerator:
         Returns:
             Tuple of (all_variants, sites_checked_count, offtarget_sites)
         """
+        import tempfile
+        from collections import defaultdict
+
         small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
         sv_vcf = sample_data.get("parent_filtered_sv_vcf")
 
@@ -3050,57 +3062,85 @@ class ReportGenerator:
         if not offtarget_sites:
             return [], 0, []
 
+        # Initialize per-site counts
+        for site in offtarget_sites:
+            site["small_variant_count"] = 0
+            site["sv_count"] = 0
+
         all_variants = []
 
+        # Group sites by chromosome for O(sites_on_chrom) attribution per variant
+        sites_by_chrom: dict[str, list] = defaultdict(list)
+        for site in offtarget_sites:
+            sites_by_chrom[site["chrom"]].append(site)
+
         try:
-            # Index each VCF once, then query all sites (avoids N index creations)
-            from contextlib import ExitStack
+            # Write temp BED files covering all sites, then do 2 batch bcftools calls
+            # instead of 2×N per-site calls (N=number of off-target sites).
+            small_bed_path = None
+            sv_bed_path = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".small.bed", delete=False
+                ) as f:
+                    small_bed_path = f.name
+                    for site in sorted(offtarget_sites, key=lambda s: (s["chrom"], s["cut_site"])):
+                        cut = site["cut_site"]
+                        f.write(f"{site['chrom']}\t{max(0, cut - 20)}\t{cut + 20}\n")
 
-            with ExitStack() as stack:
-                small_idx = None
+                with tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".sv.bed", delete=False
+                ) as f:
+                    sv_bed_path = f.name
+                    for site in sorted(offtarget_sites, key=lambda s: (s["chrom"], s["guide_start"])):
+                        f.write(f"{site['chrom']}\t{site['guide_start']}\t{site['guide_end']}\n")
+
+                # Batch query: 1 bcftools call covers all small-variant windows
                 if file_exists(small_vcf):
-                    small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
-                sv_idx = None
+                    for line in BcftoolsHelper.search_bed_regions(small_vcf, small_bed_path):
+                        fields = line.split("\t")
+                        if len(fields) < 2:
+                            continue
+                        var_chrom, var_pos = fields[0], int(fields[1])
+                        best_site, best_dist = None, float("inf")
+                        for site in sites_by_chrom.get(var_chrom, []):
+                            dist = abs(var_pos - site["cut_site"])
+                            if dist <= 20 and dist < best_dist:
+                                best_dist, best_site = dist, site
+                        if best_site:
+                            best_site["small_variant_count"] += 1
+                            parsed = self._parse_variant_lines([line])
+                            for var in parsed:
+                                var["nearest_cut_site"] = best_site["cut_site"]
+                            all_variants.extend(parsed)
+
+                # Batch query: 1 bcftools call covers all SV guide regions
                 if file_exists(sv_vcf):
-                    sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
+                    for line in BcftoolsHelper.search_bed_regions(sv_vcf, sv_bed_path):
+                        fields = line.split("\t")
+                        if len(fields) < 2:
+                            continue
+                        var_chrom, var_pos = fields[0], int(fields[1])
+                        best_site, best_dist = None, float("inf")
+                        for site in sites_by_chrom.get(var_chrom, []):
+                            if site["guide_start"] <= var_pos <= site["guide_end"]:
+                                dist = abs(var_pos - site["cut_site"])
+                                if dist < best_dist:
+                                    best_dist, best_site = dist, site
+                        if best_site:
+                            best_site["sv_count"] += 1
+                            parsed = self._parse_variant_lines([line])
+                            for var in parsed:
+                                var["nearest_cut_site"] = best_site["cut_site"]
+                            all_variants.extend(parsed)
 
-                for site in offtarget_sites:
-                    chrom = site["chrom"]
-                    guide_start = site["guide_start"]
-                    guide_end = site["guide_end"]
-                    cut_site = site["cut_site"]
-
-                    small_var_count = 0
-                    sv_count = 0
-
-                    # Search for small variants within 20bp of cut site
-                    if small_idx:
-                        small_search_start = cut_site - 20
-                        small_search_end = cut_site + 20
-                        small_variants = BcftoolsHelper.search_region(
-                            small_vcf, chrom, small_search_start, small_search_end,
-                            _indexed_vcf=small_idx,
-                        )
-                        small_var_count = len(small_variants)
-                        parsed_small = self._parse_variant_lines(small_variants)
-                        for var in parsed_small:
-                            var["nearest_cut_site"] = cut_site
-                        all_variants.extend(parsed_small)
-
-                    # Search for SVs overlapping the guide region
-                    if sv_idx:
-                        sv_variants = BcftoolsHelper.search_region(
-                            sv_vcf, chrom, guide_start, guide_end,
-                            _indexed_vcf=sv_idx,
-                        )
-                        sv_count = len(sv_variants)
-                        parsed_sv = self._parse_variant_lines(sv_variants)
-                        for var in parsed_sv:
-                            var["nearest_cut_site"] = cut_site
-                        all_variants.extend(parsed_sv)
-
-                    site["small_variant_count"] = small_var_count
-                    site["sv_count"] = sv_count
+            finally:
+                for path in [small_bed_path, sv_bed_path]:
+                    if path:
+                        try:
+                            os.remove(path)
+                        except Exception:
+                            pass
 
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
@@ -3159,6 +3199,7 @@ class ReportGenerator:
 
             chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
 
+            genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_field)
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
@@ -3462,6 +3503,10 @@ class ReportGenerator:
             # Now parse variants with the destination mosdepth bed path
             with self.phase_timer.timer("parse_variants"):
                 mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+                self.logger.debug(
+                    f"Loading difficult mapping regions from LOWMAP_SEGDUP_BED={LOWMAP_SEGDUP_BED!r} "
+                    f"(abs: {os.path.abspath(LOWMAP_SEGDUP_BED)!r})"
+                )
                 difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
                 sample_data["small_variants"] = self._parse_small_variants(
                     sample_data.get("small_variants_concerning"),
