@@ -1784,6 +1784,47 @@ class ReportGenerator:
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
+    def _parse_sample_variant_stats(self, stats_file_path: str, sample_id: str) -> Optional[dict]:
+        """Parse variant pipeline stats for a sample from the family stats TSV."""
+        if not stats_file_path:
+            return None
+        path = Path(self._rewrite_path(stats_file_path))
+        if not path.exists():
+            self.logger.warning(f"Stats file not found: {path}")
+            return None
+        try:
+            with open(path) as f:
+                reader = csv.DictReader(f, delimiter="\t")
+                for row in reader:
+                    if row.get("sample_id") != sample_id:
+                        continue
+                    def _int(val):
+                        try:
+                            return int(val) if val and val.strip() else None
+                        except (ValueError, TypeError):
+                            return None
+                    snv_raw_parts = [_int(row.get("SNV_count")), _int(row.get("INDEL_count"))]
+                    snv_raw = sum(v for v in snv_raw_parts if v is not None) if any(v is not None for v in snv_raw_parts) else None
+                    sv_raw_parts = [_int(row.get(k)) for k in ("sv_DUP_count", "sv_DEL_count", "sv_INS_count", "sv_INV_count", "sv_SWAP_count", "sv_BND_count")]
+                    sv_raw = sum(v for v in sv_raw_parts if v is not None) if any(v is not None for v in sv_raw_parts) else None
+                    return {
+                        "snv": {
+                            "raw": snv_raw,
+                            "quality_filtered": _int(row.get("quality_filtered_SNV_count")),
+                            "parent_filtered": _int(row.get("parent_filtered_SNV_count")),
+                            "concern_filtered": _int(row.get("concerning_SNV_count")),
+                        },
+                        "sv": {
+                            "raw": sv_raw,
+                            "quality_filtered": _int(row.get("quality_filtered_SV_count")),
+                            "parent_filtered": _int(row.get("parent_filtered_SV_count")),
+                            "concern_filtered": _int(row.get("concerning_SV_count")),
+                        },
+                    }
+        except Exception as e:
+            self.logger.warning(f"Error parsing stats file {path}: {e}")
+        return None
+
     def generate_variant_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
@@ -1794,9 +1835,14 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
+        stats_file = self._safe_get_output("humanwgs_family.stats_file", -1)
+        variant_pipeline_stats = self._parse_sample_variant_stats(stats_file, sample_data["sample_id"])
+
         context = {
             "sample": sample_data,
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "snv_pipeline_stats": variant_pipeline_stats["snv"] if variant_pipeline_stats else None,
+            "sv_pipeline_stats": variant_pipeline_stats["sv"] if variant_pipeline_stats else None,
             **self._build_igv_context(igv_data),
         }
         return self._write_html_report(template, context, sample_report_dir / "variant-report.html")

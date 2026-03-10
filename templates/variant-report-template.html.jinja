@@ -84,20 +84,12 @@
 		{% endif %}
 		<table>
 			<tr>
-			<th>Parent Structural Variants (SVs) filtered
-				<td>{{ sample.parent_sv_filtered | default('N/A') }}
+			<th>Flagged Small Variants
+				<td>{{ sample.small_variants | length }}{% if snv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if snv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ snv_pipeline_stats.raw }}&#10;{% endif %}{% if snv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ snv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ snv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ snv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
 			</tr>
 			<tr>
-			<th>Parent small variants filtered
-				<td>{{ sample.parent_small_variants_filtered | default('N/A') }}
-			</tr>
-			<tr>
-			<th>Concerning small variants
-				<td>{{ sample.small_variants | length }}
-			</tr>
-			<tr>
-			<th>Concerning structural variants
-				<td>{{ sample.structural_variants | length }}
+			<th>Flagged Structural Variants
+				<td>{{ sample.structural_variants | length }}{% if sv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if sv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ sv_pipeline_stats.raw }}&#10;{% endif %}{% if sv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ sv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ sv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ sv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
 			</tr>
 		</table>
 
