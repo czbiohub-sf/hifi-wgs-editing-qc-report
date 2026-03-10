@@ -530,7 +530,7 @@ class ReportGenerator:
                     ref = row.get("REF", "")
                     alt = row.get("ALT", "")
 
-                    genotype, depth, vaf = self._parse_variant_format(
+                    genotype, depth, vaf, gq = self._parse_variant_format(
                         format_field, sample_field, chrom, pos, ref, alt, mosdepth_bed
                     )
 
@@ -547,6 +547,7 @@ class ReportGenerator:
                         "genotype": genotype,
                         "depth": depth,
                         "vaf": vaf,
+                        "gq": gq,
                         "Consequence": row.get("Consequence", ""),
                         "IMPACT": row.get("IMPACT", ""),
                         "SYMBOL": row.get("SYMBOL", ""),
@@ -605,7 +606,7 @@ class ReportGenerator:
                     ref = row.get("REF", "")
                     alt = row.get("ALT", "")
 
-                    genotype, depth, vaf = self._parse_variant_format(
+                    genotype, depth, vaf, _gq = self._parse_variant_format(
                         format_field, sample_values, chrom, pos, ref, alt, mosdepth_bed
                     )
 
@@ -656,7 +657,7 @@ class ReportGenerator:
                         format_field = row.get("FORMAT", "")
                         sample_id = self.samples[sample_idx]["sample_id"] if sample_idx < len(self.samples) else ""
                         sample_values = row.get(sample_id, "")
-                        genotype, depth, vaf = self._parse_variant_format(format_field, sample_values)
+                        genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_values)
 
                         ccg_detail = {
                             "AnnotSV_type": row.get("AnnotSV_type", ""),
@@ -764,11 +765,12 @@ class ReportGenerator:
             mosdepth_bed: Path to mosdepth bed file (for depth fallback)
 
         Returns:
-            Tuple of (genotype, depth, vaf)
+            Tuple of (genotype, depth, vaf, gq)
         """
         genotype = "N/A"
         depth = "N/A"
         vaf = "N/A"
+        gq = "N/A"
 
         if not format_field or not sample_field:
             return genotype, depth, vaf
@@ -780,6 +782,12 @@ class ReportGenerator:
             if len(format_keys) == len(sample_values):
                 field_map = dict(zip(format_keys, sample_values))
                 genotype = field_map.get("GT", "N/A")
+                gq_raw = field_map.get("GQ", "")
+                if gq_raw and gq_raw != ".":
+                    try:
+                        gq = int(gq_raw)
+                    except ValueError:
+                        pass
 
                 ad_field = field_map.get("AD", "")
                 dp_field = field_map.get("DP", "")
@@ -851,7 +859,7 @@ class ReportGenerator:
         except Exception as e:
             self.logger.debug(f"Error parsing variant format: {e}")
 
-        return genotype, depth, vaf
+        return genotype, depth, vaf, gq
 
     def _calculate_variant_length_and_type(self, ref: str, alt: str, info: str) -> tuple:
         """Calculate variant length and type from REF/ALT or INFO fields.
@@ -3151,7 +3159,6 @@ class ReportGenerator:
 
             chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
 
-            genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
