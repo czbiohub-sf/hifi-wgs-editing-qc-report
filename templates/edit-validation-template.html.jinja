@@ -11,40 +11,42 @@
 	</style>
 
   <article id="edit-validation">
-	<h1>Edit Validation Report</h1>
-	{% if edit_id %}
-	<p><strong>Edit ID:</strong> {{ edit_id }}</p>
-	{% endif %}
-	<nav id="toc">
-		<h2>Contents</h2>
-		<ul>
-			<li><a href="#variants-at-edit-site">Variants called at intended edit site</a></li>
-			{% if integration_stats and integration_stats.total_reads > 0 %}
-			<li><a href="#read-level-integration">Read-Level Payload Integration Analysis</a></li>
-			{% endif %}
-			{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
-			<li><a href="#knock-knock">Knock-Knock Outcome Diagrams</a></li>
-			{% endif %}
-			{% if edit_genbank_path or parent_genbank_path %}
-			<li><a href="#consensus-annotations">Consensus Sequence Annotations</a></li>
-			{% endif %}
-			{% if loh_data %}
-			<li><a href="#loh-check">Loss-of-Heterozygosity Check</a></li>
-			{% endif %}
-			<li><a href="#off-target-report">Off-Target Report</a>
-				{% if offtarget_sites %}
-				<ul>
-					<li><a href="#off-target-sites">Off-Target Sites Analyzed</a></li>
-				</ul>
+  <section id="edit-header-nav">
+		<h1>Edit Validation Report</h1>
+		{% if edit_id %}
+		<p><strong>Edit ID:</strong> {{ edit_id }}</p>
+		{% endif %}
+		<nav id="toc">
+			<h2>Contents</h2>
+			<ul>
+				<li><a href="#variants-at-edit-site">Variants called at intended edit site</a></li>
+				{% if integration_stats and integration_stats.total_reads > 0 %}
+				<li><a href="#read-level-integration">Read-Level Payload Integration Analysis</a></li>
 				{% endif %}
-				{% if off_target_variants %}
-				<ul>
-					<li><a href="#off-target-mutations">Putative Off-Target Mutations</a></li>
-				</ul>
+				{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
+				<li><a href="#knock-knock">Knock-Knock Outcome Diagrams</a></li>
 				{% endif %}
-			</li>
-		</ul>
-	</nav>
+				{% if edit_genbank_path or parent_genbank_path %}
+				<li><a href="#consensus-annotations">Consensus Sequence Annotations</a></li>
+				{% endif %}
+				{% if loh_data %}
+				<li><a href="#loh-check">Loss-of-Heterozygosity Check</a></li>
+				{% endif %}
+				<li><a href="#off-target-report">Off-Target Report</a>
+					{% if offtarget_sites %}
+					<ul>
+						<li><a href="#off-target-sites">Off-Target Sites Analyzed</a></li>
+					</ul>
+					{% endif %}
+					{% if off_target_variants %}
+					<ul>
+						<li><a href="#off-target-mutations">Putative Off-Target Mutations</a></li>
+					</ul>
+					{% endif %}
+				</li>
+			</ul>
+		</nav>
+	</section>
 	<section id="on-targets" class="result">
 		<h2 id="variants-at-edit-site">Variants called at intended edit site</h2>
 		<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
