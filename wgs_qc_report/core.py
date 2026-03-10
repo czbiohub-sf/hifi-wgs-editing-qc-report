@@ -2121,11 +2121,13 @@ class ReportGenerator:
         # Extract summary statistics for TSV output
         integration_stats = context.get("integration_stats", {})
         concerning_off_target_hits = context.get("concerning_off_target_hits", 0)
+        off_target_hits = context.get("off_target_hits", 0)
 
         return {
             "report_path": str(output_file),
             "qc_status": qc_status,
             "integration_stats": integration_stats,
+            "off_target_hits": off_target_hits,
             "concerning_off_target_hits": concerning_off_target_hits,
             "loh_data": loh_data,
         }
@@ -3461,14 +3463,18 @@ class ReportGenerator:
 
         Args:
             summary_data: List of dicts with keys: sample_id, faithful_edit, no_edit,
-                         misintegration, inconclusive, num_concerning_offtarget
+                         misintegration, inconclusive, off_target_variants,
+                         flagged_off_target_variants, loh_upstream_intact,
+                         loh_downstream_intact, tp53_lof_flagged
             output_path: Path to output TSV file
         """
         with open(output_path, "w") as f:
-            # Write header
-            f.write("sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\tnum_concerning_offtarget\n")
+            f.write(
+                "sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\t"
+                "off_target_variants\tflagged_off_target_variants\t"
+                "loh_upstream_intact\tloh_downstream_intact\ttp53_lof_flagged\n"
+            )
 
-            # Write data rows
             for row in summary_data:
                 f.write(
                     f"{row['sample_id']}\t"
@@ -3476,7 +3482,11 @@ class ReportGenerator:
                     f"{row['no_edit']}\t"
                     f"{row['misintegration']}\t"
                     f"{row['inconclusive']}\t"
-                    f"{row['num_concerning_offtarget']}\n"
+                    f"{row['off_target_variants']}\t"
+                    f"{row['flagged_off_target_variants']}\t"
+                    f"{row.get('loh_upstream_intact', '')}\t"
+                    f"{row.get('loh_downstream_intact', '')}\t"
+                    f"{row['tp53_lof_flagged']}\n"
                 )
 
     def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
@@ -3652,13 +3662,24 @@ class ReportGenerator:
             # Collect edit summary data for TSV
             if edit_validation_result:
                 integration_stats = edit_validation_result.get("integration_stats", {})
+                tp53_lof_flagged = len(
+                    (p53_report_result or {}).get("tp53_lof_data", {}).get("flagged_variants", [])
+                )
                 summary_row = {
                     "sample_id": sample_id,
                     "faithful_edit": integration_stats.get("faithful_integration", 0),
                     "no_edit": integration_stats.get("failed_integration", 0),
                     "misintegration": integration_stats.get("misintegration", 0),
                     "inconclusive": integration_stats.get("insufficient_evidence", 0),
-                    "num_concerning_offtarget": edit_validation_result.get("concerning_off_target_hits", 0),
+                    "off_target_variants": edit_validation_result.get("off_target_hits", 0),
+                    "flagged_off_target_variants": edit_validation_result.get("concerning_off_target_hits", 0),
+                    "loh_upstream_intact": self._safe_get_output(
+                        "humanwgs_family.loh_het_intact_upstream_ratio", sample_idx
+                    ) or "",
+                    "loh_downstream_intact": self._safe_get_output(
+                        "humanwgs_family.loh_het_intact_downstream_ratio", sample_idx
+                    ) or "",
+                    "tp53_lof_flagged": tp53_lof_flagged,
                 }
                 edit_summary_data.append(summary_row)
 
