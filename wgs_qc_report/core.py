@@ -3075,10 +3075,7 @@ class ReportGenerator:
             sites_by_chrom[site["chrom"]].append(site)
 
         try:
-            # Write temp BED files covering all sites, then do 2 batch bcftools calls
-            # instead of 2×N per-site calls (N=number of off-target sites).
             small_bed_path = None
-            sv_bed_path = None
             try:
                 with tempfile.NamedTemporaryFile(
                     mode="w", suffix=".small.bed", delete=False
@@ -3087,13 +3084,6 @@ class ReportGenerator:
                     for site in sorted(offtarget_sites, key=lambda s: (s["chrom"], s["cut_site"])):
                         cut = site["cut_site"]
                         f.write(f"{site['chrom']}\t{max(0, cut - 20)}\t{cut + 20}\n")
-
-                with tempfile.NamedTemporaryFile(
-                    mode="w", suffix=".sv.bed", delete=False
-                ) as f:
-                    sv_bed_path = f.name
-                    for site in sorted(offtarget_sites, key=lambda s: (s["chrom"], s["guide_start"])):
-                        f.write(f"{site['chrom']}\t{site['guide_start']}\t{site['guide_end']}\n")
 
                 # Batch query: 1 bcftools call covers all small-variant windows
                 if file_exists(small_vcf):
@@ -3114,16 +3104,45 @@ class ReportGenerator:
                                 var["nearest_cut_site"] = best_site["cut_site"]
                             all_variants.extend(parsed)
 
-                # Batch query: 1 bcftools call covers all SV guide regions
+                # SV overlap query: read all SVs and filter by interval overlap in Python.
+                # BED-region queries (bcftools -R) are unreliable for PAV-called SVs because
+                # PAV sets INFO/END=POS, so bcftools cannot determine the true record span.
+                # The parent-filtered SV VCF is small (~hundreds of records), so a full scan
+                # is fast and avoids missing large INVs/DELs that start before the guide region.
                 if file_exists(sv_vcf):
-                    for line in BcftoolsHelper.search_bed_regions(sv_vcf, sv_bed_path):
-                        fields = line.split("\t")
-                        if len(fields) < 2:
+                    for line in BcftoolsHelper.run_bcftools_view(sv_vcf).splitlines():
+                        if not line.strip():
                             continue
-                        var_chrom, var_pos = fields[0], int(fields[1])
+                        fields = line.split("\t")
+                        if len(fields) < 8:
+                            continue
+                        var_chrom, var_pos, info_field = fields[0], int(fields[1]), fields[7]
+                        # Compute the reference-span end of the SV.
+                        # Use INFO/END only when it is strictly greater than POS; PAV sets
+                        # END=POS so fall back to POS + |SVLEN| for all such records.
+                        info_kv: dict[str, str] = {}
+                        for info_item in info_field.split(";"):
+                            if "=" in info_item:
+                                k, v = info_item.split("=", 1)
+                                info_kv[k] = v
+                        var_end = var_pos
+                        end_val = info_kv.get("END")
+                        if end_val is not None:
+                            try:
+                                end_int = int(end_val)
+                                if end_int > var_pos:
+                                    var_end = end_int
+                            except ValueError:
+                                pass
+                        if var_end == var_pos and "SVLEN" in info_kv:
+                            try:
+                                var_end = var_pos + abs(int(info_kv["SVLEN"]))
+                            except ValueError:
+                                pass
                         best_site, best_dist = None, float("inf")
                         for site in sites_by_chrom.get(var_chrom, []):
-                            if site["guide_start"] <= var_pos <= site["guide_end"]:
+                            # Interval overlap: SV [var_pos, var_end] overlaps guide [guide_start, guide_end]
+                            if var_pos <= site["guide_end"] and var_end >= site["guide_start"]:
                                 dist = abs(var_pos - site["cut_site"])
                                 if dist < best_dist:
                                     best_dist, best_site = dist, site
@@ -3135,12 +3154,11 @@ class ReportGenerator:
                             all_variants.extend(parsed)
 
             finally:
-                for path in [small_bed_path, sv_bed_path]:
-                    if path:
-                        try:
-                            os.remove(path)
-                        except Exception:
-                            pass
+                if small_bed_path:
+                    try:
+                        os.remove(small_bed_path)
+                    except Exception:
+                        pass
 
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
