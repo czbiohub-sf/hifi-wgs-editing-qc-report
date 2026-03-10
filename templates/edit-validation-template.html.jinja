@@ -11,6 +11,10 @@
 	</style>
 
   <article id="edit-validation">
+	<h1>Edit Validation Report</h1>
+	{% if edit_id %}
+	<p><strong>Edit ID:</strong> {{ edit_id }}</p>
+	{% endif %}
 	<nav id="toc">
 		<h2>Contents</h2>
 		<ul>
@@ -42,11 +46,6 @@
 		</ul>
 	</nav>
 	<section id="on-targets" class="result">
-		<h1>Edit Validation Report</h1>
-		{% if edit_id %}
-		<p><strong>Edit ID:</strong> {{ edit_id }}</p>
-		{% endif %}
-
 		<h2 id="variants-at-edit-site">Variants called at intended edit site</h2>
 		<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
 		Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.</p>
