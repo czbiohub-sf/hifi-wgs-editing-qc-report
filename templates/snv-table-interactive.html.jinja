@@ -7,7 +7,7 @@
 	.tbl-controls {
 		display: flex;
 		align-items: center;
-		gap: 16px;
+		gap: 8px;
 		margin-bottom: 4px;
 		width: 100%;
 		box-sizing: border-box;
@@ -93,9 +93,9 @@
 
 	var ths = Array.prototype.slice.call(tbl.querySelectorAll('thead tr:first-child th'));
 	var hiddenCols = {};
-	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class'];
+	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class', 'gq'];
 	var sortCol = -1, sortDir = 1;
-	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowDepth = false;
+	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowDepth = false, showLowGQ = false;
 
 	// Dynamic stylesheet for column visibility
 	var styleEl = document.createElement('style');
@@ -119,26 +119,39 @@
 		styleEl.textContent = rules.join('\n');
 	}
 
+	var countEl = null;
+
 	function applyFilter() {
 		var rows = tbl.querySelectorAll('tbody tr');
+		var shown = 0, total = 0;
 		for (var i = 0; i < rows.length; i++) {
 			var row   = rows[i];
 			var bio   = (row.getAttribute('data-biotype') || '').toLowerCase();
 			var diff  = row.getAttribute('data-difficult-mapping') === 'true';
 			var depth = parseFloat(row.getAttribute('data-depth') || '');
 			var impact = (row.getAttribute('data-impact') || '').toUpperCase();
+			var gqRaw = row.getAttribute('data-gq') || '';
+			var gq = gqRaw !== '' ? parseFloat(gqRaw) : NaN;
 			var isPseudo   = bio.indexOf('pseudogene') !== -1;
 			var isDiff     = diff;
 			var isLowDepth = !isNaN(depth) && depth < 20;
+			var isLowGQ   = !isNaN(gq) && gq < 20;
 			var isHigh     = impact === 'HIGH';
 			// A row is shown if it passes all active show-filters.
 			// showHighImpact: always show HIGH impact rows regardless of other filters.
 			var show = (!isPseudo   || showPseudo)
 			        && (!isDiff     || showDifficult)
-			        && (!isLowDepth || showLowDepth);
+			        && (!isLowDepth || showLowDepth)
+			        && (!isLowGQ   || showLowGQ);
 			if (showHighImpact && isHigh) show = true;
+			// Only count rows that have filterable data attributes (not the "no variants" placeholder row)
+			if (row.hasAttribute('data-impact')) {
+				total++;
+				if (show) shown++;
+			}
 			row.hidden = !show;
 		}
+		if (countEl) countEl.textContent = '(Showing ' + shown + '/' + total + ')';
 	}
 
 	function sortTable(ci) {
@@ -205,6 +218,10 @@
 	var ctrl = document.createElement('div');
 	ctrl.className = 'tbl-controls';
 
+	countEl = document.createElement('span');
+	countEl.style.cssText = 'font-size:0.875em;color:#555;white-space:nowrap;flex-shrink:0';
+	ctrl.appendChild(countEl);
+
 	ctrl.appendChild(makeCheckFilter(
 		'Always show HIGH impact', null,
 		showHighImpact, function (v) { showHighImpact = v; }
@@ -222,6 +239,11 @@
 	ctrl.appendChild(makeCheckFilter(
 		'Show pseudogenes', null,
 		showPseudo, function (v) { showPseudo = v; }
+	));
+	ctrl.appendChild(makeCheckFilter(
+		'Show GQ \u003c 20',
+		'Show variants with genotype quality below 20 (lower confidence genotype calls)',
+		showLowGQ, function (v) { showLowGQ = v; }
 	));
 
 	// Column visibility dropdown

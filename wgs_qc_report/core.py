@@ -445,7 +445,12 @@ class ReportGenerator:
         import gzip
 
         if not file_exists(bed_file):
-            self.logger.debug(f"Difficult mapping BED not found: {bed_file}")
+            self.logger.warning(
+                f"Difficult mapping BED not found: {bed_file!r} "
+                f"(resolved from cwd={os.getcwd()!r}). "
+                "Difficult-mapping annotation will be DISABLED (all variants will appear as not difficult-mapping). "
+                "Download the file with: ./download_giab_segdup.sh"
+            )
             return {}
 
         raw_regions: list[tuple[str, int, int]] = []
@@ -472,6 +477,10 @@ class ReportGenerator:
                 result[chrom] = ([], [])
             result[chrom][0].append(start)
             result[chrom][1].append(end)
+        self.logger.info(
+            f"Loaded difficult mapping regions from {bed_file!r}: "
+            f"{len(raw_regions)} raw intervals -> {sum(len(v[0]) for v in result.values())} merged intervals across {len(result)} chromosomes"
+        )
         return result
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
@@ -530,7 +539,7 @@ class ReportGenerator:
                     ref = row.get("REF", "")
                     alt = row.get("ALT", "")
 
-                    genotype, depth, vaf = self._parse_variant_format(
+                    genotype, depth, vaf, gq = self._parse_variant_format(
                         format_field, sample_field, chrom, pos, ref, alt, mosdepth_bed
                     )
 
@@ -547,6 +556,7 @@ class ReportGenerator:
                         "genotype": genotype,
                         "depth": depth,
                         "vaf": vaf,
+                        "gq": gq,
                         "Consequence": row.get("Consequence", ""),
                         "IMPACT": row.get("IMPACT", ""),
                         "SYMBOL": row.get("SYMBOL", ""),
@@ -605,7 +615,7 @@ class ReportGenerator:
                     ref = row.get("REF", "")
                     alt = row.get("ALT", "")
 
-                    genotype, depth, vaf = self._parse_variant_format(
+                    genotype, depth, vaf, _gq = self._parse_variant_format(
                         format_field, sample_values, chrom, pos, ref, alt, mosdepth_bed
                     )
 
@@ -656,7 +666,7 @@ class ReportGenerator:
                         format_field = row.get("FORMAT", "")
                         sample_id = self.samples[sample_idx]["sample_id"] if sample_idx < len(self.samples) else ""
                         sample_values = row.get(sample_id, "")
-                        genotype, depth, vaf = self._parse_variant_format(format_field, sample_values)
+                        genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_values)
 
                         ccg_detail = {
                             "AnnotSV_type": row.get("AnnotSV_type", ""),
@@ -764,11 +774,12 @@ class ReportGenerator:
             mosdepth_bed: Path to mosdepth bed file (for depth fallback)
 
         Returns:
-            Tuple of (genotype, depth, vaf)
+            Tuple of (genotype, depth, vaf, gq)
         """
         genotype = "N/A"
         depth = "N/A"
         vaf = "N/A"
+        gq = "N/A"
 
         if not format_field or not sample_field:
             return genotype, depth, vaf
@@ -780,6 +791,12 @@ class ReportGenerator:
             if len(format_keys) == len(sample_values):
                 field_map = dict(zip(format_keys, sample_values))
                 genotype = field_map.get("GT", "N/A")
+                gq_raw = field_map.get("GQ", "")
+                if gq_raw and gq_raw != ".":
+                    try:
+                        gq = int(gq_raw)
+                    except ValueError:
+                        pass
 
                 ad_field = field_map.get("AD", "")
                 dp_field = field_map.get("DP", "")
@@ -851,7 +868,7 @@ class ReportGenerator:
         except Exception as e:
             self.logger.debug(f"Error parsing variant format: {e}")
 
-        return genotype, depth, vaf
+        return genotype, depth, vaf, gq
 
     def _calculate_variant_length_and_type(self, ref: str, alt: str, info: str) -> tuple:
         """Calculate variant length and type from REF/ALT or INFO fields.
@@ -1444,17 +1461,152 @@ class ReportGenerator:
 
         return f"resources/plots/{plot_name}.png"
 
+    def _plot_kk_outcome_lengths(
+        self,
+        outcome_list_path: str,
+        intended_edit_length: Optional[int],
+        output_path: Path,
+    ) -> bool:
+        """Parse knock-knock outcome_list.txt and plot % of reads vs length change,
+        stacked by outcome category.  Returns True on success.
+        """
+        import collections
+
+        _HDR_COLOR = "#2e7d32"  # mid-dark green for HDR
+        _PALETTE = [
+            "#1565c0", "#6a1b9a", "#e65100", "#ad1457",
+            "#00695c", "#f9a825", "#37474f", "#558b2f",
+        ]
+
+        # Map read_name -> (length: int|None, category: str); dedup by first occurrence
+        read_data: dict = {}
+        try:
+            with open(outcome_list_path) as f:
+                for line in f:
+                    if line.startswith("#"):
+                        continue
+                    parts = line.strip().split("\t")
+                    if len(parts) < 2:
+                        continue
+                    read_name = parts[0]
+                    if read_name in read_data:
+                        continue
+                    val = parts[1]
+                    category = parts[4].strip() if len(parts) > 4 else "unknown"
+                    length = None
+                    if val != "None":
+                        try:
+                            length = int(val)
+                        except ValueError:
+                            pass
+                    read_data[read_name] = (length, category)
+        except Exception as e:
+            self.logger.warning(f"Failed to parse outcome_list.txt: {e}")
+            return False
+
+        # Only plot reads with a non-None length
+        plotable = [(length, cat) for length, cat in read_data.values() if length is not None]
+        if not plotable:
+            return False
+
+        # Collect unique categories (sorted, HDR first for color assignment)
+        all_cats = sorted({cat for _, cat in plotable})
+        if "HDR" in all_cats:
+            all_cats = ["HDR"] + [c for c in all_cats if c != "HDR"]
+
+        palette_iter = iter(_PALETTE)
+        cat_colors = {}
+        for cat in all_cats:
+            cat_colors[cat] = _HDR_COLOR if cat == "HDR" else next(palette_iter, "#888888")
+
+        # Build per-(length, category) counts; total = reads with a length value
+        counts: dict = collections.defaultdict(lambda: collections.defaultdict(int))
+        for length, cat in plotable:
+            counts[length][cat] += 1
+        total = len(plotable)
+
+        lengths = sorted(counts.keys())
+        x_min = min(lengths) - 100
+        x_max = max(lengths) + 100
+        bar_width = max(2, (x_max - x_min) / 150)
+
+        fig, ax = plt.subplots(figsize=(4, 2), dpi=150)
+
+        bottoms = {l: 0.0 for l in lengths}
+        legend_handles = []
+        for cat in all_cats:
+            heights = [counts[l].get(cat, 0) / total * 100 for l in lengths]
+            if all(h == 0 for h in heights):
+                continue
+            bars = ax.bar(
+                lengths, heights, width=bar_width,
+                bottom=[bottoms[l] for l in lengths],
+                color=cat_colors[cat], label=cat,
+            )
+            for l, h in zip(lengths, heights):
+                bottoms[l] += h
+            legend_handles.append(bars)
+
+        ax.set_xlim(x_min, x_max)
+        ax.set_ylim(0, 100)
+
+        if intended_edit_length is not None:
+            ax.axvline(
+                intended_edit_length,
+                color="#AAAAAA",
+                linestyle="--",
+                linewidth=1,
+                zorder=0,
+            )
+            # Place label just above the top spine, in data x / axes y coordinates
+            from matplotlib.transforms import blended_transform_factory
+            trans = blended_transform_factory(ax.transData, ax.transAxes)
+            ax.annotate(
+                "intended edit",
+                xy=(intended_edit_length, 1.0),
+                xytext=(intended_edit_length, 1.02),
+                xycoords=trans,
+                textcoords=trans,
+                ha="center",
+                va="bottom",
+                fontsize=6,
+                color="#888888",
+                annotation_clip=False,
+            )
+
+        ax.set_xlabel("Read length change from unedited (bp)", fontsize=7)
+        ax.set_ylabel("% of reads", fontsize=7)
+        ax.tick_params(labelsize=6)
+        ax.legend(fontsize=5, loc="upper right", framealpha=0.7, borderpad=0.4,
+                  handlelength=1, handleheight=0.8)
+
+        fig.tight_layout()
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        fig.savefig(output_path, dpi=150, bbox_inches="tight")
+        plt.close(fig)
+        return True
+
     def _extract_knock_knock_outcomes(
-        self, sample_idx: int, sample_id: str, sample_report_dir: Path
+        self, sample_idx: int, sample_id: str, sample_report_dir: Path,
+        intended_edit_length: Optional[int] = None,
     ) -> dict[str, Any]:
         """Extract knock-knock outcome tarballs and return data for template."""
         result: dict[str, Any] = {"all_lengths_path": None, "outcomes": []}
 
-        all_lengths_png = self._get_output("humanwgs_family.knock_knock_edit_lengths_png", sample_idx)
-        if all_lengths_png and file_exists(all_lengths_png):
-            result["all_lengths_path"] = self._copy_plot_file(
-                all_lengths_png, sample_report_dir, f"{sample_id}_kk_all_lengths"
-            )
+        # Generate our own lengths plot from outcome_list.txt if available
+        outcome_list_txt = self._get_output("humanwgs_family.knock_knock_outcome_list_txt", sample_idx)
+        if outcome_list_txt and file_exists(outcome_list_txt):
+            plot_out = sample_report_dir / "resources" / "plots" / f"{sample_id}_kk_all_lengths.png"
+            if self._plot_kk_outcome_lengths(outcome_list_txt, intended_edit_length, plot_out):
+                result["all_lengths_path"] = f"resources/plots/{sample_id}_kk_all_lengths.png"
+
+        # Fall back to pipeline-generated plot if we didn't produce our own
+        if result["all_lengths_path"] is None:
+            all_lengths_png = self._get_output("humanwgs_family.knock_knock_edit_lengths_png", sample_idx)
+            if all_lengths_png and file_exists(all_lengths_png):
+                result["all_lengths_path"] = self._copy_plot_file(
+                    all_lengths_png, sample_report_dir, f"{sample_id}_kk_all_lengths"
+                )
 
         kk_dir = sample_report_dir / "resources" / "knock_knock_outcomes"
 
@@ -1632,6 +1784,47 @@ class ReportGenerator:
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
+    def _parse_sample_variant_stats(self, stats_file_path: str, sample_id: str) -> Optional[dict]:
+        """Parse variant pipeline stats for a sample from the family stats TSV."""
+        if not stats_file_path:
+            return None
+        path = Path(self._rewrite_path(stats_file_path))
+        if not path.exists():
+            self.logger.warning(f"Stats file not found: {path}")
+            return None
+        try:
+            with open(path) as f:
+                reader = csv.DictReader(f, delimiter="\t")
+                for row in reader:
+                    if row.get("sample_id") != sample_id:
+                        continue
+                    def _int(val):
+                        try:
+                            return int(val) if val and val.strip() else None
+                        except (ValueError, TypeError):
+                            return None
+                    snv_raw_parts = [_int(row.get("SNV_count")), _int(row.get("INDEL_count"))]
+                    snv_raw = sum(v for v in snv_raw_parts if v is not None) if any(v is not None for v in snv_raw_parts) else None
+                    sv_raw_parts = [_int(row.get(k)) for k in ("sv_DUP_count", "sv_DEL_count", "sv_INS_count", "sv_INV_count", "sv_SWAP_count", "sv_BND_count")]
+                    sv_raw = sum(v for v in sv_raw_parts if v is not None) if any(v is not None for v in sv_raw_parts) else None
+                    return {
+                        "snv": {
+                            "raw": snv_raw,
+                            "quality_filtered": _int(row.get("quality_filtered_SNV_count")),
+                            "parent_filtered": _int(row.get("parent_filtered_SNV_count")),
+                            "concern_filtered": _int(row.get("concerning_SNV_count")),
+                        },
+                        "sv": {
+                            "raw": sv_raw,
+                            "quality_filtered": _int(row.get("quality_filtered_SV_count")),
+                            "parent_filtered": _int(row.get("parent_filtered_SV_count")),
+                            "concern_filtered": _int(row.get("concerning_SV_count")),
+                        },
+                    }
+        except Exception as e:
+            self.logger.warning(f"Error parsing stats file {path}: {e}")
+        return None
+
     def generate_variant_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> str:
         """Generate variant HTML report for a sample."""
         template = self.jinja_env.get_template("variant-report-template.html.jinja")
@@ -1642,9 +1835,14 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
+        stats_file = self._safe_get_output("humanwgs_family.stats_file", -1)
+        variant_pipeline_stats = self._parse_sample_variant_stats(stats_file, sample_data["sample_id"])
+
         context = {
             "sample": sample_data,
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "snv_pipeline_stats": variant_pipeline_stats["snv"] if variant_pipeline_stats else None,
+            "sv_pipeline_stats": variant_pipeline_stats["sv"] if variant_pipeline_stats else None,
             **self._build_igv_context(igv_data),
         }
         return self._write_html_report(template, context, sample_report_dir / "variant-report.html")
@@ -1953,8 +2151,11 @@ class ReportGenerator:
             }
 
         sample_idx = sample_data.get("sample_idx", 0)
+        first_edit_info = expect_edit_data.get("edits", [{}])[0].get("edit", {})
+        payload_length = len(first_edit_info.get("payload", "")) or None
         context["knock_knock"] = self._extract_knock_knock_outcomes(
-            sample_idx, sample_data["sample_id"], sample_report_dir
+            sample_idx, sample_data["sample_id"], sample_report_dir,
+            intended_edit_length=payload_length,
         )
         loh_data = self._parse_loh_summary(sample_idx)
         context["loh_data"] = loh_data
@@ -1966,11 +2167,13 @@ class ReportGenerator:
         # Extract summary statistics for TSV output
         integration_stats = context.get("integration_stats", {})
         concerning_off_target_hits = context.get("concerning_off_target_hits", 0)
+        off_target_hits = context.get("off_target_hits", 0)
 
         return {
             "report_path": str(output_file),
             "qc_status": qc_status,
             "integration_stats": integration_stats,
+            "off_target_hits": off_target_hits,
             "concerning_off_target_hits": concerning_off_target_hits,
             "loh_data": loh_data,
         }
@@ -2029,7 +2232,7 @@ class ReportGenerator:
             insufficient_count = 0
 
             for row in df.iter_rows(named=True):
-                target_len = row.get("target_len", 0)
+                target_len = row.get("target_len") or 0
 
                 parts_data = {}
                 for part in part_names:
@@ -2335,7 +2538,7 @@ class ReportGenerator:
         )
 
         # Check all variants for length matching (within 5bp tolerance)
-        length_matching_variants = [v for v in on_target_variants if abs(v.get("length", 0) - payload_length) < 5]
+        length_matching_variants = [v for v in on_target_variants if abs((v.get("length") or 0) - payload_length) < 5]
         edit_confirmed = len(length_matching_variants) > 0
         multiple_variants_found = len(length_matching_variants) > 1
 
@@ -2896,6 +3099,9 @@ class ReportGenerator:
         Returns:
             Tuple of (all_variants, sites_checked_count, offtarget_sites)
         """
+        import tempfile
+        from collections import defaultdict
+
         small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
         sv_vcf = sample_data.get("parent_filtered_sv_vcf")
 
@@ -2904,57 +3110,103 @@ class ReportGenerator:
         if not offtarget_sites:
             return [], 0, []
 
+        # Initialize per-site counts
+        for site in offtarget_sites:
+            site["small_variant_count"] = 0
+            site["sv_count"] = 0
+
         all_variants = []
 
+        # Group sites by chromosome for O(sites_on_chrom) attribution per variant
+        sites_by_chrom: dict[str, list] = defaultdict(list)
+        for site in offtarget_sites:
+            sites_by_chrom[site["chrom"]].append(site)
+
         try:
-            # Index each VCF once, then query all sites (avoids N index creations)
-            from contextlib import ExitStack
+            small_bed_path = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w", suffix=".small.bed", delete=False
+                ) as f:
+                    small_bed_path = f.name
+                    for site in sorted(offtarget_sites, key=lambda s: (s["chrom"], s["cut_site"])):
+                        cut = site["cut_site"]
+                        f.write(f"{site['chrom']}\t{max(0, cut - 20)}\t{cut + 20}\n")
 
-            with ExitStack() as stack:
-                small_idx = None
+                # Batch query: 1 bcftools call covers all small-variant windows
                 if file_exists(small_vcf):
-                    small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
-                sv_idx = None
+                    for line in BcftoolsHelper.search_bed_regions(small_vcf, small_bed_path):
+                        fields = line.split("\t")
+                        if len(fields) < 2:
+                            continue
+                        var_chrom, var_pos = fields[0], int(fields[1])
+                        best_site, best_dist = None, float("inf")
+                        for site in sites_by_chrom.get(var_chrom, []):
+                            dist = abs(var_pos - site["cut_site"])
+                            if dist <= 20 and dist < best_dist:
+                                best_dist, best_site = dist, site
+                        if best_site:
+                            best_site["small_variant_count"] += 1
+                            parsed = self._parse_variant_lines([line])
+                            for var in parsed:
+                                var["nearest_cut_site"] = best_site["cut_site"]
+                            all_variants.extend(parsed)
+
+                # SV overlap query: read all SVs and filter by interval overlap in Python.
+                # BED-region queries (bcftools -R) are unreliable for PAV-called SVs because
+                # PAV sets INFO/END=POS, so bcftools cannot determine the true record span.
+                # The parent-filtered SV VCF is small (~hundreds of records), so a full scan
+                # is fast and avoids missing large INVs/DELs that start before the guide region.
                 if file_exists(sv_vcf):
-                    sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
+                    for line in BcftoolsHelper.run_bcftools_view(sv_vcf).splitlines():
+                        if not line.strip():
+                            continue
+                        fields = line.split("\t")
+                        if len(fields) < 8:
+                            continue
+                        var_chrom, var_pos, info_field = fields[0], int(fields[1]), fields[7]
+                        # Compute the reference-span end of the SV.
+                        # Use INFO/END only when it is strictly greater than POS; PAV sets
+                        # END=POS so fall back to POS + |SVLEN| for all such records.
+                        info_kv: dict[str, str] = {}
+                        for info_item in info_field.split(";"):
+                            if "=" in info_item:
+                                k, v = info_item.split("=", 1)
+                                info_kv[k] = v
+                        var_end = var_pos
+                        end_val = info_kv.get("END")
+                        if end_val is not None:
+                            try:
+                                end_int = int(end_val)
+                                if end_int > var_pos:
+                                    var_end = end_int
+                            except ValueError:
+                                pass
+                        if var_end == var_pos and "SVLEN" in info_kv:
+                            try:
+                                var_end = var_pos + abs(int(info_kv["SVLEN"]))
+                            except ValueError:
+                                pass
+                        best_site, best_dist = None, float("inf")
+                        for site in sites_by_chrom.get(var_chrom, []):
+                            # Interval overlap: SV [var_pos, var_end] overlaps guide [guide_start, guide_end]
+                            if var_pos <= site["guide_end"] and var_end >= site["guide_start"]:
+                                dist = abs(var_pos - site["cut_site"])
+                                if dist < best_dist:
+                                    best_dist, best_site = dist, site
+                        if best_site:
+                            best_site["sv_count"] += 1
+                            parsed = self._parse_variant_lines([line])
+                            for var in parsed:
+                                var["nearest_cut_site"] = best_site["cut_site"]
+                            all_variants.extend(parsed)
 
-                for site in offtarget_sites:
-                    chrom = site["chrom"]
-                    guide_start = site["guide_start"]
-                    guide_end = site["guide_end"]
-                    cut_site = site["cut_site"]
-
-                    small_var_count = 0
-                    sv_count = 0
-
-                    # Search for small variants within 20bp of cut site
-                    if small_idx:
-                        small_search_start = cut_site - 20
-                        small_search_end = cut_site + 20
-                        small_variants = BcftoolsHelper.search_region(
-                            small_vcf, chrom, small_search_start, small_search_end,
-                            _indexed_vcf=small_idx,
-                        )
-                        small_var_count = len(small_variants)
-                        parsed_small = self._parse_variant_lines(small_variants)
-                        for var in parsed_small:
-                            var["nearest_cut_site"] = cut_site
-                        all_variants.extend(parsed_small)
-
-                    # Search for SVs overlapping the guide region
-                    if sv_idx:
-                        sv_variants = BcftoolsHelper.search_region(
-                            sv_vcf, chrom, guide_start, guide_end,
-                            _indexed_vcf=sv_idx,
-                        )
-                        sv_count = len(sv_variants)
-                        parsed_sv = self._parse_variant_lines(sv_variants)
-                        for var in parsed_sv:
-                            var["nearest_cut_site"] = cut_site
-                        all_variants.extend(parsed_sv)
-
-                    site["small_variant_count"] = small_var_count
-                    site["sv_count"] = sv_count
+            finally:
+                if small_bed_path:
+                    try:
+                        os.remove(small_bed_path)
+                    except Exception:
+                        pass
 
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
@@ -3013,7 +3265,7 @@ class ReportGenerator:
 
             chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
 
-            genotype, depth, vaf = self._parse_variant_format(format_field, sample_field)
+            genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_field)
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
@@ -3257,14 +3509,18 @@ class ReportGenerator:
 
         Args:
             summary_data: List of dicts with keys: sample_id, faithful_edit, no_edit,
-                         misintegration, inconclusive, num_concerning_offtarget
+                         misintegration, inconclusive, off_target_variants,
+                         flagged_off_target_variants, loh_upstream_intact,
+                         loh_downstream_intact, tp53_lof_flagged
             output_path: Path to output TSV file
         """
         with open(output_path, "w") as f:
-            # Write header
-            f.write("sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\tnum_concerning_offtarget\n")
+            f.write(
+                "sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\t"
+                "off_target_variants\tflagged_off_target_variants\t"
+                "loh_upstream_intact\tloh_downstream_intact\ttp53_lof_flagged\n"
+            )
 
-            # Write data rows
             for row in summary_data:
                 f.write(
                     f"{row['sample_id']}\t"
@@ -3272,7 +3528,11 @@ class ReportGenerator:
                     f"{row['no_edit']}\t"
                     f"{row['misintegration']}\t"
                     f"{row['inconclusive']}\t"
-                    f"{row['num_concerning_offtarget']}\n"
+                    f"{row['off_target_variants']}\t"
+                    f"{row['flagged_off_target_variants']}\t"
+                    f"{row.get('loh_upstream_intact', '')}\t"
+                    f"{row.get('loh_downstream_intact', '')}\t"
+                    f"{row['tp53_lof_flagged']}\n"
                 )
 
     def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
@@ -3317,6 +3577,10 @@ class ReportGenerator:
             # Now parse variants with the destination mosdepth bed path
             with self.phase_timer.timer("parse_variants"):
                 mosdepth_bed = sample_data.get("mosdepth_region_bed", "")
+                self.logger.debug(
+                    f"Loading difficult mapping regions from LOWMAP_SEGDUP_BED={LOWMAP_SEGDUP_BED!r} "
+                    f"(abs: {os.path.abspath(LOWMAP_SEGDUP_BED)!r})"
+                )
                 difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
                 sample_data["small_variants"] = self._parse_small_variants(
                     sample_data.get("small_variants_concerning"),
@@ -3444,13 +3708,24 @@ class ReportGenerator:
             # Collect edit summary data for TSV
             if edit_validation_result:
                 integration_stats = edit_validation_result.get("integration_stats", {})
+                tp53_lof_flagged = len(
+                    (p53_report_result or {}).get("tp53_lof_data", {}).get("flagged_variants", [])
+                )
                 summary_row = {
                     "sample_id": sample_id,
                     "faithful_edit": integration_stats.get("faithful_integration", 0),
                     "no_edit": integration_stats.get("failed_integration", 0),
                     "misintegration": integration_stats.get("misintegration", 0),
                     "inconclusive": integration_stats.get("insufficient_evidence", 0),
-                    "num_concerning_offtarget": edit_validation_result.get("concerning_off_target_hits", 0),
+                    "off_target_variants": edit_validation_result.get("off_target_hits", 0),
+                    "flagged_off_target_variants": edit_validation_result.get("concerning_off_target_hits", 0),
+                    "loh_upstream_intact": self._safe_get_output(
+                        "humanwgs_family.loh_het_intact_upstream_ratio", sample_idx
+                    ) or "",
+                    "loh_downstream_intact": self._safe_get_output(
+                        "humanwgs_family.loh_het_intact_downstream_ratio", sample_idx
+                    ) or "",
+                    "tp53_lof_flagged": tp53_lof_flagged,
                 }
                 edit_summary_data.append(summary_row)
 

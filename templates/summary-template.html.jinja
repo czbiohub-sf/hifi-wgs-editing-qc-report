@@ -3,6 +3,29 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
+	<style>
+		/* Summary page: tighter heading/table spacing */
+		article#summary h2,
+		article#summary h3 {
+			margin-top: 14px;
+			margin-bottom: 4px;
+		}
+		article#summary section:first-child h1 {
+			margin-top: 0;
+		}
+		article#summary table {
+			margin: 4px 0 12px 0;
+			max-width: 100%;
+			width: max-content;
+		}
+		article#summary th,
+		article#summary td {
+			max-width: none;
+		}
+		article#summary p {
+			margin: 4px 0;
+		}
+	</style>
 
 	<article id="summary">
 		<section id="title">
@@ -18,7 +41,6 @@
 		{% endif %}
 
 		<section id="sample-info">
-			<h2>Sample Information</h2>
 			<table>
 				<tr>
 					<th>Sample ID</th>
@@ -57,7 +79,6 @@
 
 		{% if edit_info.has_expected_edit %}
 		<section id="qc-status">
-			<h2>CRISPR Edit QC Overview</h2>
 			<h3>On-Target Edit QC</h3>
 			{% set ot = qc_status.on_target %}
 			{% if ot is mapping %}
@@ -132,8 +153,8 @@
 			{% endfor %}
 			<table>
 				<tr>
-					<th>P53 Pathway Gene-Overlapping Variants</th>
-					<td class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }} gene-overlapping variant{{ 's' if ns.total_gene_variants != 1 else '' }}</a></td>
+					<th>Variants found in P53 pathway core/regulators</th>
+					<td style="text-align: right" class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }}</a></td>
 				</tr>
 				<tr>
 					<th>Flagged TP53 Loss of Function Mutations</th>
@@ -142,9 +163,9 @@
 					{% else %}
 					{% set lof_count = lof.flagged_variants | length %}
 					{% if lof_count > 0 %}
-					<td class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }} flagged</strong></a></td>
+					<td style="text-align: right" class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }}</strong></a></td>
 					{% else %}
-					<td><a href="p53-integrity.html#tp53-lof">0 flagged</a></td>
+					<td style="text-align: right"><a href="p53-integrity.html#tp53-lof">0</a></td>
 					{% endif %}
 					{% endif %}
 				</tr>

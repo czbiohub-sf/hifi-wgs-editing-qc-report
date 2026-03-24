@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang=en>
 	<meta charset=utf-8>
-	<title>{{ sample.sample_id }} Expected Edit Report</title>
+	<title>{{ sample.sample_id }} Edit Validation Report</title>
 	{%+ include 'base-styles.html.jinja' %}
 	<style>
 		/* Template-specific override: wider cells for edit validation tables */
@@ -11,13 +11,44 @@
 	</style>
 
   <article id="edit-validation">
-	<section id="on-targets" class="result">
-		<h1>Expected Edit Report</h1>
+  <section id="edit-header-nav">
+		<h1>Edit Validation Report</h1>
 		{% if edit_id %}
 		<p><strong>Edit ID:</strong> {{ edit_id }}</p>
 		{% endif %}
-
-		<h2>Variants called at intended edit site</h2>
+		<nav id="toc">
+			<h2>Contents</h2>
+			<ul>
+				<li><a href="#variants-at-edit-site">Variants called at intended edit site</a></li>
+				{% if integration_stats and integration_stats.total_reads > 0 %}
+				<li><a href="#read-level-integration">Read-Level Payload Integration Analysis</a></li>
+				{% endif %}
+				{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
+				<li><a href="#knock-knock">Knock-Knock Outcome Diagrams</a></li>
+				{% endif %}
+				{% if edit_genbank_path or parent_genbank_path %}
+				<li><a href="#consensus-annotations">Consensus Sequence Annotations</a></li>
+				{% endif %}
+				{% if loh_data %}
+				<li><a href="#loh-check">Loss-of-Heterozygosity Check</a></li>
+				{% endif %}
+				<li><a href="#off-target-report">Off-Target Report</a>
+					{% if offtarget_sites %}
+					<ul>
+						<li><a href="#off-target-sites">Off-Target Sites Analyzed</a></li>
+					</ul>
+					{% endif %}
+					{% if off_target_variants %}
+					<ul>
+						<li><a href="#off-target-mutations">Putative Off-Target Mutations</a></li>
+					</ul>
+					{% endif %}
+				</li>
+			</ul>
+		</nav>
+	</section>
+	<section id="on-targets" class="result">
+		<h2 id="variants-at-edit-site">Variants called at intended edit site</h2>
 		<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
 		Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.</p>
 		{% if multiple_variants_found %}
@@ -63,8 +94,8 @@
 		{% endif %}
 
 		{% if integration_stats and integration_stats.total_reads > 0 %}
-		<h2>Read-Level Payload Integration Analysis</h2>
-		<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of CRISPR parts (5′/3′ homology arms and payload).</p>
+		<h2 id="read-level-integration">Read-Level Payload Integration Analysis</h2>
+		<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of donor template elements (5′/3′ homology arms and payload).</p>
 		<table class="sticky-headers">
 			<tr>
 				<th>Total Reads Analyzed</th>
@@ -106,19 +137,20 @@
 		{% endif %}
 
 		{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
-		<h2>Knock-Knock Outcome Diagrams</h2>
+		<h2 id="knock-knock">Knock-Knock Outcome Diagrams</h2>
+		<h3>Fraction of reads supporting outcome by edit size</h3>
 		{% if knock_knock.all_lengths_path %}
 		<img src="{{ knock_knock.all_lengths_path }}" alt="All outcome lengths">
 		{% endif %}
 		{% for outcome in knock_knock.outcomes %}
-		<h3>{{ outcome.name }}</h3>
+		<h3>knock-knock category: {{ outcome.name }}</h3>
 		{% if outcome.png_path %}<img src="{{ outcome.png_path }}" alt="{{ outcome.name }} first examples">{% endif %}
 		{% if outcome.html_path %}<p><a href="{{ outcome.html_path }}">all read diagrams for {{ outcome.name }} outcome</a></p>{% endif %}
 		{% endfor %}
 		{% endif %}
 
 		{% if edit_genbank_path or parent_genbank_path %}
-		<h2>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with CRISPR part locations:</p>
+		<h2 id="consensus-annotations">Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with donor template element locations:</p>
 		<ul>
 			{% if edit_genbank_path %}
 			<li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (.gbk)</a></li>
@@ -131,7 +163,7 @@
 		{% endif %}
 
 		{% if loh_data %}
-		<h2>Loss-of-Heterozygosity Check</h2>
+		<h2 id="loh-check">Loss-of-Heterozygosity Check</h2>
 		<p>Heterozygous SNVs in 100 kbp windows flanking the edit site are checked to detect loss of heterozygosity.</p>
 		<table>
 			<tr>
@@ -180,13 +212,13 @@
 			  <td>{{ off_target_hits }}</td>
 		  </tr>
 		  <tr>
-			  <th>Concerning putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
+			  <th>Concerning variants near or overlapping off-target-sites<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
 			  <td>{{ concerning_off_target_hits }}</td>
 		  </tr>
 	  </table>
 
 	  {% if offtarget_sites %}
-	  <h2>Off-Target Sites Analyzed</h2>
+	  <h2 id="off-target-sites">Off-Target Sites Analyzed</h2>
 	  <table class="sticky-headers">
 		  <tr>
 			  <th>#</th>
@@ -216,7 +248,7 @@
 	  {% endif %}
 
 	  {% if off_target_variants %}
-	  <h2>Putative Off-Target Mutations</h2>
+	  <h2 id="off-target-mutations">Putative Off-Target Mutations</h2>
 	  <table class="sticky-headers">
 		  <tr>
 			  {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}

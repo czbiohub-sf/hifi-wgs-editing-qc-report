@@ -84,20 +84,12 @@
 		{% endif %}
 		<table>
 			<tr>
-			<th>Parent Structural Variants (SVs) filtered
-				<td>{{ sample.parent_sv_filtered | default('N/A') }}
+			<th>Flagged Small Variants
+				<td>{{ sample.small_variants | length }}{% if snv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if snv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ snv_pipeline_stats.raw }}&#10;{% endif %}{% if snv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ snv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ snv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ snv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
 			</tr>
 			<tr>
-			<th>Parent small variants filtered
-				<td>{{ sample.parent_small_variants_filtered | default('N/A') }}
-			</tr>
-			<tr>
-			<th>Concerning small variants
-				<td>{{ sample.small_variants | length }}
-			</tr>
-			<tr>
-			<th>Concerning structural variants
-				<td>{{ sample.structural_variants | length }}
+			<th>Flagged Structural Variants
+				<td>{{ sample.structural_variants | length }}{% if sv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if sv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ sv_pipeline_stats.raw }}&#10;{% endif %}{% if sv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ sv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ sv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ sv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
 			</tr>
 		</table>
 
@@ -136,10 +128,11 @@
 					<th>SIFT<button class=tipbtn>ⓘ</button><p role=tooltip>SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious)</p>
 					<th>PolyPhen<button class=tipbtn>ⓘ</button><p role=tooltip>PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses</p>
 					<th>Variant class<button class=tipbtn>ⓘ</button><p role=tooltip>Sequence Ontology variant class (e.g., SNV, insertion, deletion). From Ensembl VEP</p>
+					<th>GQ<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Quality: Phred-scaled confidence in the genotype call. Values below 20 indicate lower confidence</p>
 					</tr>
 					<tbody>
 					{% for variant in sample.small_variants %}
-					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}">
+					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}" data-gq="{{ variant.gq | default('') }}">
 						{% if has_igv %}
 						<td>
 						<button class="igv-view-btn" onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">&#x1F441;&#xFE0E;</button>
@@ -187,10 +180,11 @@
 						<td>{{ variant.SIFT | default('') }}
 						<td>{{ variant.PolyPhen | default('') }}
 						<td>{{ variant.VARIANT_CLASS | default('') }}
+					<td>{{ variant.gq | default('') }}
 					</tr>
 					{% else %}
 					<tr>
-						<td colspan="18">No concerning small variants found
+						<td colspan="19">No concerning small variants found
 					</tr>
 					{% endfor %}
 					</tbody>

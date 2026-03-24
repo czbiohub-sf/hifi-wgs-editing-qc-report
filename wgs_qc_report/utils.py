@@ -87,6 +87,19 @@ class BcftoolsHelper:
             return [line for line in output.strip().split("\n") if line.strip()]
 
     @staticmethod
+    def search_bed_regions_overlap(vcf_file: str, bed_file: str) -> list[str]:
+        """Search variants overlapping BED file regions using full record span (POS to END).
+
+        Uses --regions-overlap 2 so large SVs whose POS precedes the region but whose
+        END falls within it (or spans it entirely) are also returned.  Requires bcftools ≥ 1.14.
+        """
+        with BcftoolsHelper._temp_index(vcf_file) as indexed_vcf:
+            output = BcftoolsHelper.run_bcftools_view(
+                indexed_vcf, ["-R", bed_file, "--regions-overlap", "2"]
+            )
+            return [line for line in output.strip().split("\n") if line.strip()]
+
+    @staticmethod
     @contextmanager
     def indexed_vcf(vcf_file: str):
         """Context manager that creates a temporary index for repeated queries.
