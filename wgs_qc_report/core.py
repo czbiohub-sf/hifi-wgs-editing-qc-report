@@ -158,6 +158,7 @@ class ReportGenerator:
         self.phase_timer = PhaseTimer() if profile else NullPhaseTimer()
         self._profile = profile
         self._igv_cache = {}  # Cache IGV track data per sample_report_dir
+        self._difficult_mapping_intervals = None
 
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         self.logger = logging.getLogger(__name__)
@@ -211,6 +212,41 @@ class ReportGenerator:
         with open(output_path, "w") as f:
             f.write(html_content)
         return str(output_path)
+
+    def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
+        """Extract edit info from expected edit file for a sample."""
+        edit_info: dict[str, Any] = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
+        expect_edit_file = sample_data.get("expect_edit")
+        if expect_edit_file:
+            expect_edit_path = self.pipeline_dir / expect_edit_file
+            if expect_edit_path.exists():
+                try:
+                    with open(expect_edit_path) as f:
+                        expect_edit_data = json.load(f)
+                    edits = expect_edit_data.get("edits", [])
+                    if edits:
+                        first_edit = edits[0]
+                        edit_info["has_expected_edit"] = True
+                        edit_info["edit_id"] = first_edit.get("id", "N/A")
+                        edit_data = first_edit.get("edit", {})
+                        edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                except Exception as e:
+                    self.logger.warning(f"Error reading expected edit file: {e}")
+        return edit_info
+
+    def _base_context(self, sample_data: dict[str, Any], active_page: str) -> dict[str, Any]:
+        """Build shared template context for navbar and header info."""
+        if "_edit_info" not in sample_data:
+            sample_data["_edit_info"] = self._get_edit_info(sample_data)
+        if "_generation_date" not in sample_data:
+            sample_data["_generation_date"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return {
+            "sample": sample_data,
+            "active_page": active_page,
+            "edit_info": sample_data["_edit_info"],
+            "generation_date": sample_data["_generation_date"],
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
+        }
 
     def _get_quality_class(self, value: float, metric: str) -> str:
         """Get CSS class for quality color coding."""
@@ -441,6 +477,9 @@ class ReportGenerator:
         Returns:
             Dict mapping chrom -> (starts_list, ends_list).  Empty dict if unavailable.
         """
+        if self._difficult_mapping_intervals is not None:
+            return self._difficult_mapping_intervals
+
         import bisect
         import gzip
 
@@ -481,6 +520,7 @@ class ReportGenerator:
             f"Loaded difficult mapping regions from {bed_file!r}: "
             f"{len(raw_regions)} raw intervals -> {sum(len(v[0]) for v in result.values())} merged intervals across {len(result)} chromosomes"
         )
+        self._difficult_mapping_intervals = result
         return result
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
@@ -1689,15 +1729,33 @@ class ReportGenerator:
             except (ValueError, TypeError):
                 return None
 
+        def parse_ratio(v):
+            """Parse 'N/M' ratio string into (intact, total) ints."""
+            if v and "/" in str(v):
+                parts = str(v).split("/", 1)
+                try:
+                    return int(parts[0]), int(parts[1])
+                except (ValueError, TypeError):
+                    pass
+            return None, None
+
+        up_intact, up_total = parse_ratio(fields.get("upstream_het_intact_ratio"))
+        dn_intact, dn_total = parse_ratio(fields.get("downstream_het_intact_ratio"))
+
+        # pct values are 0-1 floats in the new format; multiply to get display %
+        def pct_display(v):
+            f = safe_float(v)
+            return round(f * 100, 1) if f is not None else None
+
         return {
             "upstream_region": fields.get("upstream_region", "N/A"),
             "downstream_region": fields.get("downstream_region", "N/A"),
-            "upstream_het_total": safe_int(fields.get("upstream_het_total")),
-            "upstream_het_intact": safe_int(fields.get("upstream_het_intact")),
-            "upstream_pct": safe_float(fields.get("het_intact_upstream_pct")),
-            "downstream_het_total": safe_int(fields.get("downstream_het_total")),
-            "downstream_het_intact": safe_int(fields.get("downstream_het_intact")),
-            "downstream_pct": safe_float(fields.get("het_intact_downstream_pct")),
+            "upstream_het_total": up_total or safe_int(fields.get("upstream_parent_het_total")),
+            "upstream_het_intact": up_intact or safe_int(fields.get("upstream_both_het")),
+            "upstream_pct": pct_display(fields.get("upstream_het_intact_pct")),
+            "downstream_het_total": dn_total or safe_int(fields.get("downstream_parent_het_total")),
+            "downstream_het_intact": dn_intact or safe_int(fields.get("downstream_both_het")),
+            "downstream_pct": pct_display(fields.get("downstream_het_intact_pct")),
         }
 
     def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
@@ -1774,13 +1832,25 @@ class ReportGenerator:
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
-        context = {
-            "sample": sample_data,
+        context = self._base_context(sample_data, "read-qc")
+        context.update({
+            "page_title": "Read QC Report",
+            "extra_info_rows": [
+                {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
+                {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
+                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range: 15000\u201318000"},
+                {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
+                 "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
+                {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
+                 "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
+                {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
+                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 30+"},
+            ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
             "depth_data_path": depth_data_path,
             "depth_plots": [],
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
@@ -1838,13 +1908,38 @@ class ReportGenerator:
         stats_file = self._safe_get_output("humanwgs_family.stats_file", -1)
         variant_pipeline_stats = self._parse_sample_variant_stats(stats_file, sample_data["sample_id"])
 
-        context = {
-            "sample": sample_data,
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
-            "snv_pipeline_stats": variant_pipeline_stats["snv"] if variant_pipeline_stats else None,
-            "sv_pipeline_stats": variant_pipeline_stats["sv"] if variant_pipeline_stats else None,
+        snv_stats = variant_pipeline_stats["snv"] if variant_pipeline_stats else None
+        sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
+
+        def _pipeline_tooltip(stats):
+            if not stats:
+                return None
+            parts = []
+            if stats.get("raw") is not None:
+                parts.append(f"Raw Variant Calls: {stats['raw']}")
+            if stats.get("quality_filtered") is not None:
+                parts.append(f"Quality-filtered: {stats['quality_filtered']}")
+            if stats.get("parent_filtered") is not None:
+                parts.append(f"Parent-filtered: {stats['parent_filtered']}")
+            if stats.get("concern_filtered") is not None:
+                parts.append(f"Concern-filtered: {stats['concern_filtered']}")
+            return "\n".join(parts) if parts else None
+
+        context = self._base_context(sample_data, "variants")
+        context["page_title"] = "Concerning Genomic Variants"
+        context.update({
+            "extra_info_rows": [
+                {"label": "Flagged Small Variants",
+                 "value": len(sample_data.get("small_variants", [])),
+                 "tooltip": _pipeline_tooltip(snv_stats)},
+                {"label": "Flagged Structural Variants",
+                 "value": len(sample_data.get("structural_variants", [])),
+                 "tooltip": _pipeline_tooltip(sv_stats)},
+            ],
+            "snv_pipeline_stats": snv_stats,
+            "sv_pipeline_stats": sv_stats,
             **self._build_igv_context(igv_data),
-        }
+        })
         return self._write_html_report(template, context, sample_report_dir / "variant-report.html")
 
     def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> list[str]:
@@ -2101,8 +2196,10 @@ class ReportGenerator:
 
         # Use first edit for template (assuming single edit per sample for now)
         if edit_results:
-            context = edit_results[0]
-            context["sample"] = sample_data
+            context = self._base_context(sample_data, "edit-validation")
+            context["page_title"] = "Edit Validation Report"
+            context.update(edit_results[0])
+            context["sample"] = sample_data  # ensure sample_data not overwritten
             context["edit_genbank_path"] = edit_genbank
             context["parent_genbank_path"] = parent_genbank
 
@@ -2135,8 +2232,9 @@ class ReportGenerator:
                 "concerning_count": context.get("concerning_off_target_hits", 0),
             }
         else:
-            context = {
-                "sample": sample_data,
+            context = self._base_context(sample_data, "edit-validation")
+            context["page_title"] = "Edit Validation Report"
+            context.update({
                 "edit_confirmed": False,
                 "on_target_variants": [],
                 "off_target_activity": False,
@@ -2148,7 +2246,7 @@ class ReportGenerator:
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
-            }
+            })
 
         sample_idx = sample_data.get("sample_idx", 0)
         first_edit_info = expect_edit_data.get("edits", [{}])[0].get("edit", {})
@@ -3070,13 +3168,13 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = {
-            "sample": sample_data,
+        context = self._base_context(sample_data, "p53")
+        context["page_title"] = "P53 Pathway Integrity"
+        context.update({
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
-        }
+        })
         output_file = self._write_html_report(template, context, sample_report_dir / "p53-integrity.html")
 
         return {
@@ -3290,46 +3388,18 @@ class ReportGenerator:
         sample_data: dict[str, Any],
         sample_report_dir: Path,
         qc_status: dict[str, str],
-        report_files: list[dict[str, str]],
         p53_report_data: Optional[dict[str, Any]] = None,
         loh_data: Optional[dict[str, Any]] = None,
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
 
-        edit_info = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
-
-        expect_edit_file = sample_data.get("expect_edit")
-        if expect_edit_file:
-            expect_edit_path = self.pipeline_dir / expect_edit_file
-            if expect_edit_path.exists():
-                try:
-                    with open(expect_edit_path) as f:
-                        expect_edit_data = json.load(f)
-
-                    edits = expect_edit_data.get("edits", [])
-                    if edits:
-                        first_edit = edits[0]
-                        edit_info["has_expected_edit"] = True
-                        edit_info["edit_id"] = first_edit.get("id", "N/A")
-
-                        # Calculate edit length
-                        edit_data = first_edit.get("edit", {})
-                        payload_len = len(edit_data.get("payload", ""))
-                        edit_info["edit_length"] = payload_len  # this is expected insert length
-                except Exception as e:
-                    self.logger.warning(f"Error reading expected edit file: {e}")
-
-        context = {
-            "sample": sample_data,
-            "edit_info": edit_info,
+        context = self._base_context(sample_data, "summary")
+        context.update({
             "qc_status": qc_status,
-            "report_files": report_files,
-            "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             "p53_report": p53_report_data,
             "loh_data": loh_data,
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
 
@@ -3481,25 +3551,44 @@ class ReportGenerator:
                     parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
 
         # Calculate parent coverage and copy number for each CNV call
+        difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
             parent_coverage, parent_cn = self._calculate_overlap_coverage(call, parent_cnv_calls)
             call["parent_coverage"] = parent_coverage
             call["parent_copy_number"] = parent_cn
+            # Parent match: same CN and >80% overlap with a parent CNV
+            call["parent_match"] = (
+                parent_cn is not None
+                and parent_cn == call["copy_number"]
+                and parent_coverage >= 80.0
+            )
+            # Difficult mapping: check midpoint of CNV region
+            midpoint = (call["start"] + call["end"]) // 2
+            call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
 
         sample_data["cnv_calls"] = cnv_calls
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = {
-            "sample": sample_data,
+        cnv_summary = sample_data.get("cnv_summary", {})
+        extra_info_rows = []
+        if cnv_summary:
+            extra_info_rows = [
+                {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
+                {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
+                {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
+                {"label": "Total Length Affected", "value": f"{cnv_summary.get('total_bp', 0):,} bp"},
+            ]
+
+        context = self._base_context(sample_data, "cnv")
+        context["page_title"] = "Copy Number Variation Report"
+        context["extra_info_rows"] = extra_info_rows
+        context.update({
             "parent_sample_id": parent_sample_id,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
             "cnv_calls": cnv_calls,
-            "cnv_summary": sample_data.get("cnv_summary", {}),
-            "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "cnv-report.html")
 
@@ -3619,8 +3708,6 @@ class ReportGenerator:
                 sample_data["p53_pathway_variants"] = p53_pathway_variants
                 sample_data["_cached_p53_data"] = p53_data
 
-            # Track generated report files for summary
-            report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
             edit_validation_result = None
             p53_report_result = None
@@ -3639,6 +3726,8 @@ class ReportGenerator:
                     with self.phase_timer.timer(phase_name):
                         if report_config.get("needs_cnv_data"):
                             data = self.extract_cnv_data(sample_idx)
+                            # Carry expect_edit so header navbar shows Edit Validation link
+                            data["expect_edit"] = sample_data.get("expect_edit")
                         else:
                             data = sample_data
 
@@ -3652,37 +3741,15 @@ class ReportGenerator:
                             generated_reports.append(result["report_path"])
                             qc_status = result["qc_status"]
                             edit_validation_result = result
-                            report_files.append(
-                                {
-                                    "name": report_config["name"],
-                                    "description": report_config["description"],
-                                    "path": report_config["filename"],
-                                }
-                            )
                             self.logger.info(f"Generated: {result['report_path']}")
                     elif report_config.get("returns_p53_data"):
                         # P53 integrity report returns dict with report_path and p53 data
                         if result.get("report_path"):
                             generated_reports.append(result["report_path"])
                             p53_report_result = result
-                            report_files.append(
-                                {
-                                    "name": report_config["name"],
-                                    "description": report_config["description"],
-                                    "path": report_config["filename"],
-                                }
-                            )
                             self.logger.info(f"Generated: {result['report_path']}")
                     else:
-                        # Standard report generators return path string
                         generated_reports.append(result)
-                        report_files.append(
-                            {
-                                "name": report_config["name"],
-                                "description": report_config["description"],
-                                "path": report_config["filename"],
-                            }
-                        )
                         self.logger.info(f"Generated: {result}")
 
                 except Exception as e:
@@ -3692,7 +3759,7 @@ class ReportGenerator:
             with self.phase_timer.timer("summary_report"):
                 try:
                     summary_report = self.generate_summary_report(
-                        sample_data, sample_report_dir, qc_status, report_files,
+                        sample_data, sample_report_dir, qc_status,
                         p53_report_data=p53_report_result,
                         loh_data=edit_validation_result.get("loh_data") if edit_validation_result else None,
                     )

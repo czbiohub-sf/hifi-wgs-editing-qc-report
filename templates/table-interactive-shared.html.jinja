@@ -1,0 +1,161 @@
+{# Shared factory for interactive tables: sortable columns, row filters, column show/hide.
+   Usage: initInteractiveTable(tableId, setupFilters [, hiddenDefaults])
+   - tableId: id of the <table> element
+   - setupFilters(ctrl, addFilter): adds filter controls to ctrl, returns shouldShow(row) function
+   - hiddenDefaults: optional array of lowercase column header strings to hide by default
+   Progressively enhanced — table remains fully readable without JS. #}
+<script>
+function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
+	var tbl = document.getElementById(tableId);
+	if (!tbl) return;
+
+	var ths = Array.prototype.slice.call(tbl.querySelectorAll('thead tr:first-child th'));
+	var hiddenCols = {};
+	var sortCol = -1, sortDir = 1;
+
+	var styleEl = document.createElement('style');
+	document.head.appendChild(styleEl);
+
+	function colLabel(th) {
+		var node = th.firstChild;
+		while (node && node.nodeType !== 3) node = node.nextSibling;
+		return node ? node.nodeValue.trim() : th.textContent.trim();
+	}
+
+	function applyColVis() {
+		var rules = [];
+		Object.keys(hiddenCols).forEach(function (i) {
+			if (hiddenCols[i]) {
+				var n = parseInt(i, 10) + 1;
+				rules.push('#' + tableId + ' th:nth-child(' + n + '),#' + tableId + ' td:nth-child(' + n + '){display:none}');
+			}
+		});
+		styleEl.textContent = rules.join('\n');
+	}
+
+	function sortTable(ci) {
+		var tbody = tbl.querySelector('tbody');
+		var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+		rows.sort(function (a, b) {
+			var av = a.cells[ci] ? a.cells[ci].textContent.trim() : '';
+			var bv = b.cells[ci] ? b.cells[ci].textContent.trim() : '';
+			var an = parseFloat(av), bn = parseFloat(bv);
+			if (!isNaN(an) && !isNaN(bn)) return sortDir * (an - bn);
+			return sortDir * av.localeCompare(bv);
+		});
+		for (var i = 0; i < rows.length; i++) tbody.appendChild(rows[i]);
+	}
+
+	function makeIcon(checked) {
+		var ic = document.createElement('span');
+		ic.className = 'cb-icon';
+		ic.setAttribute('aria-hidden', 'true');
+		ic.textContent = checked ? '\u2713' : '+';
+		return ic;
+	}
+
+	// applyFilter declared here so makeCheckFilter callbacks can reference it before assignment
+	var applyFilter;
+
+	function addFilter(labelText, tooltip, defaultChecked, onChange) {
+		var wrap = document.createElement('span');
+		wrap.className = 'tbl-filter-check';
+		var lbl = document.createElement('label');
+		if (tooltip) lbl.title = tooltip;
+		var cb = document.createElement('input');
+		cb.type = 'checkbox';
+		cb.checked = defaultChecked;
+		var icon = makeIcon(defaultChecked);
+		cb.addEventListener('change', function () {
+			icon.textContent = cb.checked ? '\u2713' : '+';
+			onChange(cb.checked);
+			applyFilter();
+		});
+		lbl.appendChild(cb);
+		lbl.appendChild(icon);
+		lbl.appendChild(document.createTextNode(labelText));
+		wrap.appendChild(lbl);
+		return wrap;
+	}
+
+	if (hiddenDefaults) {
+		ths.forEach(function (th, i) {
+			if (hiddenDefaults.indexOf(colLabel(th).toLowerCase()) !== -1) hiddenCols[i] = true;
+		});
+		applyColVis();
+	}
+
+	ths.forEach(function (th, i) {
+		th.title = 'Click to sort';
+		th.addEventListener('click', function () {
+			if (sortCol === i) { sortDir *= -1; } else { sortCol = i; sortDir = 1; }
+			ths.forEach(function (h) { h.classList.remove('sort-asc', 'sort-desc'); });
+			th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
+			sortTable(i);
+		});
+	});
+
+	var wrapper = document.createElement('div');
+	wrapper.className = 'tbl-wrap';
+	var ctrl = document.createElement('div');
+	ctrl.className = 'tbl-controls';
+
+	var countEl = document.createElement('span');
+	countEl.style.cssText = 'font-size:0.875em;color:#555;white-space:nowrap;flex-shrink:0';
+	ctrl.appendChild(countEl);
+
+	var shouldShow = setupFilters(ctrl, addFilter);
+
+	applyFilter = function () {
+		var rows = tbl.querySelectorAll('tbody tr');
+		var shown = 0, total = rows.length;
+		for (var i = 0; i < rows.length; i++) {
+			var show = shouldShow(rows[i]);
+			rows[i].hidden = !show;
+			if (show) shown++;
+		}
+		if (countEl) countEl.textContent = '(Showing ' + shown + '/' + total + ')';
+	};
+
+	var colWrap = document.createElement('div');
+	colWrap.className = 'col-menu-wrap';
+	var colBtn = document.createElement('button');
+	colBtn.className = 'col-menu-btn';
+	colBtn.textContent = 'Columns \u25BE';
+	var menu = document.createElement('div');
+	menu.className = 'col-menu';
+	menu.hidden = true;
+
+	ths.forEach(function (th, i) {
+		var lbl = document.createElement('label');
+		var cb  = document.createElement('input');
+		cb.type = 'checkbox';
+		cb.checked = !hiddenCols[i];
+		var icon = makeIcon(cb.checked);
+		(function (idx) {
+			cb.addEventListener('change', function () {
+				icon.textContent = cb.checked ? '\u2713' : '+';
+				hiddenCols[idx] = !cb.checked; applyColVis();
+			});
+		}(i));
+		lbl.appendChild(cb);
+		lbl.appendChild(icon);
+		lbl.appendChild(document.createTextNode(' ' + colLabel(th)));
+		menu.appendChild(lbl);
+	});
+
+	colBtn.addEventListener('click', function (e) { menu.hidden = !menu.hidden; e.stopPropagation(); });
+	document.addEventListener('click', function () { menu.hidden = true; });
+	menu.addEventListener('click', function (e) { e.stopPropagation(); });
+
+	colWrap.appendChild(colBtn);
+	colWrap.appendChild(menu);
+	ctrl.appendChild(colWrap);
+
+	wrapper.appendChild(ctrl);
+	tbl.parentNode.insertBefore(wrapper, tbl);
+	wrapper.appendChild(tbl);
+
+	applyFilter();
+}
+</script>

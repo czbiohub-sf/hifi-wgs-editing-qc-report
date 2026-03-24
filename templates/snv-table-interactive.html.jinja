@@ -1,291 +1,62 @@
 {# Interactive controls for the small variant table: sortable columns, row filters, column show/hide.
    Requires: <table id="snv-table"> with data-biotype, data-difficult-mapping, data-depth, data-impact on <tr> rows.
    Progressively enhanced — table remains fully readable without JS. #}
+{% include 'table-interactive-shared.html.jinja' %}
 <style>
-	.tbl-wrap { width: max-content; max-width: 100%; }
-	.tbl-wrap #snv-table { margin-top: 2px; }
-	.tbl-controls {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		margin-bottom: 4px;
-		width: 100%;
-		box-sizing: border-box;
-	}
-	.tbl-filter-check { display: contents; }
-	.tbl-filter-check label {
-		display: inline-flex; align-items: center; gap: 5px;
-		padding: 3px 10px 3px 8px;
-		border: 1.5px solid #aaa;
-		border-radius: 999px;
-		font-size: 0.875em; cursor: pointer; white-space: nowrap;
-		color: #555;
-		background: transparent;
-		transition: background 0.12s, border-color 0.12s, color 0.12s;
-		user-select: none;
-	}
-	.tbl-filter-check input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
-	.tbl-filter-check .cb-icon { font-style: normal; }
-	.tbl-filter-check label:has(input[type=checkbox]:checked) {
-		background: #3a7cbf;
-		border-color: #2c62a0;
-		color: #fff;
-	}
-	.tbl-filter-check label:has(input[type=checkbox]:focus-visible) {
-		outline: 2px solid #3a7cbf;
-		outline-offset: 2px;
-	}
-	.col-menu-wrap { margin-left: auto; position: relative; }
-	.col-menu-btn {
-		padding: 3px 10px;
-		border: 1px solid #aaa;
-		border-radius: 3px;
-		background: #f5f5f5;
-		cursor: pointer;
-		font-size: 0.875em;
-		white-space: nowrap;
-	}
-	.col-menu {
-		position: absolute;
-		right: 0;
-		top: 100%;
-		background: #fff;
-		border: 1px solid #aaa;
-		border-radius: 3px;
-		padding: 8px 10px;
-		z-index: 1000;
-		min-width: 170px;
-		box-shadow: 0 2px 6px rgba(0,0,0,.18);
-	}
-	.col-menu label {
-		display: inline-flex; align-items: center; gap: 5px;
-		padding: 3px 10px 3px 8px;
-		border: 1.5px solid #aaa;
-		border-radius: 999px;
-		cursor: pointer; font-size: 0.875em; white-space: nowrap;
-		color: #555;
-		background: transparent;
-		transition: background 0.12s, border-color 0.12s, color 0.12s;
-		user-select: none;
-		margin: 2px 0;
-	}
-	.col-menu input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
-	.col-menu label:has(input[type=checkbox]:checked) {
-		background: #3a7cbf;
-		border-color: #2c62a0;
-		color: #fff;
-	}
-	.col-menu label:has(input[type=checkbox]:focus-visible) {
-		outline: 2px solid #3a7cbf;
-		outline-offset: 2px;
-	}
 	#snv-table th { cursor: pointer; user-select: none; }
 	#snv-table th.sort-asc::after  { content: ' \2191'; }
 	#snv-table th.sort-desc::after { content: ' \2193'; }
 	#snv-table tr[data-biotype*="pseudogene"] td { background-color: #f2f2f2; color: #666; }
 	#snv-table tr[data-difficult-mapping="true"] td { background-color: #fff3cd; }
-	@media print { .tbl-controls { display: none; } }
 </style>
 <script>
 (function () {
+	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class', 'gq'];
+	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowDepth = false, showLowGQ = false;
+
 	var tbl = document.getElementById('snv-table');
 	if (!tbl) return;
 
-	var ths = Array.prototype.slice.call(tbl.querySelectorAll('thead tr:first-child th'));
-	var hiddenCols = {};
-	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class', 'gq'];
-	var sortCol = -1, sortDir = 1;
-	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowDepth = false, showLowGQ = false;
-
-	// Dynamic stylesheet for column visibility
-	var styleEl = document.createElement('style');
-	document.head.appendChild(styleEl);
-
-	function colLabel(th) {
-		// First text node only, ignoring tooltip button children
-		var node = th.firstChild;
-		while (node && node.nodeType !== 3) node = node.nextSibling;
-		return node ? node.nodeValue.toLowerCase().trim() : th.textContent.toLowerCase().trim();
-	}
-
-	function applyColVis() {
-		var rules = [];
-		Object.keys(hiddenCols).forEach(function (i) {
-			if (hiddenCols[i]) {
-				var n = parseInt(i, 10) + 1;
-				rules.push('#snv-table th:nth-child(' + n + '),#snv-table td:nth-child(' + n + '){display:none}');
-			}
-		});
-		styleEl.textContent = rules.join('\n');
-	}
-
-	var countEl = null;
-
-	function applyFilter() {
-		var rows = tbl.querySelectorAll('tbody tr');
-		var shown = 0, total = 0;
-		for (var i = 0; i < rows.length; i++) {
-			var row   = rows[i];
-			var bio   = (row.getAttribute('data-biotype') || '').toLowerCase();
-			var diff  = row.getAttribute('data-difficult-mapping') === 'true';
-			var depth = parseFloat(row.getAttribute('data-depth') || '');
+	// SNV filter has custom count logic (skip placeholder rows without data-impact)
+	// so we wrap initInteractiveTable with a patched countEl update after the fact.
+	initInteractiveTable('snv-table', function (ctrl, addFilter) {
+		ctrl.appendChild(addFilter(
+			'Always show HIGH impact', null,
+			showHighImpact, function (v) { showHighImpact = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show difficult mapping',
+			'Show variants in GIAB low-mappability or segmental duplication regions',
+			showDifficult, function (v) { showDifficult = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show \u003c20x depth',
+			'Show variants with read depth below 20\u00d7 (more likely to be false positives)',
+			showLowDepth, function (v) { showLowDepth = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show pseudogenes', null,
+			showPseudo, function (v) { showPseudo = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show GQ \u003c 20',
+			'Show variants with genotype quality below 20 (lower confidence genotype calls)',
+			showLowGQ, function (v) { showLowGQ = v; }
+		));
+		return function (row) {
+			var bio    = (row.getAttribute('data-biotype') || '').toLowerCase();
+			var diff   = row.getAttribute('data-difficult-mapping') === 'true';
+			var depth  = parseFloat(row.getAttribute('data-depth') || '');
 			var impact = (row.getAttribute('data-impact') || '').toUpperCase();
-			var gqRaw = row.getAttribute('data-gq') || '';
-			var gq = gqRaw !== '' ? parseFloat(gqRaw) : NaN;
-			var isPseudo   = bio.indexOf('pseudogene') !== -1;
-			var isDiff     = diff;
-			var isLowDepth = !isNaN(depth) && depth < 20;
-			var isLowGQ   = !isNaN(gq) && gq < 20;
-			var isHigh     = impact === 'HIGH';
-			// A row is shown if it passes all active show-filters.
-			// showHighImpact: always show HIGH impact rows regardless of other filters.
-			var show = (!isPseudo   || showPseudo)
-			        && (!isDiff     || showDifficult)
-			        && (!isLowDepth || showLowDepth)
-			        && (!isLowGQ   || showLowGQ);
-			if (showHighImpact && isHigh) show = true;
-			// Only count rows that have filterable data attributes (not the "no variants" placeholder row)
-			if (row.hasAttribute('data-impact')) {
-				total++;
-				if (show) shown++;
-			}
-			row.hidden = !show;
-		}
-		if (countEl) countEl.textContent = '(Showing ' + shown + '/' + total + ')';
-	}
-
-	function sortTable(ci) {
-		var tbody = tbl.querySelector('tbody');
-		var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
-		rows.sort(function (a, b) {
-			var av = a.cells[ci] ? a.cells[ci].textContent.trim() : '';
-			var bv = b.cells[ci] ? b.cells[ci].textContent.trim() : '';
-			var an = parseFloat(av), bn = parseFloat(bv);
-			if (!isNaN(an) && !isNaN(bn)) return sortDir * (an - bn);
-			return sortDir * av.localeCompare(bv);
-		});
-		for (var i = 0; i < rows.length; i++) tbody.appendChild(rows[i]);
-	}
-
-	// Default hidden columns
-	ths.forEach(function (th, i) {
-		if (HIDDEN_DEFAULT.indexOf(colLabel(th)) !== -1) hiddenCols[i] = true;
-	});
-	applyColVis();
-
-	// Sortable headers
-	ths.forEach(function (th, i) {
-		th.title = 'Click to sort';
-		th.addEventListener('click', function () {
-			if (sortCol === i) { sortDir *= -1; } else { sortCol = i; sortDir = 1; }
-			ths.forEach(function (h) { h.classList.remove('sort-asc', 'sort-desc'); });
-			th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
-			sortTable(i);
-		});
-	});
-
-	function makeIcon(checked) {
-		var ic = document.createElement('span');
-		ic.className = 'cb-icon';
-		ic.setAttribute('aria-hidden', 'true');
-		ic.textContent = checked ? '\u2713' : '+';
-		return ic;
-	}
-
-	function makeCheckFilter(labelText, tooltip, defaultChecked, onChange) {
-		var wrap = document.createElement('span');
-		wrap.className = 'tbl-filter-check';
-		var lbl = document.createElement('label');
-		if (tooltip) lbl.title = tooltip;
-		var cb = document.createElement('input');
-		cb.type = 'checkbox';
-		cb.checked = defaultChecked;
-		var icon = makeIcon(defaultChecked);
-		cb.addEventListener('change', function () {
-			icon.textContent = cb.checked ? '\u2713' : '+';
-			onChange(cb.checked); applyFilter();
-		});
-		lbl.appendChild(cb);
-		lbl.appendChild(icon);
-		lbl.appendChild(document.createTextNode(labelText));
-		wrap.appendChild(lbl);
-		return wrap;
-	}
-
-	// Controls bar — inside a width-matched wrapper
-	var wrapper = document.createElement('div');
-	wrapper.className = 'tbl-wrap';
-	var ctrl = document.createElement('div');
-	ctrl.className = 'tbl-controls';
-
-	countEl = document.createElement('span');
-	countEl.style.cssText = 'font-size:0.875em;color:#555;white-space:nowrap;flex-shrink:0';
-	ctrl.appendChild(countEl);
-
-	ctrl.appendChild(makeCheckFilter(
-		'Always show HIGH impact', null,
-		showHighImpact, function (v) { showHighImpact = v; }
-	));
-	ctrl.appendChild(makeCheckFilter(
-		'Show difficult mapping',
-		'Show variants in GIAB low-mappability or segmental duplication regions',
-		showDifficult, function (v) { showDifficult = v; }
-	));
-	ctrl.appendChild(makeCheckFilter(
-		'Show \u003c20x depth',
-		'Show variants with read depth below 20\u00d7 (more likely to be false positives)',
-		showLowDepth, function (v) { showLowDepth = v; }
-	));
-	ctrl.appendChild(makeCheckFilter(
-		'Show pseudogenes', null,
-		showPseudo, function (v) { showPseudo = v; }
-	));
-	ctrl.appendChild(makeCheckFilter(
-		'Show GQ \u003c 20',
-		'Show variants with genotype quality below 20 (lower confidence genotype calls)',
-		showLowGQ, function (v) { showLowGQ = v; }
-	));
-
-	// Column visibility dropdown
-	var colWrap = document.createElement('div');
-	colWrap.className = 'col-menu-wrap';
-	var colBtn = document.createElement('button');
-	colBtn.className = 'col-menu-btn';
-	colBtn.textContent = 'Columns \u25BE';
-	var menu = document.createElement('div');
-	menu.className = 'col-menu';
-	menu.hidden = true;
-
-	ths.forEach(function (th, i) {
-		var lbl  = document.createElement('label');
-		var cb   = document.createElement('input');
-		cb.type  = 'checkbox';
-		cb.checked = !hiddenCols[i];
-		var icon = makeIcon(cb.checked);
-		(function (idx) {
-			cb.addEventListener('change', function () {
-				icon.textContent = cb.checked ? '\u2713' : '+';
-				hiddenCols[idx] = !cb.checked; applyColVis();
-			});
-		}(i));
-		lbl.appendChild(cb);
-		lbl.appendChild(icon);
-		lbl.appendChild(document.createTextNode(' ' + colLabel(th)));
-		menu.appendChild(lbl);
-	});
-
-	colBtn.addEventListener('click', function (e) { menu.hidden = !menu.hidden; e.stopPropagation(); });
-	document.addEventListener('click', function () { menu.hidden = true; });
-	menu.addEventListener('click', function (e) { e.stopPropagation(); });
-
-	colWrap.appendChild(colBtn);
-	colWrap.appendChild(menu);
-	ctrl.appendChild(colWrap);
-
-	wrapper.appendChild(ctrl);
-	tbl.parentNode.insertBefore(wrapper, tbl);
-	wrapper.appendChild(tbl);
-
-	applyFilter();
+			var gqRaw  = row.getAttribute('data-gq') || '';
+			var gq     = gqRaw !== '' ? parseFloat(gqRaw) : NaN;
+			var show = (bio.indexOf('pseudogene') === -1 || showPseudo)
+			        && (!diff                             || showDifficult)
+			        && (isNaN(depth) || depth >= 20       || showLowDepth)
+			        && (isNaN(gq)   || gq >= 20           || showLowGQ);
+			if (showHighImpact && impact === 'HIGH') show = true;
+			return show;
+		};
+	}, HIDDEN_DEFAULT);
 }());
 </script>

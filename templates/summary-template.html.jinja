@@ -3,132 +3,89 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
-	<style>
-		/* Summary page: tighter heading/table spacing */
-		article#summary h2,
-		article#summary h3 {
-			margin-top: 14px;
-			margin-bottom: 4px;
-		}
-		article#summary section:first-child h1 {
-			margin-top: 0;
-		}
-		article#summary table {
-			margin: 4px 0 12px 0;
-			max-width: 100%;
-			width: max-content;
-		}
-		article#summary th,
-		article#summary td {
-			max-width: none;
-		}
-		article#summary p {
-			margin: 4px 0;
-		}
-	</style>
+	{% include 'header-info.html.jinja' %}
 
-	<article id="summary">
-		<section id="title">
-			<h1>Whole Genome Sequencing-Based Genome Integrity and CRISPR Edit Report</h1>
-			<p><strong>Report Generated:</strong> {{ generation_date }}</p>
-		</section>
-
-		{% if show_parent_warning %}
-		<div class="warning-box">
-			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
-			<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample. Specifically, small, structural, and copy number variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
-		</div>
-		{% endif %}
-
-		<section id="sample-info">
-			<table>
-				<tr>
-					<th>Sample ID</th>
-					<td>{{ sample.sample_id }}</td>
-				</tr>
-				{% if sample.father_id %}
-				<tr>
-					<th>Parent Cell Line</th>
-					<td>{{ sample.father_id }}</td>
-				</tr>
-				{% endif %}
-				<tr>
-					<th>Sex</th>
-					<td>{{ sample.sex | default('N/A') }}</td>
-				</tr>
-				{% if edit_info.edit_id %}
-				<tr>
-					<th>Expected CRISPR Edit</th>
-					<td>{{ edit_info.edit_id }}</td>
-				</tr>
-				<tr>
-					<th>Expected Edit Length</th>
-					<td>{{ edit_info.edit_length }} bp</td>
-				</tr>
-				{% endif %}
+	<div class="tile-grid">
+			<div class="tile">
+			<h3>Read QC</h3>
+			<table class="info-table">
 				<tr>
 					<th>Sequencing Depth</th>
-					<td>{{ sample.mean_depth | default('N/A') }}x</td>
+					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}x</td>
 				</tr>
 				<tr>
-					<th>Median Read Length (bp)</th>
+					<th>Median Read Length</th>
 					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}</td>
 				</tr>
+				<tr>
+					<th>Median Read Quality</th>
+					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}</td>
+				</tr>
 			</table>
-		</section>
+			<a class="tile-link" href="read-qc.html">More details &#x25B8;</a>
+		</div>
 
 		{% if edit_info.has_expected_edit %}
-		<section id="qc-status">
+			<div class="tile">
 			<h3>On-Target Edit QC</h3>
 			{% set ot = qc_status.on_target %}
 			{% if ot is mapping %}
 				{% if ot.multiple_variants_found %}
-				<p class="result-warning">⚠ Multiple variants found at target site</p>
+				<p class="result-warning">&#x26A0; Multiple variants found at target site</p>
 				{% endif %}
 				{% if ot.reads_covering == 0 %}
 				<p>No reads sufficiently covering edit site assessed.</p>
 				{% else %}
-				<p>Out of <strong>{{ ot.reads_covering }}</strong> reads sufficiently covering <a href="edit-validation.html#on-targets">edit site</a>:</p>
+				<p>Out of <strong>{{ ot.reads_covering }}</strong> informative reads:</p>
 				{% set max_count = [ot.faithful_count, ot.no_edit_count, ot.misintegration_count] | max %}
-				<table>
+				<table class="info-table">
 					<tr {% if ot.faithful_count == max_count %}class="val-good"{% endif %}>
-						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%
-						<td>faithful integration
-						<td>{% if ot.faithful_count == max_count %}<strong>{{ ot.faithful_count }}</strong>{% else %}{{ ot.faithful_count }}{% endif %} reads
+						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%</td>
+						<td>faithful integration</td>
+						<td>{{ ot.faithful_count }}</td>
+					</tr>
 					<tr {% if ot.no_edit_count == max_count %}class="val-bad"{% endif %}>
-						<td>{{ ot.no_edit_pct if ot.no_edit_pct is not none else 'N/A' }}%
-						<td>no-edit / wild type
-						<td>{% if ot.no_edit_count == max_count %}<strong>{{ ot.no_edit_count }}</strong>{% else %}{{ ot.no_edit_count }}{% endif %} reads
+						<td>{{ ot.no_edit_pct if ot.no_edit_pct is not none else 'N/A' }}%</td>
+						<td>no-edit / wild type</td>
+						<td>{{ ot.no_edit_count }}</td>
+					</tr>
 					<tr {% if ot.misintegration_count == max_count %}class="val-bad"{% endif %}>
-						<td>{{ ot.misintegration_pct if ot.misintegration_pct is not none else 'N/A' }}%
-						<td>possible misintegration
-						<td>{% if ot.misintegration_count == max_count %}<strong>{{ ot.misintegration_count }}</strong>{% else %}{{ ot.misintegration_count }}{% endif %} reads
+						<td>{{ ot.misintegration_pct if ot.misintegration_pct is not none else 'N/A' }}%</td>
+						<td>possible misintegration</td>
+						<td>{{ ot.misintegration_count }}</td>
+					</tr>
 				</table>
 				{% if ot.inconclusive > 0 %}
-				<p>{{ ot.inconclusive }} additional inconclusive reads excluded from denominator.</p>
+				<p class="text-note">{{ ot.inconclusive }} inconclusive reads excluded.</p>
 				{% endif %}
 				{% endif %}
 			{% else %}
 			<p>{{ ot }}</p>
 			{% endif %}
+			<a class="tile-link" href="edit-validation.html#on-targets">More details &#x25B8;</a>
+		</div>
 
-			<h3>Off-Target Activity QC</h3>
+			<div class="tile">
+			<h3>Off-Target Activity</h3>
 			{% set oft = qc_status.off_target %}
 			{% if oft is mapping %}
 				{% if oft.sites_checked == 0 %}
 				<p>No off-target sites checked.</p>
 				{% else %}
-				<p>Out of <strong>{{ oft.sites_checked }}</strong> <a href="edit-validation.html#off-target-report">off-target sites</a> checked:
-				{{ oft.total_variants }} variant(s) found,
-				<strong>{{ oft.concerning_count }} variant(s) likely concerning</strong></p>
+				<p><strong>{{ oft.sites_checked }}</strong> sites checked</p>
+				<p>{{ oft.total_variants }} variant(s) found</p>
+				<p><strong>{{ oft.concerning_count }}</strong> likely concerning</p>
 				{% endif %}
 			{% else %}
 			<p>{{ oft }}</p>
 			{% endif %}
+			<a class="tile-link" href="edit-validation.html#off-target-report">More details &#x25B8;</a>
+		</div>
 
-			{% if loh_data %}
-			<h3>Loss-of-Heterozygosity Check</h3>
-			<table>
+		{% if loh_data %}
+			<div class="tile">
+			<h3>Loss-of-Heterozygosity</h3>
+			<table class="info-table">
 				<tr>
 					<th>Upstream het intact</th>
 					<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }} ({{ loh_data.upstream_pct }}%)</td>
@@ -138,56 +95,37 @@
 					<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }} ({{ loh_data.downstream_pct }}%)</td>
 				</tr>
 			</table>
-			{% endif %}
-		</section>
+			<a class="tile-link" href="edit-validation.html#loh-check">More details &#x25B8;</a>
+		</div>
+		{% endif %}
 		{% endif %}
 
 		{% if p53_report %}
-		<section id="p53-integrity-status">
-			<h2>P53 Integrity</h2>
+			<div class="tile">
+			<h3>P53 Integrity</h3>
 			{% set p53 = p53_report.p53_data %}
 			{% set lof = p53_report.tp53_lof_data %}
 			{% set ns = namespace(total_gene_variants=0) %}
 			{% for gene in p53.gene_results %}
 				{% set ns.total_gene_variants = ns.total_gene_variants + (gene.small_variants | length) + (gene.sv_variants | length) %}
 			{% endfor %}
-			<table>
+			<table class="info-table">
 				<tr>
-					<th>Variants found in P53 pathway core/regulators</th>
-					<td style="text-align: right" class="{{ p53.status_class }}"><a href="p53-integrity.html#p53-pathway">{{ ns.total_gene_variants }}</a></td>
+					<th>P53 Pathway Variants</th>
+					<td class="{{ p53.status_class }}">{{ ns.total_gene_variants }}</td>
 				</tr>
 				<tr>
-					<th>Flagged TP53 Loss of Function Mutations</th>
+					<th>TP53 Loss of Function Flagged</th>
 					{% if not lof.db_available %}
 					<td>Database unavailable</td>
 					{% else %}
 					{% set lof_count = lof.flagged_variants | length %}
-					{% if lof_count > 0 %}
-					<td style="text-align: right" class="val-bad"><a href="p53-integrity.html#tp53-lof"><strong>{{ lof_count }}</strong></a></td>
-					{% else %}
-					<td style="text-align: right"><a href="p53-integrity.html#tp53-lof">0</a></td>
-					{% endif %}
+					<td {% if lof_count > 0 %}class="val-bad"{% endif %}>{{ lof_count }}</td>
 					{% endif %}
 				</tr>
 			</table>
-		</section>
+			<a class="tile-link" href="p53-integrity.html">More details &#x25B8;</a>
+		</div>
 		{% endif %}
-
-		<section id="report-files">
-			<h2>Included Detailed Reports</h2>
-			<table class="sticky-headers">
-				<tr>
-					<th>Report</th>
-					<th>Description</th>
-					<th>File</th>
-				</tr>
-				{% for report in report_files %}
-				<tr>
-					<td><strong>{{ report.name }}</strong></td>
-					<td>{{ report.description }}</td>
-					<td><a href="{{ report.path }}">{{ report.path }}</a></td>
-				</tr>
-				{% endfor %}
-			</table>
-		</section>
-	</article>
+	</div>
+</article>

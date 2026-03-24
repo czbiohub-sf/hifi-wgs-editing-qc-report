@@ -1,42 +1,87 @@
 {# Base stylesheet for WGS QC Report templates #}
 {# Include this in all report templates with: {% include 'base-styles.html.jinja' %} #}
 <style>
-	section {
+	/* Reset & Typography */
+	*, *::before, *::after { box-sizing: border-box; }
+	html { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.5; color: #1a1a1a; }
+	body { margin: 0; padding: 0; }
+
+	/* Page Layout */
+	article { max-width: 1300px; margin: 0 auto; padding: 0 20px 40px; }
+	article > h1 { margin: 12px 0 4px; }
+
+	section p { white-space: pre-line; }
+
+	/* Navbar */
+	nav.site-nav {
+		background: #fff;
+		border-bottom: 1px solid #e0e0e0;
+		padding: 0 20px;
+	}
+	nav.site-nav ul {
+		max-width: 1300px;
+		margin: 0 auto;
+		padding: 0;
+		list-style: none;
 		display: flex;
-		flex-direction: column;
-		align-items: center;
+		gap: 0;
+		overflow-x: auto;
 	}
-	section p {
-		white-space: pre-line;
+	nav.site-nav a {
+		display: block;
+		padding: 4px 14px;
+		text-decoration: none;
+		color: #555;
+		font-size: 0.85em;
+		font-weight: 500;
+		white-space: nowrap;
+		border-bottom: 2px solid transparent;
 	}
-	.result-good {
-		color: #155724;
-	}
-	.result-bad {
-		color: #721c24;
-	}
-	.result-warning {
-		color: #856404;
+	nav.site-nav a:hover { color: #1a1a1a; }
+	nav.site-nav a.active {
+		color: #1a1a1a;
+		border-bottom-color: #2563eb;
+		font-weight: 600;
 	}
 
-	/* table styling */
-	td.val-good, tr.val-good td, span.val-good {
-		background-color: #d4edda;
+	/* Info Table (header) */
+	table.info-table {
+		border-collapse: collapse;
+		margin: 8px 0;
+		width: 100%;
 	}
-	td.val-caution, tr.val-caution td, span.val-caution {
-		background-color: #fff3cd;
-	}
-	td.val-bad, tr.val-bad td, span.val-bad {
-		background-color: #f8d7da;
-	}
-	table tr {
+	table.info-table th,
+	table.info-table td {
+		border: none;
+		border-bottom: 1px solid #eee;
+		padding: 3px 12px 3px 0;
+		max-width: none;
 		text-align: left;
 	}
+	table.info-table th {
+		background: none;
+		font-weight: 600;
+		white-space: nowrap;
+		color: #555;
+		width: 1%;
+	}
+
+	/* QC color classes */
+	.result-good { color: #155724; }
+	.result-bad { color: #721c24; }
+	.result-warning { color: #856404; }
+
+	td.val-good, tr.val-good td, span.val-good { background-color: #d4edda; }
+	td.val-caution, tr.val-caution td, span.val-caution { background-color: #fff3cd; }
+	td.val-bad, tr.val-bad td, span.val-bad { background-color: #f8d7da; }
+
+	/* Data Tables */
 	table {
 		border-collapse: collapse;
 		margin: 20px 0;
 		white-space: initial;
 	}
+	table tr { text-align: left; }
 	th, td {
 		border: 1px solid #ddd;
 		padding: 8px;
@@ -52,7 +97,6 @@
 		background-color: #f2f2f2;
 		text-align: left;
 	}
-	/* Sticky headers for data tables (use .sticky-headers class on table elements) */
 	table.sticky-headers th {
 		position: sticky;
 		z-index: 100;
@@ -66,11 +110,50 @@
 		height: auto;
 	}
 
-	.plot-ctn {
-		page-break-inside: avoid;
+	.plot-ctn { page-break-inside: avoid; }
+
+	/* Tile Grid */
+	.tile-grid {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+		margin: 16px 0;
+	}
+	.tile {
+		flex: 1 1 337px;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		border: 1px solid #e0e0e0;
+		border-radius: 8px;
+		padding: 16px 20px;
+		background: #fff;
+		box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+	}
+	.tile h3 {
+		margin: 0 0 10px 0;
+		font-size: 1em;
+		font-weight: 600;
+		color: #444;
+	}
+	.tile table {
+		margin: 8px 0;
+	}
+	.tile .tile-link {
+		display: block;
+		margin-top: auto;
+		padding-top: 8px;
+		font-size: 0.85em;
+		color: #2563eb;
+		text-decoration: none;
+		text-align: right;
+	}
+	.tile .tile-link:hover { text-decoration: underline; }
+	.tile-wide {
+		flex-basis: 100%;
 	}
 
-	/* Warning box styling */
+	/* Warning Box */
 	.warning-box {
 		background-color: #fff3cd;
 		border: 2px solid #ffc107;
@@ -79,12 +162,9 @@
 		margin: 20px 0;
 		color: #856404;
 	}
-	.warning-box strong {
-		display: block;
-		margin-bottom: 8px;
-	}
+	.warning-box strong { display: block; margin-bottom: 8px; }
 
-	/* Tooltip styling */
+	/* Tooltips */
 	[role=tooltip] {
 		display: none;
 		position: absolute;
@@ -93,6 +173,7 @@
 		padding: 5px;
 		z-index: 200;
 		min-width: 20ch;
+		white-space: pre-line;
 	}
 	button.tipbtn {
 		background: none;
@@ -109,22 +190,17 @@
 		display: block;
 	}
 
-	/* Tabbed content styling */
+	/* Tabbed Content */
 	.tabs {
 		display: block;
 		list-style: none;
 		margin: 0;
 		padding: 0;
 		width: 100%;
-		font-family: sans-serif;
 		white-space: initial;
 	}
-	.tabs li {
-		display: inline-block;
-	}
-	.tabs input[type="radio"] {
-		display: none;
-	}
+	.tabs li { display: inline-block; }
+	.tabs input[type="radio"] { display: none; }
 	.tabs label {
 		display: block;
 		cursor: pointer;
@@ -156,53 +232,137 @@
 		overflow: visible;
 	}
 
-	/* Table of contents */
-	nav#toc {
-		border: 1px solid #ddd;
-		border-radius: 5px;
-		background: white;
-		padding: 8px 15px;
-		display: inline-block;
-	}
-	nav#toc h2 {
-		margin: 8px 0;
-		font-size: 1em;
-	}
-	nav#toc ul {
-		margin: 4px 0;
-		padding-left: 20px;
-	}
-	nav#toc li {
-		margin: 4px 0;
+	/* Divider */
+	hr.section-divider {
+		border: none;
+		border-top: 1px solid #e0e0e0;
+		margin: 20px 0;
 	}
 
+	/* Text Note */
+	.text-note { font-size: 0.85em; color: #666; }
+
+	/* Gene Section (P53 page) */
+	.gene-section { margin-bottom: 20px; }
+	.gene-section h3 { margin-bottom: 5px; }
+	details { margin-top: 8px; }
+	details summary { cursor: pointer; font-weight: bold; padding: 5px 0; }
+	details table { margin-top: 8px; }
+
+	/* Interactive Table Controls */
+	.tbl-wrap { width: max-content; max-width: 100%; }
+	.tbl-wrap table { margin-top: 2px; }
+	.tbl-controls {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 4px;
+		width: 100%;
+		box-sizing: border-box;
+		flex-wrap: wrap;
+	}
+	.tbl-filter-check { display: contents; }
+	.tbl-filter-check label {
+		display: inline-flex; align-items: center; gap: 5px;
+		padding: 3px 10px 3px 8px;
+		border: 1.5px solid #aaa;
+		border-radius: 999px;
+		font-size: 0.875em; cursor: pointer; white-space: nowrap;
+		color: #555;
+		background: transparent;
+		transition: background 0.12s, border-color 0.12s, color 0.12s;
+		user-select: none;
+	}
+	.tbl-filter-check input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+	.tbl-filter-check .cb-icon { font-style: normal; }
+	.tbl-filter-check label:has(input[type=checkbox]:checked) {
+		background: #3a7cbf;
+		border-color: #2c62a0;
+		color: #fff;
+	}
+	.tbl-filter-check label:has(input[type=checkbox]:focus-visible) {
+		outline: 2px solid #3a7cbf;
+		outline-offset: 2px;
+	}
+	.col-menu-wrap { margin-left: auto; position: relative; }
+	.col-menu-btn {
+		padding: 3px 10px;
+		border: 1px solid #aaa;
+		border-radius: 3px;
+		background: #f5f5f5;
+		cursor: pointer;
+		font-size: 0.875em;
+		white-space: nowrap;
+	}
+	.col-menu {
+		position: absolute;
+		right: 0;
+		top: 100%;
+		background: #fff;
+		border: 1px solid #aaa;
+		border-radius: 3px;
+		padding: 8px 10px;
+		z-index: 1000;
+		min-width: 170px;
+		box-shadow: 0 2px 6px rgba(0,0,0,.18);
+	}
+	.col-menu label {
+		display: inline-flex; align-items: center; gap: 5px;
+		padding: 3px 10px 3px 8px;
+		border: 1.5px solid #aaa;
+		border-radius: 999px;
+		cursor: pointer; font-size: 0.875em; white-space: nowrap;
+		color: #555;
+		background: transparent;
+		transition: background 0.12s, border-color 0.12s, color 0.12s;
+		user-select: none;
+		margin: 2px 0;
+	}
+	.col-menu input[type=checkbox] { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+	.col-menu label:has(input[type=checkbox]:checked) {
+		background: #3a7cbf;
+		border-color: #2c62a0;
+		color: #fff;
+	}
+	.col-menu label:has(input[type=checkbox]:focus-visible) {
+		outline: 2px solid #3a7cbf;
+		outline-offset: 2px;
+	}
+
+	/* Print */
 	@media print {
-		#header,
-		#footer,
-		#nav,
-		nav#toc {
+		nav.site-nav {
 			display: none !important;
+		}
+		#header, #footer, #nav, nav#toc {
+			display: none !important;
+		}
+		article {
+			max-width: none;
+			padding: 0;
 		}
 		section {
 			page-break-inside: avoid;
 			page-break-after: always;
 		}
-		.plot-ctn {
+		.plot-ctn { page-break-inside: avoid; }
+		.tipbtn, details { display: none; }
+		.tbl-controls { display: none; }
+		[role=tooltip] { display: none; }
+		tbody { break-before: auto; }
+		tr { break-inside: avoid; break-after: auto; }
+
+		/* Hide IGV View column in print */
+		.igv-view-col, td:has(> .igv-view-btn) { display: none !important; }
+
+		/* Tiles: flatten for print */
+		.tile-grid { display: block; }
+		.tile {
+			box-shadow: none;
+			border-radius: 0;
+			border: 1px solid #ccc;
+			margin-bottom: 12px;
 			page-break-inside: avoid;
-		}
-		.tipbtn,
-		details {
-			display: none;
-		}
-		[role=tooltip] {
-			display: none;
-		}
-		tbody {
-			break-before: auto;
-		}
-		tr {
-			break-inside: avoid;
-			break-after: auto;
 		}
 
 		/* Always show tab content in print */
@@ -210,9 +370,7 @@
 			display: table;
 			break-after: page;
 		}
-		.tabs label {
-			border: none;
-		}
+		.tabs label { border: none; }
 		.tabs .tab-content {
 			display: block;
 			position: initial;
@@ -225,5 +383,11 @@
 			display: block;
 			content-visibility: visible;
 		}
+	}
+
+	/* Responsive */
+	@media (max-width: 600px) {
+		.tile { flex-basis: 100%; }
+		nav.site-nav a { padding: 8px 10px; font-size: 0.8em; }
 	}
 </style>
