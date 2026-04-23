@@ -102,7 +102,7 @@
 							<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele</p></th>
 							<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database</p></th>
 							<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database</p></th>
-							<th>Genotype</th>
+							<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p></th>
 							<th>Depth</th>
 							<th>VAF</th>
 							<th>Exp. met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of experimentally-validated criteria met (of 4)</p></th>
@@ -235,7 +235,7 @@
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p></th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.small_variants %}
@@ -263,7 +263,7 @@
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p></th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.sv_variants %}
@@ -512,7 +512,7 @@
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p></th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.small_variants %}
@@ -540,7 +540,7 @@
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p></th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.sv_variants %}
