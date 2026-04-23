@@ -216,7 +216,16 @@ class ReportGenerator:
 
     def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Extract edit info from expected edit file for a sample."""
-        edit_info: dict[str, Any] = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
+        edit_info: dict[str, Any] = {
+            "has_expected_edit": False,
+            "edit_id": "N/A",
+            "edit_length": 0,
+            "edit_type": "",
+            "target_symbol": "",
+            "target_chr": "",
+            "target_start": "",
+            "target_end": "",
+        }
         expect_edit_file = sample_data.get("expect_edit")
         if expect_edit_file:
             expect_edit_path = self.pipeline_dir / expect_edit_file
@@ -231,6 +240,12 @@ class ReportGenerator:
                         edit_info["edit_id"] = first_edit.get("id", "N/A")
                         edit_data = first_edit.get("edit", {})
                         edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                        edit_info["edit_type"] = edit_data.get("type", "")
+                        target = first_edit.get("target", {})
+                        edit_info["target_symbol"] = target.get("symbol", "")
+                        edit_info["target_chr"] = target.get("chr", "")
+                        edit_info["target_start"] = target.get("start", "")
+                        edit_info["target_end"] = target.get("end", "")
                 except Exception as e:
                     self.logger.warning(f"Error reading expected edit file: {e}")
         return edit_info
@@ -256,7 +271,7 @@ class ReportGenerator:
 
         thresholds = THRESHOLDS[metric]
         if value >= thresholds["good"]:
-            return "val-good"
+            return ""
         elif value >= thresholds["caution"]:
             return "val-caution"
         else:
@@ -538,9 +553,47 @@ class ReportGenerator:
         idx = bisect.bisect_right(starts, pos) - 1
         return idx >= 0 and ends[idx] >= pos
 
+    def _load_parent_genotypes(self, vcf_path: str) -> dict:
+        """Build a lookup dict of parent genotypes from INFO fields of a parent-annotated VCF.
+
+        The VCF is expected to have INFO/parent_GT, INFO/parent_AD, INFO/parent_AC fields
+        (annotated by the pipeline from the parent sample's genotype).
+        Returns dict keyed by (CHROM, POS, REF, ALT).
+        """
+        if not file_exists(vcf_path):
+            return {}
+        try:
+            import subprocess as _sp
+            result = _sp.run(
+                ["bcftools", "query", "-f",
+                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\n",
+                 vcf_path],
+                capture_output=True, text=True, timeout=120,
+            )
+            genotypes = {}
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 4:
+                    continue
+                chrom, pos, ref, alt = parts[0], parts[1], parts[2], parts[3]
+                gt = parts[4] if len(parts) > 4 else ""
+                ad = parts[5] if len(parts) > 5 else ""
+                ac = parts[6] if len(parts) > 6 else ""
+                # bcftools emits "." for missing INFO fields
+                genotypes[(chrom, pos, ref, alt)] = {
+                    "parent_GT": gt if gt != "." else "",
+                    "parent_AD": ad if ad != "." else "",
+                    "parent_AC": ac if ac != "." else "",
+                }
+            return genotypes
+        except Exception as e:
+            self.logger.warning(f"Could not load parent genotypes from {vcf_path}: {e}")
+            return {}
+
     def _parse_small_variants(
         self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
         difficult_mapping_intervals: Optional[dict] = None,
+        parent_genotypes: Optional[dict] = None,
     ) -> list[dict[str, Any]]:
         """Parse small variants from TSV file.
 
@@ -611,6 +664,15 @@ class ReportGenerator:
                         "PolyPhen": row.get("PolyPhen", ""),
                         "VARIANT_CLASS": row.get("VARIANT_CLASS", ""),
                     }
+                    if parent_genotypes is not None:
+                        pg = parent_genotypes.get((chrom, pos, ref, alt), {})
+                        variant["parent_GT"] = pg.get("parent_GT", "")
+                        variant["parent_AD"] = pg.get("parent_AD", "")
+                        variant["parent_AC"] = pg.get("parent_AC", "")
+                    else:
+                        variant["parent_GT"] = ""
+                        variant["parent_AD"] = ""
+                        variant["parent_AC"] = ""
                     variants.append(variant)
         except Exception as e:
             self.logger.error(f"Error parsing small variants file {variant_file}: {e}")
@@ -2022,12 +2084,14 @@ class ReportGenerator:
                             "raw": snv_raw,
                             "quality_filtered": _int(row.get("quality_filtered_SNV_count")),
                             "parent_filtered": _int(row.get("parent_filtered_SNV_count")),
+                            "qual_filtered": _int(row.get("qual_filtered_small_variant_count")),
                             "concern_filtered": _int(row.get("concerning_SNV_count")),
                         },
                         "sv": {
                             "raw": sv_raw,
                             "quality_filtered": _int(row.get("quality_filtered_SV_count")),
                             "parent_filtered": _int(row.get("parent_filtered_SV_count")),
+                            "qual_filtered": _int(row.get("qual_filtered_SV_count")),
                             "concern_filtered": _int(row.get("concerning_SV_count")),
                         },
                     }
@@ -2051,30 +2115,34 @@ class ReportGenerator:
         snv_stats = variant_pipeline_stats["snv"] if variant_pipeline_stats else None
         sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
 
-        def _pipeline_tooltip(stats):
-            if not stats:
-                return None
-            parts = []
-            if stats.get("raw") is not None:
-                parts.append(f"Raw Variant Calls: {stats['raw']}")
-            if stats.get("quality_filtered") is not None:
-                parts.append(f"Quality-filtered: {stats['quality_filtered']}")
-            if stats.get("parent_filtered") is not None:
-                parts.append(f"Parent-filtered: {stats['parent_filtered']}")
-            if stats.get("concern_filtered") is not None:
-                parts.append(f"Concern-filtered: {stats['concern_filtered']}")
-            return "\n".join(parts) if parts else None
+        _snv_tooltip = (
+            "Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; \n"
+            "parent-filtered (truvari); GQ≥20; \n"
+            "VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded"
+        )
+        _sv_tooltip = (
+            "Filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; \n"
+            "parent-filtered (truvari); GQ≥20; \n"
+            "AnnotSV score≥0.30"
+        )
+
+        snv_report_count = len(sample_data.get("small_variants", []))
+        sv_report_count = len(sample_data.get("structural_variants", []))
+        if snv_stats:
+            snv_stats["report_count"] = snv_report_count
+        if sv_stats:
+            sv_stats["report_count"] = sv_report_count
 
         context = self._base_context(sample_data, "variants")
-        context["page_title"] = "Concerning Genomic Variants"
+        context["page_title"] = "Genomic Variants"
         context.update({
             "extra_info_rows": [
-                {"label": "Flagged Small Variants",
-                 "value": len(sample_data.get("small_variants", [])),
-                 "tooltip": _pipeline_tooltip(snv_stats)},
-                {"label": "Flagged Structural Variants",
-                 "value": len(sample_data.get("structural_variants", [])),
-                 "tooltip": _pipeline_tooltip(sv_stats)},
+                {"label": "Small Variants for Review",
+                 "value": snv_report_count,
+                 "tooltip": _snv_tooltip},
+                {"label": "Structural Variants for Review",
+                 "value": sv_report_count,
+                 "tooltip": _sv_tooltip},
             ],
             "snv_pipeline_stats": snv_stats,
             "sv_pipeline_stats": sv_stats,
@@ -4031,10 +4099,13 @@ class ReportGenerator:
                     f"(abs: {os.path.abspath(LOWMAP_SEGDUP_BED)!r})"
                 )
                 difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
+                parent_vcf = sample_data.get("parent_filtered_small_variant_vcf")
+                parent_genotypes = self._load_parent_genotypes(parent_vcf) if parent_vcf else {}
                 sample_data["small_variants"] = self._parse_small_variants(
                     sample_data.get("small_variants_concerning"),
                     mosdepth_bed=mosdepth_bed,
                     difficult_mapping_intervals=difficult_mapping_intervals,
+                    parent_genotypes=parent_genotypes,
                 )
                 ccg_data = self._parse_ccg_ranked_variants(
                     sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
