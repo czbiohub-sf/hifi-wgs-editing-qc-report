@@ -115,7 +115,7 @@
 				<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
 			</tr>
 			<tr>
-				<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
+				<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
 				<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
 			</tr>
 		</table>

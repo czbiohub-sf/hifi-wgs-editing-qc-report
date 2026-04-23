@@ -72,9 +72,20 @@
 				{% if oft.sites_checked == 0 %}
 				<p>No off-target binding sites checked.</p>
 				{% else %}
-				<p><strong>{{ oft.sites_checked }}</strong> predicted off-target binding (OTB) sites</p>
-				<p><strong>{{ oft.total_variants }}</strong> de novo variants in proximity to OTB<button class=tipbtn>ⓘ</button><span role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</span></p>
-				<p><strong>{{ oft.concerning_count }}</strong> de novo variants for review<button class=tipbtn>ⓘ</button><span role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</span></p>
+				<table class="info-table">
+					<tr>
+						<td>{{ oft.sites_checked }}</td>
+						<td>predicted off-target binding (OTB) sites</td>
+					</tr>
+					<tr>
+						<td>{{ oft.total_variants }}</td>
+						<td>de novo variants in proximity to OTB<button class=tipbtn>ⓘ</button><span role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</span></td>
+					</tr>
+					<tr>
+						<td>{{ oft.concerning_count }}</td>
+						<td>de novo variants for review<button class=tipbtn>ⓘ</button><span role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</span></td>
+					</tr>
+				</table>
 				{% endif %}
 			{% else %}
 			<p>{{ oft }}</p>

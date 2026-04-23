@@ -93,7 +93,7 @@
 					{% if snv_pipeline_stats.parent_filtered is not none %}
 					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ snv_pipeline_stats.parent_filtered }}</tr>
 					{% endif %}
-					<tr><td>Quality Filter<td>GQ&ge;20, FILTER="PASS"/"."<td>{{ snv_pipeline_stats.qual_filtered if snv_pipeline_stats.qual_filtered is not none else '—' }}</tr>
+					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1, FILTER="PASS"/"."<td>{{ snv_pipeline_stats.qual_filtered if snv_pipeline_stats.qual_filtered is not none else '—' }}</tr>
 					<tr><td>Consequence Filter<td>VEP IMPACT&ge;MODERATE, gnomAD MAX_AF&lt;0.001<td>{{ snv_pipeline_stats.concern_filtered if snv_pipeline_stats.concern_filtered is not none else '—' }}</tr>
 					<tr><td>Variants for Review<td>Excluding SIFT tolerated / PolyPhen benign<td>{{ snv_pipeline_stats.report_count if snv_pipeline_stats.report_count is not none else '—' }}</tr>
 					</tbody>
@@ -212,7 +212,7 @@
 					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ sv_pipeline_stats.parent_filtered }}</tr>
 					{% endif %}
 					{% if sv_pipeline_stats.qual_filtered is not none %}
-					<tr><td>Quality Filter<td>GQ&ge;20, FILTER="PASS"/"."<td>{{ sv_pipeline_stats.qual_filtered }}</tr>
+					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1 (PAV: COV_PROP&gt;0.1), FILTER="PASS"/"."<td>{{ sv_pipeline_stats.qual_filtered }}</tr>
 					{% endif %}
 					<tr><td>Consequence Filter<td>AnnotSV score&ge;0.30<td>{{ sv_pipeline_stats.concern_filtered if sv_pipeline_stats.concern_filtered is not none else '—' }}</tr>
 					<tr><td>Variants for Review<td>Shown in table below<td>{{ sv_pipeline_stats.report_count if sv_pipeline_stats.report_count is not none else '—' }}</tr>
