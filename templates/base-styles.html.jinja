@@ -174,6 +174,7 @@
 		padding: 5px;
 		z-index: 200;
 		min-width: 20ch;
+		max-width: min(40ch, 92vw);
 		white-space: pre-line;
 	}
 	button.tipbtn {
@@ -186,9 +187,21 @@
 		vertical-align: text-top;
 		font-weight: bold;
 		position: relative;
+		anchor-name: --tipbtn;
 	}
 	button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip], [role=tooltip]:hover {
 		display: block;
+	}
+	/* prevents tooltip appearing offscreen, when supported */
+	@supports (position-anchor: --tipbtn) {
+		[role=tooltip] {
+			position: fixed;
+			position-anchor: --tipbtn;
+			top: anchor(bottom);
+			left: anchor(left);
+			margin-top: 2px;
+			position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+		}
 	}
 
 	/* Tabbed Content */
