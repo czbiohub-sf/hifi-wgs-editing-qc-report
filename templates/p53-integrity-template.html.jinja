@@ -90,6 +90,7 @@
 			<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included &mdash; variants present in the parent are not checked.</li>
 			<li>Variants are taken directly from the parent-filtered VCF without annotation filtering. No VEP consequence information is available; review any findings manually in IGV.</li>
 			<li>Small variants are filtered to VAF &ge; 0.15 to reduce noise.</li>
+			<li>For the pathway gene check, variants called in &gt;50% of family samples (and in &gt;4 samples) are excluded as likely common background. This filter is <em>not</em> applied to the TP53 LoF database check, which uses a curated pathogenic variant list.</li>
 		</ul></p>
 	</details>
 
@@ -106,12 +107,12 @@
 			<tr><th>Role</th><td>{{ gene.role }}</td></tr>
 			<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 			<tr>
-				<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15)</p></th>
-				<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+				<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15); common background variants excluded by family frequency filter.</p></th>
+				<td>{{ gene.small_variants | length if has_small else '&mdash;' }}{% if gene.small_count_filtered %} <span class="val-caution" title="{{ gene.small_count_filtered }} excluded by family frequency filter">(+{{ gene.small_count_filtered }} excl.)</span>{% endif %}</td>
 			</tr>
 			<tr>
-				<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants</p></th>
-				<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+				<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants; common background variants excluded by family frequency filter.</p></th>
+				<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}{% if gene.sv_count_filtered %} <span class="val-caution" title="{{ gene.sv_count_filtered }} excluded by family frequency filter">(+{{ gene.sv_count_filtered }} excl.)</span>{% endif %}</td>
 			</tr>
 			<tr>
 				<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
@@ -136,7 +137,7 @@
 
 		{% if has_small %}
 		<details open>
-			<summary>Small Variants ({{ gene.small_variants | length }})</summary>
+			<summary>Small Variants ({{ gene.small_variants | length }}{% if gene.small_count_filtered %}, {{ gene.small_count_filtered }} excluded by frequency filter{% endif %})</summary>
 			<table>
 				<thead>
 				<tr>
@@ -165,7 +166,7 @@
 
 		{% if has_sv %}
 		<details open>
-			<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
+			<summary>Structural Variants ({{ gene.sv_variants | length }}{% if gene.sv_count_filtered %}, {{ gene.sv_count_filtered }} excluded by frequency filter{% endif %})</summary>
 			<table>
 				<thead>
 				<tr>

@@ -2578,6 +2578,7 @@ class ReportGenerator:
                 "off_target_hits": 0,
                 "off_target_variants": [],
                 "concerning_off_target_hits": 0,
+                "off_target_count_filtered": 0,
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
@@ -3060,6 +3061,7 @@ class ReportGenerator:
         off_target_variants = []
         off_target_sites_checked = 0
         offtarget_sites = []
+        off_target_count_filtered = 0
 
         # Parse on-target site from GuideScan CSV if available
         ontarget_site = None
@@ -3082,8 +3084,8 @@ class ReportGenerator:
                     sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
-                off_target_variants, off_target_sites_checked, offtarget_sites = self._search_off_target_variants(
-                    sample_data
+                off_target_variants, off_target_sites_checked, offtarget_sites, off_target_count_filtered = (
+                    self._search_off_target_variants(sample_data)
                 )
 
         # Ensure offtarget_sites is always set in sample_data
@@ -3123,6 +3125,7 @@ class ReportGenerator:
             "off_target_hits": len(off_target_variants),
             "concerning_off_target_hits": concerning_off_target_count,
             "off_target_variants": off_target_variants,
+            "off_target_count_filtered": off_target_count_filtered,
             "offtarget_sites": offtarget_sites,
             "integration_stats": integration_stats,
         }
@@ -3355,18 +3358,20 @@ class ReportGenerator:
                 start = gene["start"]
                 end = gene["end"]
 
-                # Small variants (VAF >= 0.15)
+                # Small variants (VAF >= 0.15), then count-filter
                 raw_small = self._search_variants_in_region(
                     sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
                     _indexed_vcf=small_idx,
                 )
-                small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+                raw_small = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+                small_variants, small_count_filtered = self._apply_count_filter(raw_small)
 
-                # SV variants
-                sv_variants = self._search_variants_in_region(
+                # SV variants, then count-filter
+                raw_sv = self._search_variants_in_region(
                     sample_data, "parent_filtered_sv_vcf", chrom, start, end,
                     _indexed_vcf=sv_idx,
                 )
+                sv_variants, sv_count_filtered = self._apply_count_filter(raw_sv)
 
                 # CNV overlaps for this gene
                 cnv_overlaps = [
@@ -3415,6 +3420,8 @@ class ReportGenerator:
                     "flag_deletion": gene["flag_deletion"],
                     "small_variants": small_variants,
                     "sv_variants": sv_variants,
+                    "small_count_filtered": small_count_filtered,
+                    "sv_count_filtered": sv_count_filtered,
                     "cnv_overlaps": cnv_overlaps,
                     "status": level_map[gene_level],
                     "status_class": status_class_map[gene_level],
@@ -3732,10 +3739,32 @@ class ReportGenerator:
                 cut_site = variant["nearest_cut_site"]
                 variant["ot_distance"] = abs(var_pos - cut_site)
 
+        # Filter out variants called in too many family samples (likely common, not de novo).
+        # Re-tally per-site counts after filtering so the site table is consistent.
+        all_variants, count_filtered = self._apply_count_filter(all_variants)
+        if count_filtered:
+            # Reset and recount per-site after filtering
+            for site in offtarget_sites:
+                site["small_variant_count"] = 0
+                site["sv_count"] = 0
+            for variant in all_variants:
+                nearest_cut = variant.get("nearest_cut_site")
+                if nearest_cut is None:
+                    continue
+                var_chrom = variant.get("chrom", "")
+                is_sv = variant.get("type") in {"INS", "DEL", "DUP", "INV", "BND"}
+                for site in sites_by_chrom.get(var_chrom, []):
+                    if site["cut_site"] == nearest_cut:
+                        if is_sv:
+                            site["sv_count"] += 1
+                        else:
+                            site["small_variant_count"] += 1
+                        break
+
         # Mark variants that appear in concerning variant lists
         all_variants = self._mark_concerning_variants(all_variants, sample_data)
 
-        return all_variants, len(offtarget_sites), offtarget_sites
+        return all_variants, len(offtarget_sites), offtarget_sites, count_filtered
 
     def _mark_concerning_variants(
         self, variants: list[dict[str, Any]], sample_data: dict[str, Any]
@@ -3783,6 +3812,16 @@ class ReportGenerator:
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
+            # Parse INFO/COUNT: number of family samples in which the variant was called
+            info_count = None
+            for info_item in info.split(";"):
+                if info_item.startswith("COUNT="):
+                    try:
+                        info_count = int(info_item.split("=", 1)[1])
+                    except (ValueError, IndexError):
+                        pass
+                    break
+
             variants.append(
                 {
                     "chrom": chrom,
@@ -3794,10 +3833,29 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "count": info_count,
                     "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants
+
+    def _apply_count_filter(
+        self, variants: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Filter variants called in too many family samples (likely common, not de novo).
+
+        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 50% of total family sample count.
+        Returns (kept_variants, n_filtered).
+        """
+        sample_count = len(self.samples)
+        kept, n_filtered = [], 0
+        for v in variants:
+            c = v.get("count")
+            if c is not None and c > 4 and c > sample_count * 0.5:
+                n_filtered += 1
+            else:
+                kept.append(v)
+        return kept, n_filtered
 
     def generate_summary_report(
         self,
