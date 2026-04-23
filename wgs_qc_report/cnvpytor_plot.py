@@ -26,16 +26,22 @@ _CHROM_COLORS = ["#222222", "#888888"]
 _DUP_COLOR = "#2166ac"
 _DEL_COLOR = "#d6604d"
 
+# Expected CN per sex chromosome by sample sex (MALE/FEMALE)
+_SEX_CHROM_CN: dict[str, dict[str, int]] = {
+    "chrX": {"MALE": 1, "FEMALE": 2},
+    "chrY": {"MALE": 1, "FEMALE": 0},
+}
+
 
 class CNVpytorManhattanPlot:
     """Generates a styled genome-wide CNV manhattan plot from a CNVpytor .pytor file."""
 
     BIN_SIZE = 100_000
-    # Fraction of diploid level that triggers DUP/DEL coloring
+    # Fraction of expected CN level that triggers DUP/DEL coloring
     DUP_FACTOR = 1.3
     DEL_FACTOR = 0.7
-    # Y-axis ceiling as multiple of diploid level
-    Y_MAX_FACTOR = 4.0
+    # Y-axis ceiling: diploid mean + 2 CN units above
+    Y_CN_MAX = 4   # show up to CN4
     # Alpha for bins inside difficult regions
     DIFFICULT_ALPHA = 0.4
     NORMAL_ALPHA = 0.85
@@ -43,17 +49,11 @@ class CNVpytorManhattanPlot:
     def __init__(self, pytor_file: str):
         self.pytor_file = pytor_file
         self._io = None
-        self._max_m: Optional[float] = None
         self._chrom_signals: dict[str, np.ndarray] = {}
 
     def _open(self):
         from cnvpytor.io import IO, FLAG_GC_CORR
         self._FLAG_GC_CORR = FLAG_GC_CORR
-        try:
-            from cnvpytor.io import FLAG_USEMASK
-            self._FLAG_USEMASK = FLAG_USEMASK
-        except ImportError:
-            self._FLAG_USEMASK = 0
         self._io = IO(self.pytor_file, ro=True)
 
     def _load_signals(self) -> list[str]:
@@ -68,6 +68,7 @@ class CNVpytorManhattanPlot:
         return [c for c in chroms if c in self._chrom_signals]
 
     def _get_max_m(self) -> float:
+        """Return diploid (CN=2) mean RD level."""
         from cnvpytor.io import FLAG_GC_CORR
         try:
             max_m, _ = self._io.rd_normal_level(self.BIN_SIZE, FLAG_GC_CORR)
@@ -75,10 +76,14 @@ class CNVpytorManhattanPlot:
                 return float(max_m)
         except Exception:
             pass
-        # Fallback: median of all values
-        all_vals = [v for sig in self._chrom_signals.values() for v in sig if not np.isnan(v)]
-        if all_vals:
-            return float(np.median(all_vals))
+        # Fallback: median of autosome values
+        auto_vals = [
+            v for c, sig in self._chrom_signals.items()
+            for v in sig
+            if c not in ("chrX", "chrY") and not np.isnan(v)
+        ]
+        if auto_vals:
+            return float(np.median(auto_vals))
         return 1.0
 
     @staticmethod
@@ -93,7 +98,6 @@ class CNVpytorManhattanPlot:
         starts, ends = region
         bin_start = bin_idx * bin_size
         bin_end = (bin_idx + 1) * bin_size
-        # walk through overlapping intervals and check if they fully cover the bin
         idx = bisect.bisect_right(ends, bin_start)
         covered_up_to = bin_start
         while idx < len(starts):
@@ -111,11 +115,27 @@ class CNVpytorManhattanPlot:
         chrom_idx: int,
         vals: np.ndarray,
         max_m: float,
+        sex: str,
         difficult_intervals: Optional[dict],
     ) -> np.ndarray:
         """Return an RGBA array (N, 4) for the bins of a chromosome."""
-        dup_thresh = max_m * self.DUP_FACTOR
-        del_thresh = max_m * self.DEL_FACTOR
+        # Determine the expected (baseline) RD for this chromosome
+        sex_key = sex.upper() if sex else "FEMALE"
+        if chrom in _SEX_CHROM_CN:
+            expected_cn = _SEX_CHROM_CN[chrom].get(sex_key, 2)
+            # expected RD = max_m * cn / 2  (max_m is diploid = CN2)
+            expected_rd = max_m * expected_cn / 2
+        else:
+            expected_rd = max_m  # diploid for autosomes
+
+        # If expected is 0 (e.g. chrY female), no useful DEL/DUP comparison; paint neutral
+        if expected_rd == 0:
+            dup_thresh = float("inf")
+            del_thresh = float("inf")  # nothing qualifies as DEL either
+        else:
+            dup_thresh = expected_rd * self.DUP_FACTOR
+            del_thresh = expected_rd * self.DEL_FACTOR
+
         base_color = _CHROM_COLORS[chrom_idx % 2]
         base_rgba = np.array(mcolors.to_rgba(base_color))
         dup_rgba = np.array(mcolors.to_rgba(_DUP_COLOR))
@@ -152,6 +172,7 @@ class CNVpytorManhattanPlot:
         self,
         sample_id: str,
         output_dir: Path,
+        sex: str = "FEMALE",
         edit_chrom: Optional[str] = None,
         edit_pos: Optional[int] = None,
         difficult_intervals: Optional[dict] = None,
@@ -181,7 +202,9 @@ class CNVpytorManhattanPlot:
             return ""
 
         max_m = self._get_max_m()
-        y_max = max_m * self.Y_MAX_FACTOR
+        # CN unit in RD space; y axis goes from 0 to Y_CN_MAX
+        cn_unit = max_m / 2  # RD per copy
+        y_max = cn_unit * self.Y_CN_MAX
 
         fig, ax = plt.subplots(figsize=(16, 8), dpi=100)
         fig.patch.set_facecolor("white")
@@ -198,13 +221,13 @@ class CNVpytorManhattanPlot:
             chrom_offsets[chrom] = apos
 
             pos_arr = np.arange(apos, apos + n_bins)
-            rgba = self._bin_colors(chrom, ci, sig, max_m, difficult_intervals)
+            rgba = self._bin_colors(chrom, ci, sig, max_m, sex, difficult_intervals)
 
             valid = ~np.isnan(sig)
             ax.scatter(
                 pos_arr[valid], sig[valid],
                 c=rgba[valid],
-                s=1.5, linewidths=0, zorder=2,
+                s=3, linewidths=0, zorder=2,
                 rasterized=True,
             )
 
@@ -216,7 +239,7 @@ class CNVpytorManhattanPlot:
         for edge in xtick_edges[1:-1]:
             ax.axvline(edge, color="#dddddd", linewidth=0.5, zorder=1)
 
-        # Diploid reference line
+        # Diploid reference line at CN2
         ax.axhline(max_m, color="#555555", linewidth=0.8, linestyle="--", zorder=3, alpha=0.6)
 
         # Edit target vertical line
@@ -240,9 +263,11 @@ class CNVpytorManhattanPlot:
         )
         ax.tick_params(axis="x", length=0, pad=2)
 
-        y_ticks = [max_m * cn / 2 for cn in range(5) if max_m * cn / 2 <= y_max]
+        # Y axis: CN ticks 0..Y_CN_MAX with label "RD [CN]"
+        y_ticks = [cn_unit * cn for cn in range(self.Y_CN_MAX + 1)]
         ax.set_yticks(y_ticks)
-        ax.set_yticklabels([f"CN{cn}" for cn in range(len(y_ticks))], fontsize=8)
+        ax.set_yticklabels([str(cn) for cn in range(self.Y_CN_MAX + 1)], fontsize=8)
+        ax.set_ylabel("RD [CN]", fontsize=9)
         ax.yaxis.grid(True, color="#eeeeee", linewidth=0.5, zorder=0)
         ax.set_axisbelow(True)
 

@@ -3886,11 +3886,16 @@ class ReportGenerator:
         template = self.jinja_env.get_template("summary-template.html.jinja")
 
         cnvpytor_plot_path = ""
-        if sample_data.get("cnvpytor_manhattan_plot"):
+        # Prefer the custom-generated plot (written by generate_cnv_report)
+        sample_id = sample_data["sample_id"]
+        custom_plot = sample_report_dir / "resources" / "plots" / f"{sample_id}.cnvpytor.manhattan.png"
+        if custom_plot.exists():
+            cnvpytor_plot_path = f"resources/plots/{sample_id}.cnvpytor.manhattan.png"
+        elif sample_data.get("cnvpytor_manhattan_plot"):
             cnvpytor_plot_path = self._copy_plot_file(
                 sample_data["cnvpytor_manhattan_plot"],
                 sample_report_dir,
-                f"{sample_data['sample_id']}.cnvpytor.manhattan",
+                f"{sample_id}.cnvpytor.manhattan",
             )
 
         context = self._base_context(sample_data, "summary")
@@ -4044,6 +4049,7 @@ class ReportGenerator:
             cnvpytor_manhattan = CNVpytorManhattanPlot(pytor_file).generate(
                 sample_id=sample_id,
                 output_dir=sample_report_dir,
+                sex=sample_data.get("sex", "FEMALE"),
                 edit_chrom=edit_chrom,
                 edit_pos=edit_pos,
                 difficult_intervals=difficult_intervals or None,
