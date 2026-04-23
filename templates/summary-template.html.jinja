@@ -72,8 +72,9 @@
 				{% if oft.sites_checked == 0 %}
 				<p>No off-target sites checked.</p>
 				{% else %}
-				<p><strong>{{ oft.sites_checked }}</strong> potential off-target binding sites checked</p>
-				<p><strong>{{ oft.concerning_count }}</strong> de novo variants for review</p>
+				<p><strong>{{ oft.sites_checked }}</strong> predicted off-target binding (OTB) sites</p>
+				<p><strong>{{ oft.total_variants }}</strong> de novo variants in proximity to OTB<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</p></p>
+				<p><strong>{{ oft.concerning_count }}</strong> de novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</p></p>
 				{% endif %}
 			{% else %}
 			<p>{{ oft }}</p>
