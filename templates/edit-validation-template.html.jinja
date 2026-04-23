@@ -281,9 +281,9 @@
 		<h3>Off-Target Activity Summary</h3>
 		<details><summary>Show analysis detail</summary>
 			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-			High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
+			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
 			Variants called in more than 30% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
-			<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+			<em>De novo variants in proximity to off-target sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
 		<p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
@@ -300,11 +300,11 @@
 				<td>{{ off_target_sites_checked }}</td>
 			</tr>
 			<tr>
-				<th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
+				<th>De novo variants in proximity<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</p></th>
 				<td>{{ off_target_hits }}</td>
 			</tr>
 			<tr>
-				<th>Concerning variants<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
+				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B), and small variants within 20bp of predicted cut site.</p></th>
 				<td>{{ concerning_off_target_hits }}</td>
 			</tr>
 			{% if off_target_count_filtered %}
@@ -327,7 +327,7 @@
 			  <th>Start</th>
 			  <th>End</th>
 			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered small variants within 20bp of predicted cut site.</p></th>
-			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region.</p></th>
+			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B distance).</p></th>
 		  </tr></thead>
 		  <tbody>
 		  {% for site in offtarget_sites %}
@@ -351,7 +351,7 @@
 	  {% endif %}
 
 	  {% if off_target_variants %}
-	  <h2 id="off-target-mutations">Putative Off-Target Mutations</h2>
+	  <h2 id="off-target-mutations">De Novo Variants in Proximity</h2>
 	  <table class="sticky-headers">
 		  <tr>
 			  {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
@@ -363,7 +363,7 @@
 			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
 			  <th>Depth</th>
 			  <th>VAF</th>
-			  <th>OT Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Distance from variant to nearest predicted cut site (bp)</p></th>
+			  <th>C2B Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Cut-to-breakpoint distance: distance from the predicted CRISPR cut site to the nearest variant breakpoint (bp)</p></th>
 		  </tr>
 		  {% for variant in off_target_variants %}
 		  <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>

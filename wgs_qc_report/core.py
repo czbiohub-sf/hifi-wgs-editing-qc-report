@@ -3763,7 +3763,7 @@ class ReportGenerator:
         Search for variants in off-target regions using parent-filtered VCF files only.
 
         Uses offtarget_sites from sample_data (should be pre-populated by _parse_offtarget_bed).
-        - SVs are searched in the guide region
+        - SVs are included when either breakpoint (start or end) is within 100bp of the cut site (C2B distance)
         - Small variants are searched within 20bp of the cut site
 
         Args:
@@ -3860,18 +3860,18 @@ class ReportGenerator:
                                 var_end = var_pos + abs(int(info_kv["SVLEN"]))
                             except ValueError:
                                 pass
-                        best_site, best_dist = None, float("inf")
+                        best_site, best_c2b = None, float("inf")
                         for site in sites_by_chrom.get(var_chrom, []):
-                            # Interval overlap: SV [var_pos, var_end] overlaps guide [guide_start, guide_end]
-                            if var_pos <= site["guide_end"] and var_end >= site["guide_start"]:
-                                dist = abs(var_pos - site["cut_site"])
-                                if dist < best_dist:
-                                    best_dist, best_site = dist, site
+                            # C2B: cut-to-breakpoint distance; either start or end breakpoint within 100bp
+                            c2b = min(abs(var_pos - site["cut_site"]), abs(var_end - site["cut_site"]))
+                            if c2b <= 100 and c2b < best_c2b:
+                                best_c2b, best_site = c2b, site
                         if best_site:
                             best_site["sv_count"] += 1
                             parsed = self._parse_variant_lines([line])
                             for var in parsed:
                                 var["nearest_cut_site"] = best_site["cut_site"]
+                                var["ot_distance"] = best_c2b
                             all_variants.extend(parsed)
 
             finally:
@@ -3884,9 +3884,9 @@ class ReportGenerator:
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
 
-        # Calculate distance to nearest cut site for all variants
+        # Calculate distance to nearest cut site for small variants (SVs already have ot_distance set as C2B)
         for variant in all_variants:
-            if "nearest_cut_site" in variant:
+            if "ot_distance" not in variant and "nearest_cut_site" in variant:
                 var_pos = int(variant.get("pos", 0))
                 cut_site = variant["nearest_cut_site"]
                 variant["ot_distance"] = abs(var_pos - cut_site)
