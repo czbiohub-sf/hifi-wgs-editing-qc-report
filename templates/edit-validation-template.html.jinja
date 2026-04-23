@@ -202,6 +202,12 @@
 		{% if loh_data %}
 		<div class="tile" id="tile-loh-check">
 			<h3 id="loh-check">Loss-of-Heterozygosity Check</h3>
+			<details><summary>Show analysis detail</summary>
+				<p>LOH is assessed by tracking heterozygous SNV sites inherited from the parent cell line and checking whether they are retained in the edited line.</p>
+				<p><strong>Local VAF plot (±100kb)</strong>: Each point is an individual parent-heterozygous SNV site near the edit locus, plotted by its allele frequency in the edited line. A value of 0.5 indicates balanced heterozygosity; deviation toward 0 or 1 indicates allele loss at that site.</p>
+				<p><strong>Chromosome rainfall plot</strong>: Each point shows the fraction of parent het SNVs retained ("% het intact") in a 100 kbp bin across the edit chromosome. 100% means all parent het sites in that bin were confirmed in the edited line; drops indicate bins where parent het SNVs could not be matched, consistent with LOH in that region.</p>
+				<p>Pass/fail calls use ±100kb upstream and downstream windows flanking the edit site. Thresholds: ratio ≥ 0.5 = INTACT; ratio &lt; 0.5 = POSSIBLE LOH.</p>
+			</details>
 			{% if loh_data.local_plot %}
 			<div style="margin-bottom: 4px;">
 				<img src="{{ loh_data.local_plot }}" alt="LoH local ±100kb plot" style="max-width: 100%; width: 700px;">
