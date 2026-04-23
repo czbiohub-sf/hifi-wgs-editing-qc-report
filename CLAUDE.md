@@ -413,10 +413,11 @@ Includes variant annotations such as:
 
 Links to relevant NCBI Variation Viewer for detailed variant visualization.
 
-**Small variant filter chain**: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm;
-parent-filtered (truvari); GQ≥20.
+**Small variant filter chain**: DeepVariant+GLnexus caller (DeepVariant internal VAF≥0.1); FILTER=PASS,
+bcftools norm; parent-filtered (truvari); quality filter GQ≥20 and VAF>0.1.
 
-**SV filter chain**: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari); GQ≥20.
+**SV filter chain**: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari);
+quality filter GQ≥20 and VAF>0.1 (PAV assembly SVs: COV_PROP>0.1, no GQ check).
 
 The summary statistics table shows counts at each filter stage plus `report_count` (variants shown in
 this report). Small variant table includes `parent_GT`, `parent_AD`, `parent_AC` columns loaded from
