@@ -20,7 +20,7 @@ CHROM_LABELS["chrX"] = "X"
 CHROM_LABELS["chrY"] = "Y"
 
 # Alternating grayscale colors for neutral bins
-_CHROM_COLORS = ["#222222", "#888888"]
+_CHROM_COLORS = ["#000000", "#999999"]
 
 # Blue for DUP, red for DEL
 _DUP_COLOR = "#2166ac"
@@ -227,7 +227,7 @@ class CNVpytorManhattanPlot:
             ax.scatter(
                 pos_arr[valid], sig[valid],
                 c=rgba[valid],
-                s=3, linewidths=0, zorder=2,
+                s=5, linewidths=0, zorder=2,
                 rasterized=True,
             )
 
@@ -249,7 +249,7 @@ class CNVpytorManhattanPlot:
             ax.axvline(edit_x, color="#e6194b", linewidth=1.5, linestyle="-", zorder=5, alpha=0.85)
             ax.text(
                 edit_x + apos * 0.002, y_max * 0.97,
-                "edit", color="#e6194b", fontsize=7, va="top", zorder=5,
+                "edit", color="#e6194b", fontsize=14, va="top", zorder=5,
             )
 
         # Axes
@@ -259,15 +259,15 @@ class CNVpytorManhattanPlot:
         ax.set_xticks(xtick_mids)
         ax.set_xticklabels(
             [CHROM_LABELS.get(c, c) for c in chroms],
-            fontsize=8,
+            fontsize=14,
         )
         ax.tick_params(axis="x", length=0, pad=2)
 
         # Y axis: CN ticks 0..Y_CN_MAX with label "RD [CN]"
         y_ticks = [cn_unit * cn for cn in range(self.Y_CN_MAX + 1)]
         ax.set_yticks(y_ticks)
-        ax.set_yticklabels([str(cn) for cn in range(self.Y_CN_MAX + 1)], fontsize=8)
-        ax.set_ylabel("RD [CN]", fontsize=9)
+        ax.set_yticklabels([str(cn) for cn in range(self.Y_CN_MAX + 1)], fontsize=16)
+        ax.set_ylabel("RD [CN] (Depth Normalized to Copy Num)", fontsize=18)
         ax.yaxis.grid(True, color="#eeeeee", linewidth=0.5, zorder=0)
         ax.set_axisbelow(True)
 
@@ -276,7 +276,7 @@ class CNVpytorManhattanPlot:
 
         ax.set_title(
             f"{sample_id} — Read Depth (100 kb bins, GC-corrected)",
-            fontsize=10, loc="left", pad=6,
+            fontsize=20, loc="left", pad=6,
         )
 
         fig.tight_layout(pad=0.5)

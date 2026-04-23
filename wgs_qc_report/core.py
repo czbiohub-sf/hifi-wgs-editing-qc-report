@@ -1937,7 +1937,7 @@ class ReportGenerator:
             ax.set_xlim(x_min_mb, x_max_mb)
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("LoH (100k bins)", fontsize=9)
+            ax.set_title("LoH across chromosome (100k bins)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
