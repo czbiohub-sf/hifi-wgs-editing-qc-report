@@ -22,24 +22,10 @@ CHROM_LABELS["chrY"] = "Y"
 # Alternating grayscale colors for neutral bins
 _CHROM_COLORS = ["#000000", "#999999"]
 
-# Blue for DUP, red for DEL
-_DUP_COLOR = "#2166ac"
-_DEL_COLOR = "#d6604d"
-
-# Expected CN per sex chromosome by sample sex (MALE/FEMALE)
-_SEX_CHROM_CN: dict[str, dict[str, int]] = {
-    "chrX": {"MALE": 1, "FEMALE": 2},
-    "chrY": {"MALE": 1, "FEMALE": 0},
-}
-
-
 class CNVpytorManhattanPlot:
     """Generates a styled genome-wide CNV manhattan plot from a CNVpytor .pytor file."""
 
     BIN_SIZE = 100_000
-    # Fraction of expected CN level that triggers DUP/DEL coloring
-    DUP_FACTOR = 1.3
-    DEL_FACTOR = 0.7
     # Y-axis ceiling: diploid mean + 2 CN units above
     Y_CN_MAX = 4   # show up to CN4
     # Alpha for bins inside difficult regions
@@ -114,32 +100,11 @@ class CNVpytorManhattanPlot:
         chrom: str,
         chrom_idx: int,
         vals: np.ndarray,
-        max_m: float,
-        sex: str,
         difficult_intervals: Optional[dict],
     ) -> np.ndarray:
         """Return an RGBA array (N, 4) for the bins of a chromosome."""
-        # Determine the expected (baseline) RD for this chromosome
-        sex_key = sex.upper() if sex else "FEMALE"
-        if chrom in _SEX_CHROM_CN:
-            expected_cn = _SEX_CHROM_CN[chrom].get(sex_key, 2)
-            # expected RD = max_m * cn / 2  (max_m is diploid = CN2)
-            expected_rd = max_m * expected_cn / 2
-        else:
-            expected_rd = max_m  # diploid for autosomes
-
-        # If expected is 0 (e.g. chrY female), no useful DEL/DUP comparison; paint neutral
-        if expected_rd == 0:
-            dup_thresh = float("inf")
-            del_thresh = float("inf")  # nothing qualifies as DEL either
-        else:
-            dup_thresh = expected_rd * self.DUP_FACTOR
-            del_thresh = expected_rd * self.DEL_FACTOR
-
         base_color = _CHROM_COLORS[chrom_idx % 2]
         base_rgba = np.array(mcolors.to_rgba(base_color))
-        dup_rgba = np.array(mcolors.to_rgba(_DUP_COLOR))
-        del_rgba = np.array(mcolors.to_rgba(_DEL_COLOR))
         nan_rgba = np.array([0.8, 0.8, 0.8, 0.25])
 
         n = len(vals)
@@ -156,12 +121,6 @@ class CNVpytorManhattanPlot:
 
             if np.isnan(v):
                 rgba[bi] = nan_rgba
-            elif v >= dup_thresh:
-                rgba[bi] = dup_rgba
-                rgba[bi, 3] = alpha
-            elif v <= del_thresh:
-                rgba[bi] = del_rgba
-                rgba[bi, 3] = alpha
             else:
                 rgba[bi] = base_rgba
                 rgba[bi, 3] = alpha
@@ -221,7 +180,7 @@ class CNVpytorManhattanPlot:
             chrom_offsets[chrom] = apos
 
             pos_arr = np.arange(apos, apos + n_bins)
-            rgba = self._bin_colors(chrom, ci, sig, max_m, sex, difficult_intervals)
+            rgba = self._bin_colors(chrom, ci, sig, difficult_intervals)
 
             valid = ~np.isnan(sig)
             ax.scatter(

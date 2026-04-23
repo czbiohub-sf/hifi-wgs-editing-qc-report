@@ -129,6 +129,7 @@
 					<th>Parent GT<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype of the parent sample at this position. Non-reference calls may indicate a shared germline variant.</p>
 					<th>Parent AD<button class=tipbtn>ⓘ</button><p role=tooltip>Allelic depths (ref,alt) of the parent sample at this position</p>
 					<th>Parent AC<button class=tipbtn>ⓘ</button><p role=tooltip>Alternate allele count in the parent sample</p>
+					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence). Hidden by default; high recurrence suggests common background rather than a unique de novo event.</p>
 					</tr>
 					<tbody>
 					{% for variant in sample.small_variants %}
@@ -184,10 +185,11 @@
 					<td>{{ variant.parent_GT | default('') }}
 					<td>{{ variant.parent_AD | default('') }}
 					<td>{{ variant.parent_AC | default('') }}
+					<td>{{ variant.family_other_count if variant.family_other_count is not none else '' }}
 					</tr>
 					{% else %}
 					<tr>
-						<td colspan="22">No small variants for review
+						<td colspan="23">No small variants for review
 					</tr>
 					{% endfor %}
 					</tbody>
@@ -234,6 +236,7 @@
 					<th>ACMG Class<button class=tipbtn>ⓘ</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign</p>
 					<th>AnnotSV Score<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown</p>
 					<th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)</p>
+					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this SV (proxy for sibling recurrence). High recurrence suggests common background rather than a unique de novo event.</p>
 					</tr>
 					{% for variant in sample.structural_variants %}
 					<tbody>
@@ -266,6 +269,7 @@
 						<td>{{ variant.ACMG_class | default('N/A') }}
 						<td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
 						<td>{{ variant.LOEUF_bin | default('N/A') }}
+						<td>{{ variant.family_other_count if variant.family_other_count is not none else '' }}
 					</tr>
 					{% if variant.ccg_details %}
 					<tr class=genedetails>
