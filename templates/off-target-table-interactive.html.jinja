@@ -1,4 +1,4 @@
-{# Interactive controls for the off-target sites table: sortable columns, row filter, column show/hide.
+{# Interactive controls for the off-target binding sites table: sortable columns, row filter, column show/hide.
    Requires: <table id="ot-sites-table"> with data-has-variants="true|false" on each <tr> in <tbody>.
    Progressively enhanced — table remains fully readable without JS. #}
 {% include 'table-interactive-shared.html.jinja' %}
@@ -13,7 +13,7 @@
 	initInteractiveTable('ot-sites-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
 			'Show sites with 0 variants',
-			'Show off-target sites where no variants were found',
+			'Show predicted off-target binding sites where no variants were found',
 			showZeroVariants,
 			function (v) { showZeroVariants = v; }
 		));

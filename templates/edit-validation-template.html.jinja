@@ -294,10 +294,10 @@
 	  <div class="tile" id="tile-off-target-summary">
 		<h3>Off-Target Activity Summary</h3>
 		<details><summary>Show analysis detail</summary>
-			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
+			<p>Off-target binding sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
 			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
 			The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry each variant (a proxy for sibling recurrence); high recurrence suggests common background rather than editing-attributable activity.
-			<em>De novo variants in proximity to off-target sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+			<em>De novo variants in proximity to predicted off-target binding sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
 		<p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
@@ -326,7 +326,7 @@
 	  </div>{# /tile-grid #}
 
 	  {% if offtarget_sites %}
-	  <h2 id="off-target-sites">Off-Target Sites Analyzed</h2>
+	  <h2 id="off-target-sites">Predicted Off-Target Binding Sites Analyzed</h2>
 	  <table class="sticky-headers" id="ot-sites-table">
 		  <thead><tr>
 			  <th>#</th>
@@ -343,7 +343,8 @@
 			  <td>{{ loop.index }}</td>
 			  {% if has_igv %}
 			  <td>
-				  <button class="igv-view-btn" onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
+				  <button class="igv-view-btn" onclick="openIGV('{{ site.chrom }}', {{
+				  site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Predicted Off-Target Binding Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
 			  </td>
 			  {% endif %}
 			  <td>{{ site.chrom }}</td>
