@@ -189,8 +189,16 @@
 		position: relative;
 		anchor-name: --tipbtn;
 	}
+	/* scope --tipbtn to each pair's container so it's unambiguous with multiple pairs per page */
+	:has(> button.tipbtn) {
+		anchor-scope: --tipbtn;
+	}
 	button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip], [role=tooltip]:hover {
 		display: block;
+	}
+	/* keep tooltip above sibling th's stacking context (e.g. sticky headers) */
+	th:has(> button.tipbtn:hover), th:has(> button.tipbtn:focus) {
+		z-index: 300;
 	}
 	/* prevents tooltip appearing offscreen, when supported */
 	@supports (position-anchor: --tipbtn) {
