@@ -63,14 +63,14 @@
 					<a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a>
 					(MutationView r21). A variant is flagged if it meets <em>any</em> experimental
 					or computational LoF criterion.</p>
-					<p><strong>Experimentally-validated</strong> criteria (any one fires):
+					<p><strong>Experimentally-validated</strong> criteria (any one met):
 					non-functional TransactivationClass (Kato et al. 2003);
 					DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} (Giacomelli et al. 2018);
 					DNEclass = Yes (Giacomelli et al. 2018);
 					non-functional StructureFunctionClass (Kotler et al. 2018);
 					or mean yeast/Saos2 promoter transactivation &le; 20% WT
 					(Kato N1/N2 assays or SubG1 Saos2 assay).</p>
-					<p><strong>Computationally-predicted</strong> criteria (any one fires):
+					<p><strong>Computationally-predicted</strong> criteria (any one met):
 					SIFT = Damaging (Ng &amp; Henikoff 2003);
 					PolyPhen-2 &isin; {D, P} (Adzhubei et al. 2010);
 					BayesDel &ge; 0.16 (Feng 2017);
@@ -327,10 +327,10 @@
 					are read from the VEP-annotated ranked variant table, prefiltered to gnomAD genome AF &lt;
 					{{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15, then evaluated against the criteria below.
 					A variant is flagged if it meets <em>any</em> experimental or computational LoF criterion.</p>
-					<p><strong>Experimentally-validated</strong> criterion (fires if met):
+					<p><strong>Experimentally-validated</strong> criterion (LoF if met):
 					ClinVar clinical significance &isin; {Pathogenic, Likely_pathogenic, Pathogenic/Likely_pathogenic}
 					with &ge;1-star review status (criteria provided, reviewed by expert panel, or practice guideline).</p>
-					<p><strong>Computationally-predicted</strong> criteria (any one fires):
+					<p><strong>Computationally-predicted</strong> criteria (any one met):
 					truncating consequence (transcript_ablation, splice_acceptor/donor_variant, stop_gained,
 					frameshift_variant, start_lost, stop_lost);
 					for missense variants: SIFT = deleterious (Ng &amp; Henikoff 2003);
