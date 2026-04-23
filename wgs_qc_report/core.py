@@ -2019,7 +2019,7 @@ class ReportGenerator:
 
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("% het of parent-het SNPs across chromosome (100kbp bins)", fontsize=14)
+            ax.set_title("% of intact parent-heterozygous SNV\n(100kbp bins across chromosome)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
@@ -2167,7 +2167,7 @@ class ReportGenerator:
             ax.spines["right"].set_visible(False)
             ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
             ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
-            ax.set_title("VAF of parent-het SNPs (±100kbp local neighborhood)", fontsize=11, pad=3)
+            ax.set_title("VAF of parent-heterozygous SNVs\n(±100kbp local neighborhood)", fontsize=11, pad=3)
 
             _lk = [("upstream_het_intact", "?"), ("upstream_het_total", "?"), ("upstream_pct", ""),
                    ("downstream_het_intact", "?"), ("downstream_het_total", "?"), ("downstream_pct", "")]
@@ -2282,13 +2282,13 @@ class ReportGenerator:
             "extra_info_rows": [
                 {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
                 {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
-                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range: 15000\u201318000"},
+                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range (PacBio HiFi): 9000\u201318000"},
                 {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
                  "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
                 {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
                  "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
                 {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
-                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 30+"},
+                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 22+"},
             ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
@@ -3098,7 +3098,7 @@ class ReportGenerator:
         Analyze read-level CRISPR integration from edit_qc_wide_faithful TSV.
 
         Categorizes reads into:
-        1. Faithful integration: left_HA + payload + right_HA with HDR template
+        1. Faithful integration: left_HA + payload + right_HA with HDR donor template
         2. Failed integration: left_HA + right_HA + WT_template (no payload)
         3. Misintegration: partial/multiple occurrences of parts
         4. Insufficient evidence: parts too close to read ends
