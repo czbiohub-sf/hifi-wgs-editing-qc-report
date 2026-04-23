@@ -20,6 +20,38 @@
 		#knock-knock .tabs {
 			min-height: 540px;
 		}
+		/* MSA alignment tile */
+		.msa-scroll-container {
+			overflow-x: auto;
+			overflow-y: auto;
+			max-height: 480px;
+			border: 1px solid #ddd;
+			border-radius: 4px;
+			padding: 4px 8px;
+			background: #fafafa;
+		}
+		.msa-pre {
+			margin: 0;
+			font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+			font-size: 0.78em;
+			line-height: 1.4;
+			white-space: pre;
+		}
+		.msa-diff {
+			background: #ffe066;
+			border-radius: 2px;
+		}
+		.msa-diff-legend {
+			background: #ffe066;
+			border-radius: 2px;
+			padding: 0 3px;
+		}
+		@media print {
+			.msa-scroll-container {
+				max-height: none;
+				overflow: visible;
+			}
+		}
 	</style>
 	{% include 'header-info.html.jinja' %}
 	<section id="on-targets" class="result">
@@ -70,37 +102,37 @@
 			{% endif %}
 		</div>{# /tile-variants-at-edit-site #}
 
-		{% if integration_stats and integration_stats.total_reads > 0 %}
+		{% if integration_stats and integration_stats.informative_reads > 0 %}
 		<div class="tile" id="tile-read-level-integration">
 			<h3 id="read-level-integration">Read-Level Payload Integration Analysis</h3>
 			<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of donor template elements (5′/3′ homology arms and payload).</p>
 			<table class="info-table">
 				<tr>
-					<th>Total Reads Analyzed</th>
-					<td>{{ integration_stats.total_reads }}</td>
+					<th>Informative Reads</th>
+					<td>{{ integration_stats.informative_reads }}</td>
 				</tr>
 				<tr>
 					<th>Faithful Edit</th>
 					<td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
-						{{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.total_reads * 100) }}%)
+						{{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.informative_reads * 100) }}%)
 					</td>
 				</tr>
 				<tr>
 					<th>No Edit</th>
 					<td class="{% if integration_stats.failed_integration == 0 %}{% else %}val-caution{% endif %}">
-						{{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.total_reads * 100) }}%)
+						{{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.informative_reads * 100) }}%)
 					</td>
 				</tr>
 				<tr>
 					<th>Misintegration</th>
 					<td class="{% if integration_stats.misintegration == 0 %}{% else %}val-bad{% endif %}">
-						{{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.total_reads * 100) }}%)
+						{{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.informative_reads * 100) }}%)
 					</td>
 				</tr>
 				<tr>
 					<th>Inconclusive</th>
 					<td>
-						{{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}%)
+						{{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}% of all)
 					</td>
 				</tr>
 			</table>
@@ -136,6 +168,11 @@
 					<td>{{ loh_data.downstream_pct }}%</td>
 				</tr>
 			</table>
+			{% if loh_data.rainfall_plot %}
+			<div style="margin-top: 12px;">
+				<img src="{{ loh_data.rainfall_plot }}" alt="LoH rainfall plot" style="max-width: 100%; width: 700px;">
+			</div>
+			{% endif %}
 		</div>{# /tile-loh-check #}
 		{% endif %}
 	</div>{# /tile-grid #}
@@ -180,6 +217,17 @@
 			{% endif %}
 		</ul>
 		<p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.</p>
+		{% endif %}
+
+		{% if msa_html %}
+		<h2 id="consensus-msa">Consensus Sequence Alignment</h2>
+		<div class="tile-grid">
+		<div class="tile tile-wide" id="tile-consensus-msa">
+			<h3>Edit vs. Parent Consensus MSA</h3>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences (excluding leading/trailing gaps).</p>
+			<div class="msa-scroll-container">{{ msa_html | safe }}</div>
+		</div>{# /tile-consensus-msa #}
+		</div>{# /tile-grid #}
 		{% endif %}
 	</section>
 

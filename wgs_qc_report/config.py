@@ -113,6 +113,13 @@ FILE_COPY_CONFIG = [
         "use_father_id": True,
     },
     {
+        "key": "edit_msa_clustal",
+        "output_key": "humanwgs_family.edit_consensus_msa_clustal",
+        "dest_pattern": "data/edit_qc/{basename}",
+        "has_index": False,
+        "use_sample_idx": True,
+    },
+    {
         "key": "offtarget_bed",
         "output_key": "humanwgs_family.offtarget_bed",
         "dest_pattern": "data/offtarget/{sample_id}-offtarget.bed",

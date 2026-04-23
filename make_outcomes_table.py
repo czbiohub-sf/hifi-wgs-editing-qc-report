@@ -38,6 +38,21 @@ def misint_color(ratio: float) -> str | None:
     return f"#{r:02X}{g:02X}{b:02X}"
 
 
+def faithful_color(ratio: float) -> str | None:
+    """Map faithful HDR ratio [0, 1] to a hex fill color (white → green).
+
+    Returns None when ratio is 0 (no fill override needed).
+    """
+    if ratio <= 0:
+        return None
+    ratio = min(ratio, 1.0)
+    # white (255,255,255) → Bootstrap success-ish green (40, 167, 69)
+    r = int(255 + (40 - 255) * ratio)
+    g = int(255 + (167 - 255) * ratio)
+    b = int(255 + (69 - 255) * ratio)
+    return f"#{r:02X}{g:02X}{b:02X}"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build edit outcomes summary HTML table.")
     parser.add_argument("report_dir", help="Path to the report output directory (contains edit-summary.tsv)")
@@ -61,10 +76,11 @@ def main():
         no_edit = int(row["no_edit"])
         misintegration = int(row["misintegration"])
         inconclusive = int(row["inconclusive"])
-        total = faithful + no_edit + misintegration + inconclusive
+        # Informative reads exclude inconclusive; percentages are relative to these.
+        informative_reads = int(row.get("informative_reads") or (faithful + no_edit + misintegration))
 
         def pct(n: int) -> float:
-            return round(n / total * 100, 1) if total > 0 else 0.0
+            return round(n / informative_reads * 100, 1) if informative_reads > 0 else 0.0
 
         # Misintegration severity relative to classified reads (faithful + misintegration)
         classified = faithful + misintegration
@@ -86,13 +102,15 @@ def main():
         parts = sample_id.split("_")
         display_id = parts[1] + (" (" + " ".join(parts[2:]) + ")" if len(parts) > 1 else "")
 
+        faithful_ratio = faithful / informative_reads if informative_reads > 0 else 0.0
+
         rows.append(
             {
                 "Sample": display_id,
                 "Faithful %": pct(faithful),
                 "No Edit %": pct(no_edit),
                 "Misintegration %": pct(misintegration),
-                "# Reads": total,
+                "# Informative Reads": informative_reads,
                 "# OT Sites": n_sites,
                 "# OT Variants": n_ot_variants,
                 "# Flagged OT": n_flagged_ot,
@@ -101,6 +119,7 @@ def main():
                 "TP53 LoF": tp53_flagged,
                 "Remarks": "",
                 "_misint_ratio": misint_ratio,
+                "_faithful_ratio": faithful_ratio,
                 "_ot_var_raw": n_ot_variants,
                 "_flagged_ot_raw": n_flagged_ot,
                 "_tp53_raw": tp53_flagged,
@@ -115,6 +134,13 @@ def main():
         color = misint_color(r["_misint_ratio"])
         if color:
             misint_colors[i] = color
+
+    # Per-row faithful fill colors (gradient white → green)
+    faithful_colors: dict[int, str] = {}
+    for i, r in enumerate(rows):
+        color = faithful_color(r["_faithful_ratio"])
+        if color:
+            faithful_colors[i] = color
 
     def _loh_low(val: str) -> bool:
         try:
@@ -134,7 +160,7 @@ def main():
         "Faithful %",
         "No Edit %",
         "Misintegration %",
-        "# Reads",
+        "# Informative Reads",
         "# OT Sites",
         "# OT Variants",
         "# Flagged OT",
@@ -149,7 +175,7 @@ def main():
         .tab_header(title="Edit Outcomes Summary")
         .tab_spanner(
             label="On-Target Integration",
-            columns=["Faithful %", "No Edit %", "Misintegration %", "# Reads"],
+            columns=["Faithful %", "No Edit %", "Misintegration %", "# Informative Reads"],
         )
         .tab_spanner(
             label="Off-Target",
@@ -198,6 +224,13 @@ def main():
             column_labels_border_bottom_color="#AAAAAA",
         )
     )
+
+    # Faithful HDR gradient fill (per row, white → green)
+    for row_idx, color in faithful_colors.items():
+        gt = gt.tab_style(
+            style=style.fill(color=color),
+            locations=loc.body(columns=["Faithful %"], rows=[row_idx]),
+        )
 
     # Misintegration gradient fill (per row, overrides stripe)
     for row_idx, color in misint_colors.items():
