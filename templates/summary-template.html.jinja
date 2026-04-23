@@ -10,7 +10,7 @@
 			<h3>Read QC</h3>
 			<table class="info-table">
 				<tr>
-					<th>Sequencing Depth</th>
+					<th>Mean Depth</th>
 					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}x</td>
 				</tr>
 				<tr>
@@ -56,7 +56,7 @@
 					</tr>
 				</table>
 				{% if ot.inconclusive > 0 %}
-				<p class="text-note">{{ ot.inconclusive }} inconclusive reads excluded.</p>
+				<p class="text-note">{{ ot.inconclusive }} inconclusive<button class=tipbtn>ⓘ</button><p role=tooltip>Read only partially covers edit sequence, cannot infer outcome</p> reads excluded.</p>
 				{% endif %}
 				{% endif %}
 			{% else %}
@@ -72,8 +72,7 @@
 				{% if oft.sites_checked == 0 %}
 				<p>No off-target sites checked.</p>
 				{% else %}
-				<p><strong>{{ oft.sites_checked }}</strong> sites checked</p>
-				<p>{{ oft.total_variants }} variant(s) found</p>
+				<p><strong>{{ oft.sites_checked }}</strong> potential off-target binding sites checked</p>
 				<p><strong>{{ oft.concerning_count }}</strong> de novo variants for review</p>
 				{% endif %}
 			{% else %}
@@ -108,7 +107,7 @@
 				{% if gene_lof.has_findings %}{% set ns.any_lof = true %}{% endif %}
 			{% endfor %}
 			<div class="tile">
-			<h3>LoF Analysis</h3>
+			<h3>Loss of Function Analysis</h3>
 			<table class="info-table">
 				<tr>
 					<th>TP53 LoF for Review</th>
