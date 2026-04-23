@@ -27,14 +27,20 @@ ENV PATH=/opt/conda/bin:$PATH
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# gnureadline is an unlisted runtime dependency of the conda-installed cnvpytor.
+RUN pip install --no-cache-dir -r requirements.txt gnureadline
 
 COPY wgs_qc_report/ ./wgs_qc_report/
 COPY generate_reports.py .
 COPY templates/ ./templates/
 COPY pyproject.toml .
+# Root-level files resolved at runtime via Path(__file__).parent.parent
+COPY merge_adjacent_bed.sh human.hg38.genome ./
 
-RUN pip install --no-cache-dir -e .
+# Install editable in "compat" mode so /app is added to sys.path as a plain path.
+# The default (strict/lenient) editable finder in setuptools>=64 otherwise leaves
+# wgs_qc_report resolvable only as an empty namespace package ("unknown location").
+RUN pip install --no-cache-dir -e . --config-settings editable_mode=compat
 
 # Verify installation
 RUN python -c "from wgs_qc_report import __version__; print(f'Installed wgs-qc-report v{__version__}')"

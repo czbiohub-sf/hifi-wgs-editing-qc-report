@@ -23,6 +23,9 @@ From: mambaorg/micromamba:1.5.10
     generate_reports.py /app/generate_reports.py
     wgs_qc_report/   /app/wgs_qc_report/
     templates/       /app/templates/
+    # Root-level files resolved at runtime via Path(__file__).parent.parent
+    merge_adjacent_bed.sh /app/merge_adjacent_bed.sh
+    human.hg38.genome     /app/human.hg38.genome
 
 %post
     set -eux
@@ -47,11 +50,15 @@ From: mambaorg/micromamba:1.5.10
 
     # Python report dependencies (pinned) + editable install of the package.
     # htslib (above) provides bgzip and tabix.
+    # gnureadline is an unlisted runtime dependency of the conda-installed cnvpytor.
     PIP=/opt/conda/bin/pip
-    "$PIP" install --no-cache-dir -r /app/requirements.txt
+    "$PIP" install --no-cache-dir -r /app/requirements.txt gnureadline
 
     cd /app
-    "$PIP" install --no-cache-dir -e .
+    # Install editable in "compat" mode so /app is added to sys.path as a plain path.
+    # The default (strict/lenient) editable finder in setuptools>=64 otherwise leaves
+    # wgs_qc_report resolvable only as an empty namespace package ("unknown location").
+    "$PIP" install --no-cache-dir -e . --config-settings editable_mode=compat
 
     # Verify installation
     /opt/conda/bin/python -c "from wgs_qc_report import __version__; print(f'Installed wgs-qc-report v{__version__}')"
