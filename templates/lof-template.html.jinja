@@ -51,6 +51,7 @@
 				{% else %}
 					{% set experimentally_validated = tp53_lof.flagged_variants | selectattr('tp53_exp_lof') | list %}
 					{% set computationally_predicted = tp53_lof.flagged_variants | rejectattr('tp53_exp_lof') | selectattr('tp53_comp_lof') | list %}
+					{% set uncategorized = tp53_lof.flagged_variants | rejectattr('tp53_exp_lof') | rejectattr('tp53_comp_lof') | list %}
 
 					{% if tp53_lof.flagged_variants | length == 0 %}
 					<p class="result-good">&#x2713; No TP53 LoF variants detected.</p>
@@ -153,7 +154,7 @@
 				{% endif %}{# /db_available #}
 
 				{# p53 Pathway Integrity — tile grid + details, nested within TP53 tab #}
-				<h3 id="p53-pathway">p53 Pathway Integrity</h3>
+				<h3 id="p53-pathway">Variants for Review in p53 Pathway Integrity</h3>
 				<details><summary>Show analysis detail</summary>
 					<p><strong>Scope &amp; Limitations</strong></p>
 					<ul>
@@ -393,7 +394,7 @@
 				{% endif %}{# /tsv_available #}
 
 				{% if gene_lof.pathway_gene_results | default([]) | length > 0 %}
-				<h3>{{ gene_lof.symbol }} Functional Partner Gene Integrity</h3>
+				<h3>Variants for Review in {{ gene_lof.symbol }} and Functional Partners</h3>
 				<details><summary>Show analysis detail</summary>
 					<ul>
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
@@ -440,7 +441,7 @@
 				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
 				{% if has_small or has_sv or has_cnv %}
 				<div class="gene-section" id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
-					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Findings</h4>
+					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
 
 					{% if has_small %}
 					<details open>
