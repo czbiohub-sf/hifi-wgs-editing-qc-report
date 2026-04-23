@@ -1964,6 +1964,10 @@ class ReportGenerator:
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+        # Clear cache so subsequent reports recompute with full variant/region data
+        self._igv_cache.pop(str(sample_report_dir), None)
+
         context = self._base_context(sample_data, "read-qc")
         context.update({
             "page_title": "Read QC Report",
@@ -1983,6 +1987,10 @@ class ReportGenerator:
             "depth_data_path": depth_data_path,
             "depth_plots": [],
         })
+
+        igv_context = self._build_igv_context(igv_data)
+        igv_context["igv_roi"] = []
+        context.update(igv_context)
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
@@ -3734,11 +3742,20 @@ class ReportGenerator:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
 
+        cnvpytor_plot_path = ""
+        if sample_data.get("cnvpytor_manhattan_plot"):
+            cnvpytor_plot_path = self._copy_plot_file(
+                sample_data["cnvpytor_manhattan_plot"],
+                sample_report_dir,
+                f"{sample_data['sample_id']}.cnvpytor.manhattan",
+            )
+
         context = self._base_context(sample_data, "summary")
         context.update({
             "qc_status": qc_status,
             "p53_report": p53_report_data,
             "loh_data": loh_data,
+            "cnvpytor_manhattan_plot": cnvpytor_plot_path,
         })
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
