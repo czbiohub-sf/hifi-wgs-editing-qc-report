@@ -111,6 +111,7 @@
 		}
 		@media print {
 			.msa-seqs-inner { overflow: visible; }
+			.print-hide { display: none; }
 		}
 	</style>
 	{% include 'header-info.html.jinja' %}
@@ -253,6 +254,7 @@
 		{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
 		<section id="knock-knock">
 		<h2>Knock-Knock Outcome Diagrams</h2>
+		<p class="print-hide"><a href="https://github.com/jeffhussmann/knock-knock">GitHub</a> <a href="https://www.biorxiv.org/content/10.1101/841098v1.full">Preprint</a></p>
 		{% if knock_knock.all_lengths_path %}
 		<div class="tile-grid">
 			<div class="tile" style="max-width: 625px;">
