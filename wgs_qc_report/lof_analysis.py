@@ -24,7 +24,7 @@ CLINVAR_PATHOGENIC_SIGS = frozenset([
     "Pathogenic/Likely_pathogenic",
 ])
 
-# 4-star ClinVar review statuses (1-star through 4-star per ClinGen criteria)
+# ClinVar review statuses meeting ≥1-star threshold (ClinGen criteria)
 CLINVAR_REVIEW_STATUSES = frozenset([
     "criteria_provided,_single_submitter",
     "criteria_provided,multiple_submitters,no_conflicts",
@@ -32,49 +32,56 @@ CLINVAR_REVIEW_STATUSES = frozenset([
     "practice_guideline",
 ])
 
-# Annotations needed for full BCOR classification that are NOT in current pipeline VCF output
+# Annotations still absent from pipeline output
 BCOR_MISSING_ANNOTATION_NOTES = [
-    "CLNREVSTAT — ClinVar review status (needed to confirm experimental LoF: pathogenic ClinVar entry with ≥1-star review). CLIN_SIG is available but review status is not.",
     "LOFTEE — High-confidence LoF filter for truncating variants (C-A is reported without LOFTEE HC restriction).",
-    "REVEL — Missense pathogenicity score (C-B criterion; threshold ≥ 0.5).",
-    "BayesDel — Missense pathogenicity score (C-B criterion; threshold ≥ 0.16).",
-    "AlphaMissense — Missense pathogenicity score (C-B criterion; threshold ≥ 0.564).",
-    "CADD_phred — Combined annotation score (C-B criterion; threshold ≥ 25).",
-    "SpliceAI_DS — Splice site disruption score (C-C criterion; threshold ≥ 0.5).",
 ]
+
+# Actual TSV column names for pathogenicity scores (differ from canonical tool names)
+_REVEL_COL = "REVEL_score"
+_BAYESDEL_COL = "BayesDel_noAF_score"
+_ALPHAMISSENSE_COL = "AlphaMissense_score"
+_CADD_COL = "CADD_phred"
+_CLNSIG_COL = "ClinVar_CLNSIG"
+_CLNREVSTAT_COL = "ClinVar_CLNREVSTAT"
+_SPLICEAI_COLS = ("SpliceAI_DS_AG", "SpliceAI_DS_AL", "SpliceAI_DS_DG", "SpliceAI_DS_DL")
+
+
+def _try_float(val: str | None) -> float | None:
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
 
 
 def classify_bcor_variant(variant: dict) -> dict:
     """Classify a variant in BCOR as experimentally-validated and/or computationally-predicted LoF.
 
-    Uses VEP annotation columns available in the current pipeline output.
-    Several criteria cannot be evaluated due to missing annotations; these are noted in
-    the returned 'unevaluable_criteria' list.
-
     Args:
-        variant: dict with VEP annotation columns from the annotated ranked TSV
-                 (Consequence, SIFT, PolyPhen, CLIN_SIG, gnomADg_AF, etc.)
+        variant: dict with annotation columns from the annotated ranked TSV.
 
     Returns dict with:
-        exp_lof: bool — any experimental criterion fired
-        comp_lof: bool — any computational criterion fired
-        exp_criteria_fired: list[str] — human-readable descriptions of fired experimental criteria
-        comp_criteria_fired: list[str] — human-readable descriptions of fired computational criteria
-        unevaluable_criteria: list[str] — criteria that could not be assessed (missing annotations)
+        exp_lof: bool
+        comp_lof: bool
+        exp_criteria_fired: list[str]
+        comp_criteria_fired: list[str]
+        unevaluable_criteria: list[str]
     """
     exp_criteria_fired: list[str] = []
     comp_criteria_fired: list[str] = []
     unevaluable_criteria: list[str] = []
 
-    # --- Experimental: ClinVar pathogenic + review status ---
-    clin_sig = variant.get("CLIN_SIG", "").strip()
+    # --- Experimental: ClinVar pathogenic + ≥1-star review status ---
+    clin_sig = variant.get(_CLNSIG_COL, "").strip()
+    clnrevstat = variant.get(_CLNREVSTAT_COL, "").strip()
     if clin_sig in CLINVAR_PATHOGENIC_SIGS:
-        # CLNREVSTAT not in pipeline output; we note the partial signal but cannot confirm
-        unevaluable_criteria.append(
-            f"Experimental (ClinVar): CLIN_SIG={clin_sig!r} is pathogenic, "
-            "but CLNREVSTAT is unavailable — cannot confirm ≥1-star review status"
-        )
-    # (If CLNREVSTAT becomes available, the full criterion fires here)
+        if clnrevstat in CLINVAR_REVIEW_STATUSES:
+            exp_criteria_fired.append(f"ClinVar: {clin_sig} ({clnrevstat})")
+        else:
+            unevaluable_criteria.append(
+                f"ClinVar: CLNSIG={clin_sig!r} but review status {clnrevstat!r} "
+                "does not meet ≥1-star threshold"
+            )
 
     # --- Computational C-A: truncating consequence ---
     consequence_str = variant.get("Consequence", "")
@@ -83,24 +90,38 @@ def classify_bcor_variant(variant: dict) -> dict:
     if truncating_found:
         comp_criteria_fired.append(
             f"C-A (truncating): {', '.join(sorted(truncating_found))}"
-            " — LOFTEE unavailable, HC restriction not applied"
+            " [LOFTEE unavailable — HC restriction not applied]"
         )
 
     # --- Computational C-B: missense damaging ---
     if "missense_variant" in consequences:
         sift = variant.get("SIFT", "").strip()
         polyphen = variant.get("PolyPhen", "").strip()
+        revel = _try_float(variant.get(_REVEL_COL, ""))
+        bayesdel = _try_float(variant.get(_BAYESDEL_COL, ""))
+        alphamissense = _try_float(variant.get(_ALPHAMISSENSE_COL, ""))
+        cadd = _try_float(variant.get(_CADD_COL, ""))
 
         if sift.lower().startswith("deleterious"):
-            comp_criteria_fired.append(f"C-B (missense): SIFT={sift!r}")
+            comp_criteria_fired.append(f"C-B: SIFT={sift}")
         if polyphen.lower().startswith("probably_damaging") or polyphen.lower().startswith("possibly_damaging"):
-            comp_criteria_fired.append(f"C-B (missense): PolyPhen={polyphen!r}")
-
-        for ann in ["REVEL", "BayesDel", "AlphaMissense", "CADD_phred"]:
-            unevaluable_criteria.append(f"C-B (missense): {ann} not in pipeline output")
+            comp_criteria_fired.append(f"C-B: PolyPhen={polyphen}")
+        if revel is not None and revel >= 0.5:
+            comp_criteria_fired.append(f"C-B: REVEL={revel:.3f}")
+        if bayesdel is not None and bayesdel >= 0.16:
+            comp_criteria_fired.append(f"C-B: BayesDel={bayesdel:.3f}")
+        if alphamissense is not None and alphamissense >= 0.564:
+            comp_criteria_fired.append(f"C-B: AlphaMissense={alphamissense:.3f}")
+        if cadd is not None and cadd >= 25:
+            comp_criteria_fired.append(f"C-B: CADD_phred={cadd:.1f}")
 
     # --- Computational C-C: splice damaging ---
-    unevaluable_criteria.append("C-C (splice): SpliceAI_DS scores not in pipeline output")
+    max_splice = max(
+        (_try_float(variant.get(col, "")) or 0.0 for col in _SPLICEAI_COLS),
+        default=0.0,
+    )
+    if max_splice >= 0.5:
+        comp_criteria_fired.append(f"C-C (splice): max SpliceAI DS={max_splice:.3f}")
 
     exp_lof = len(exp_criteria_fired) > 0
     comp_lof = len(comp_criteria_fired) > 0

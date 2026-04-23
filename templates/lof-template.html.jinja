@@ -296,13 +296,9 @@
 				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
 
 				{% if gene_lof.missing_annotations | length > 0 %}
-				<div class="warning-box">
-					<strong>&#x26A0; Annotation gaps &mdash; {{ gene_lof.symbol }} classification is partial:</strong>
-					<ul>
-					{% for item in gene_lof.missing_annotations %}
-						<li>{{ item }}</li>
-					{% endfor %}
-					</ul>
+				<div class="warning-box" style="font-size:0.9em;">
+					<strong>&#x24D8; Partial annotation coverage:</strong>
+					{% for item in gene_lof.missing_annotations %} {{ item }}{% endfor %}
 				</div>
 				{% endif %}
 
@@ -324,40 +320,60 @@
 				{% set gene_exp = gene_lof.flagged_variants | selectattr('exp_lof') | list %}
 				{% set gene_comp = gene_lof.flagged_variants | rejectattr('exp_lof') | selectattr('comp_lof') | list %}
 
+				{# Shared macro for exp/comp variant rows #}
+				{% macro gene_lof_row(v, row_class, criteria_list) %}
+				<tr class="{{ row_class }}">
+					{% if has_igv %}
+					<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
+					{% endif %}
+					<td>{{ v.CHROM }}</td>
+					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
+					<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
+					<td>{{ v.HGVSp | default('') }}</td>
+					<td>{{ v.Consequence | default('') }}</td>
+					<td>{{ v.ClinVar_CLNSIG | default('') }}</td>
+					<td>{{ v.SIFT | default('') }}</td>
+					<td>{{ v.PolyPhen | default('') }}</td>
+					<td>{{ v.REVEL_score | default('') }}</td>
+					<td>{{ v.BayesDel_noAF_score | default('') }}</td>
+					<td>{{ v.AlphaMissense_score | default('') }}</td>
+					<td>{{ v.CADD_phred | default('') }}</td>
+					<td>{{ v.gnomADg_AF | default('') }}</td>
+					<td>{{ v.sample | default('') }}</td>
+					<td>{{ criteria_list | join('; ') }}</td>
+				</tr>
+				{% endmacro %}
+
+				{# Shared header for both exp/comp tables #}
+				{% macro gene_lof_thead() %}
+				<thead><tr>
+					{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+					<th>Chrom</th>
+					<th>Pos</th>
+					<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
+					<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
+					<th>Consequence</th>
+					<th>ClinVar<button class=tipbtn>&#x24D8;</button><p role=tooltip>ClinVar clinical significance</p></th>
+					<th>SIFT</th>
+					<th>PolyPhen</th>
+					<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&ge; 0.5 = pathogenic)</p></th>
+					<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel_noAF deleteriousness score (&ge; 0.16 = deleterious)</p></th>
+					<th>AlphaMissense<button class=tipbtn>&#x24D8;</button><p role=tooltip>AlphaMissense pathogenicity score (&ge; 0.564 = likely pathogenic)</p></th>
+					<th>CADD<button class=tipbtn>&#x24D8;</button><p role=tooltip>CADD phred score (&ge; 25 = predicted deleterious)</p></th>
+					<th>gnomAD AF</th>
+					<th>VAF</th>
+					<th>Criteria Fired</th>
+				</tr></thead>
+				{% endmacro %}
+
 				{% if gene_exp | length > 0 %}
 				<h4>Experimentally-Validated Loss of Function ({{ gene_exp | length }})</h4>
 				<div class="tbl-wrap">
 				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-exp-table">
-					<thead><tr>
-						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-						<th>Chrom</th>
-						<th>Pos</th>
-						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
-						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
-						<th>Consequence</th>
-						<th>SIFT</th>
-						<th>PolyPhen</th>
-						<th>gnomAD AF</th>
-						<th>VAF</th>
-						<th>Criteria Fired</th>
-					</tr></thead>
+					{{ gene_lof_thead() }}
 					<tbody>
 					{% for v in gene_exp %}
-					<tr class="val-bad">
-						{% if has_igv %}
-						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
-						{% endif %}
-						<td>{{ v.CHROM }}</td>
-						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
-						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
-						<td>{{ v.HGVSp | default('') }}</td>
-						<td>{{ v.Consequence | default('') }}</td>
-						<td>{{ v.SIFT | default('') }}</td>
-						<td>{{ v.PolyPhen | default('') }}</td>
-						<td>{{ v.gnomADg_AF | default('') }}</td>
-						<td>{{ v.sample | default('') }}</td>
-						<td>{{ v.exp_criteria_fired | join('; ') }}</td>
-					</tr>
+					{{ gene_lof_row(v, 'val-bad', v.exp_criteria_fired) }}
 					{% endfor %}
 					</tbody>
 				</table>
@@ -368,36 +384,10 @@
 				<h4>Computationally-Predicted Loss of Function ({{ gene_comp | length }})</h4>
 				<div class="tbl-wrap">
 				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-comp-table">
-					<thead><tr>
-						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-						<th>Chrom</th>
-						<th>Pos</th>
-						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
-						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
-						<th>Consequence</th>
-						<th>SIFT</th>
-						<th>PolyPhen</th>
-						<th>gnomAD AF</th>
-						<th>VAF</th>
-						<th>Criteria Fired</th>
-					</tr></thead>
+					{{ gene_lof_thead() }}
 					<tbody>
 					{% for v in gene_comp %}
-					<tr class="val-caution">
-						{% if has_igv %}
-						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
-						{% endif %}
-						<td>{{ v.CHROM }}</td>
-						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
-						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
-						<td>{{ v.HGVSp | default('') }}</td>
-						<td>{{ v.Consequence | default('') }}</td>
-						<td>{{ v.SIFT | default('') }}</td>
-						<td>{{ v.PolyPhen | default('') }}</td>
-						<td>{{ v.gnomADg_AF | default('') }}</td>
-						<td>{{ v.sample | default('') }}</td>
-						<td>{{ v.comp_criteria_fired | join('; ') }}</td>
-					</tr>
+					{{ gene_lof_row(v, 'val-caution', v.comp_criteria_fired) }}
 					{% endfor %}
 					</tbody>
 				</table>
