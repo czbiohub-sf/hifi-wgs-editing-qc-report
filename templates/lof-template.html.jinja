@@ -158,8 +158,7 @@
 					<p><strong>Scope &amp; Limitations</strong></p>
 					<ul>
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
-						<li>Variants are taken from the parent-filtered VCF without annotation filtering. Review any findings manually in IGV.</li>
-						<li>Small variants are filtered to VAF &ge; 0.15.</li>
+						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene. Review any findings manually in IGV.</li>
 						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant (a proxy for sibling recurrence); high recurrence suggests common background rather than a unique de novo event.</li>
 					</ul>
 				</details>
@@ -184,7 +183,7 @@
 							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
-							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
+							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
 							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
 						</tr>
 					</table>
@@ -297,12 +296,6 @@
 
 				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
 
-				{% if gene_lof.missing_annotations | length > 0 %}
-				<div class="warning-box" style="font-size:0.9em;">
-					<strong>&#x24D8; Partial annotation coverage:</strong>
-					{% for item in gene_lof.missing_annotations %} {{ item }}{% endfor %}
-				</div>
-				{% endif %}
 
 				{% if not gene_lof.tsv_available %}
 				<div class="warning-box">
@@ -399,11 +392,137 @@
 				{% endif %}{# /flagged_variants #}
 				{% endif %}{# /tsv_available #}
 
-				{# Pathway gene tiles for this additional gene (empty for BCOR currently) #}
-				{% if gene_lof.gene_config.pathway_genes | default([]) | length > 0 %}
-				<h3>{{ gene_lof.symbol }} Pathway Gene Integrity</h3>
-				{# placeholder: pathway_genes support not yet implemented in data pipeline #}
+				{% if gene_lof.pathway_gene_results | default([]) | length > 0 %}
+				<h3>{{ gene_lof.symbol }} Functional Partner Gene Integrity</h3>
+				<details><summary>Show analysis detail</summary>
+					<ul>
+						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
+						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene.</li>
+						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant.</li>
+					</ul>
+				</details>
+
+				<div class="tile-grid">
+				{% for gene in gene_lof.pathway_gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% set gene_has_findings = has_small or has_sv or has_cnv %}
+				<div class="tile">
+					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a></h3>
+					<table class="info-table">
+						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
+						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
+						<tr>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15).</p></th>
+							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+						</tr>
+						<tr>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants.</p></th>
+							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+						</tr>
+						<tr>
+							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
+							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+						</tr>
+					</table>
+					{% if gene_has_findings %}
+					<a class="tile-link" href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
+					{% endif %}
+				</div>
+				{% endfor %}
+				</div>{# /tile-grid #}
+
+				{# Detailed findings for pathway genes with variants #}
+				{% for gene in gene_lof.pathway_gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% if has_small or has_sv or has_cnv %}
+				<div class="gene-section" id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
+					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Findings</h4>
+
+					{% if has_small %}
+					<details open>
+						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.small_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, '{{ gene_lof.symbol }} pathway SNV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_sv %}
+					<details open>
+						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.sv_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 1000 }}, {{ v.pos|int + 1000 }}, '{{ gene_lof.symbol }} pathway SV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_cnv %}
+					<details open>
+						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
+						<table>
+							<thead><tr>
+								<th>Chrom</th><th>Start</th><th>End</th><th>Size (bp)</th><th>Copy Number</th>
+							</tr></thead>
+							<tbody>
+							{% for c in gene.cnv_overlaps %}
+							<tr>
+								<td>{{ c.chrom }}</td>
+								<td>{{ c.start }}</td>
+								<td>{{ c.end }}</td>
+								<td>{{ c.size }}</td>
+								<td>{{ c.copy_number }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+				</div>{# /gene-section #}
 				{% endif %}
+				{% endfor %}
+				{% endif %}{# /pathway_gene_results #}
 
 			</div>{# /tab-content-gene #}
 		</li>

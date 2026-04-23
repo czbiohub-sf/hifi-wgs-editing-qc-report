@@ -32,11 +32,6 @@ CLINVAR_REVIEW_STATUSES = frozenset([
     "practice_guideline",
 ])
 
-# Annotations still absent from pipeline output
-BCOR_MISSING_ANNOTATION_NOTES = [
-    "LOFTEE — High-confidence LoF filter for truncating variants (C-A is reported without LOFTEE HC restriction).",
-]
-
 # Actual TSV column names for pathogenicity scores (differ from canonical tool names)
 _REVEL_COL = "REVEL_score"
 _BAYESDEL_COL = "BayesDel_noAF_score"
@@ -90,7 +85,6 @@ def classify_bcor_variant(variant: dict) -> dict:
     if truncating_found:
         comp_criteria_fired.append(
             f"C-A (truncating): {', '.join(sorted(truncating_found))}"
-            " [LOFTEE unavailable — HC restriction not applied]"
         )
 
     # --- Computational C-B: missense damaging ---

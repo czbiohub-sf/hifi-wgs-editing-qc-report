@@ -38,7 +38,7 @@ from .config import (
 from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
-from .lof_analysis import classify_bcor_variant, BCOR_MISSING_ANNOTATION_NOTES
+from .lof_analysis import classify_bcor_variant
 from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
@@ -1897,6 +1897,21 @@ class ReportGenerator:
             "downstream_pct": pct_display(fields.get("downstream_het_intact_pct")),
         }
 
+    def _list_loh_bedgraph_chroms(self, bedgraph_path: str, exclude: Optional[str] = None) -> list[str]:
+        """Return the distinct chromosomes present in a LoH bedgraph, in file order."""
+        chroms: list[str] = []
+        seen: set[str] = set()
+        try:
+            with open(bedgraph_path) as fh:
+                for line in fh:
+                    chrom = line.split("\t", 1)[0]
+                    if chrom and chrom != exclude and chrom not in seen:
+                        seen.add(chrom)
+                        chroms.append(chrom)
+        except Exception as e:
+            self.logger.debug(f"Could not list LoH bedgraph chromosomes: {e}")
+        return chroms
+
     def _generate_loh_rainfall_plot(
         self,
         bedgraph_path: str,
@@ -2026,7 +2041,8 @@ class ReportGenerator:
 
             plot_dir = sample_report_dir / "resources" / "plots"
             plot_dir.mkdir(parents=True, exist_ok=True)
-            out_path = plot_dir / f"{sample_report_dir.name.removesuffix('_report')}_loh_rainfall.svg"
+            sample_stem = sample_report_dir.name.removesuffix('_report')
+            out_path = plot_dir / f"{sample_stem}_loh_rainfall_{chrom}.svg"
             fig.savefig(out_path, format="svg", bbox_inches="tight")
             plt.close(fig)
 
@@ -2166,6 +2182,7 @@ class ReportGenerator:
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
+            plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
             ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
             ax.set_title("VAF of parent-heterozygous SNVs\n(±100kbp local neighborhood)", fontsize=11, pad=3)
 
@@ -3036,6 +3053,18 @@ class ReportGenerator:
                 if loh_data and rainfall_rel:
                     loh_data["rainfall_plot"] = rainfall_rel
 
+                other_chroms = self._list_loh_bedgraph_chroms(loh_bedgraph, exclude=edit_chrom)
+                all_chrom_plots = []
+                for other_chrom in other_chroms:
+                    other_rel = self._generate_loh_rainfall_plot(
+                        loh_bedgraph, other_chrom, None, sample_report_dir,
+                        mosdepth_bed=sample_data.get("mosdepth_region_bed", ""),
+                    )
+                    if other_rel:
+                        all_chrom_plots.append({"chrom": other_chrom, "plot": other_rel})
+                if all_chrom_plots:
+                    loh_data["all_chrom_plots"] = all_chrom_plots
+
             # Generate per-SNP local LoH plot from joint VCF if available
             joint_vcf = self._get_output("humanwgs_family.joint_small_variants_vcf", -1)
             joint_vcf_idx = self._get_output("humanwgs_family.joint_small_variants_vcf_index", -1)
@@ -3786,102 +3815,102 @@ class ReportGenerator:
             self.logger.error(f"Error writing adjusted off-target BED file: {e}")
 
     def _check_p53_pathway(self, sample_data: dict[str, Any]) -> dict[str, Any]:
-        """Check P53 pathway gene integrity using parent-filtered VCFs and CNV bedgraph.
+        """Check P53 pathway gene integrity using variant report data and CNV calls.
+
+        Variants shown are the same subset already displayed in variant-report.html,
+        filtered to those overlapping each pathway gene.
 
         Returns a dict with overall status, per-gene results, and a has_findings flag.
         """
-        cnv_bedgraph = sample_data.get("cnv_bedgraph")
-        all_cnv_calls = self._parse_cnv_calls(cnv_bedgraph) if cnv_bedgraph else []
+        all_cnv_calls = sample_data.get("cnv_calls") or []
+
+        # Use the same already-loaded, already-filtered data as the variant report.
+        all_small = sample_data.get("small_variants", [])
+        all_sv = sample_data.get("structural_variants", [])
 
         # Status levels: 0=PASS, 1=CAUTION, 2=FAIL
         overall_level = 0
 
         gene_results = []
 
-        # Index each VCF once, then query all genes (avoids 12 index creations)
-        from contextlib import ExitStack
+        for gene in P53_PATHWAY_GENES:
+            symbol = gene["symbol"]
+            chrom = gene["chrom"]
+            start = gene["start"]
+            end = gene["end"]
 
-        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
-        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+            # Small variants: filter by SYMBOL, normalize field names for template
+            small_variants = [
+                {
+                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_small if v.get("SYMBOL") == symbol
+            ]
 
-        with ExitStack() as stack:
-            small_idx = None
-            if file_exists(small_vcf):
-                small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
-            sv_idx = None
-            if file_exists(sv_vcf):
-                sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
+            # SVs: filter by gene name (AnnotSV Gene_name field, "/" delimited)
+            sv_variants = [
+                {
+                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
+                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_sv if symbol in v.get("Gene_name", "").split("/")
+            ]
 
-            for gene in P53_PATHWAY_GENES:
-                symbol = gene["symbol"]
-                chrom = gene["chrom"]
-                start = gene["start"]
-                end = gene["end"]
+            # CNV overlaps for this gene (Sawfish bedgraph, already parsed)
+            cnv_overlaps = [
+                c for c in all_cnv_calls
+                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
+            ]
 
-                # Small variants (VAF >= 0.15)
-                small_variants = self._search_variants_in_region(
-                    sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
-                    _indexed_vcf=small_idx,
-                )
-                small_variants = [v for v in small_variants if _vaf_float(v.get("vaf")) >= 0.15]
+            gene_level = 0  # per-gene status level
 
-                # SV variants
-                sv_variants = self._search_variants_in_region(
-                    sample_data, "parent_filtered_sv_vcf", chrom, start, end,
-                    _indexed_vcf=sv_idx,
-                )
+            # Evaluate FAIL conditions
+            if symbol == "TP53":
+                for c in cnv_overlaps:
+                    if c["copy_number"] == 0:
+                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
+                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
+            if symbol in ("MDM2", "MDM4"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] > 8:
+                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
+                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: gain
+            if symbol in ("ATM", "CDKN2A", "CHEK2"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: deletion
 
-                # CNV overlaps for this gene
-                cnv_overlaps = [
-                    c for c in all_cnv_calls
-                    if c["chrom"] == chrom and c["start"] < end and c["end"] > start
-                ]
+            # CAUTION conditions for small variants / SVs apply to all genes
+            if small_variants:
+                gene_level = max(gene_level, 1)
+            if sv_variants:
+                gene_level = max(gene_level, 1)
 
-                gene_level = 0  # per-gene status level
+            overall_level = max(overall_level, gene_level)
 
-                # Evaluate FAIL conditions
-                if symbol == "TP53":
-                    for c in cnv_overlaps:
-                        if c["copy_number"] == 0:
-                            gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
-                        elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
-                if symbol in ("MDM2", "MDM4"):
-                    for c in cnv_overlaps:
-                        if c["copy_number"] > 8:
-                            gene_level = max(gene_level, 2)  # FAIL: high-level amplification
-                        elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: gain
-                if symbol in ("ATM", "CDKN2A", "CHEK2"):
-                    for c in cnv_overlaps:
-                        if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: deletion
+            level_map = {0: "pass", 1: "caution", 2: "fail"}
+            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
 
-                # CAUTION conditions for small variants / SVs apply to all genes
-                if small_variants:
-                    gene_level = max(gene_level, 1)
-                if sv_variants:
-                    gene_level = max(gene_level, 1)
-
-                overall_level = max(overall_level, gene_level)
-
-                level_map = {0: "pass", 1: "caution", 2: "fail"}
-                status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-                gene_results.append({
-                    "symbol": symbol,
-                    "chrom": chrom,
-                    "start": start,
-                    "end": end,
-                    "role": gene["role"],
-                    "flag_amplification": gene["flag_amplification"],
-                    "flag_deletion": gene["flag_deletion"],
-                    "small_variants": small_variants,
-                    "sv_variants": sv_variants,
-                    "cnv_overlaps": cnv_overlaps,
-                    "status": level_map[gene_level],
-                    "status_class": status_class_map[gene_level],
-                })
+            gene_results.append({
+                "symbol": symbol,
+                "chrom": chrom,
+                "start": start,
+                "end": end,
+                "role": gene["role"],
+                "flag_amplification": gene["flag_amplification"],
+                "flag_deletion": gene["flag_deletion"],
+                "small_variants": small_variants,
+                "sv_variants": sv_variants,
+                "cnv_overlaps": cnv_overlaps,
+                "status": level_map[gene_level],
+                "status_class": status_class_map[gene_level],
+            })
 
         status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
         status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
@@ -4054,7 +4083,6 @@ class ReportGenerator:
                 "all_variants": [],
                 "has_findings": False,
                 "tsv_available": False,
-                "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
                 "gnomad_af_threshold": gnomad_threshold,
                 "gene_config": gene_config,
             }
@@ -4098,15 +4126,65 @@ class ReportGenerator:
             if classification["exp_lof"] or classification["comp_lof"]:
                 flagged_variants.append({**v, **classification})
 
+        # Pathway gene integrity (uses the same variant/CNV data as the variant report)
+        pathway_gene_results = []
+        all_small = sample_data.get("small_variants", [])
+        all_sv = sample_data.get("structural_variants", [])
+        all_cnv = sample_data.get("cnv_calls") or []
+        level_map = {0: "pass", 1: "caution", 2: "fail"}
+        status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+
+        for pg in gene_config.get("functional_partner_genes", []):
+            pg_symbol = pg["symbol"]
+            pg_chrom = pg["chrom"]
+            pg_start = pg["start"]
+            pg_end = pg["end"]
+
+            pg_small = [
+                {
+                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_small if v.get("SYMBOL") == pg_symbol
+            ]
+            pg_sv = [
+                {
+                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
+                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_sv if pg_symbol in v.get("Gene_name", "").split("/")
+            ]
+            pg_cnv = [
+                c for c in all_cnv
+                if c["chrom"] == pg_chrom and c["start"] < pg_end and c["end"] > pg_start
+            ]
+
+            pg_level = 1 if (pg_small or pg_sv or pg_cnv) else 0
+            pathway_gene_results.append({
+                "symbol": pg_symbol,
+                "chrom": pg_chrom,
+                "start": pg_start,
+                "end": pg_end,
+                "role": pg.get("note", ""),
+                "small_variants": pg_small,
+                "sv_variants": pg_sv,
+                "cnv_overlaps": pg_cnv,
+                "status": level_map[pg_level],
+                "status_class": status_class_map[pg_level],
+            })
+
         return {
             "symbol": symbol,
             "flagged_variants": flagged_variants,
             "all_variants": all_variants,
             "has_findings": len(flagged_variants) > 0,
             "tsv_available": True,
-            "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
             "gnomad_af_threshold": gnomad_threshold,
             "gene_config": gene_config,
+            "pathway_gene_results": pathway_gene_results,
         }
 
     def generate_lof_report(
@@ -4330,7 +4408,7 @@ class ReportGenerator:
 
             chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
 
-            genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_field)
+            genotype, depth, vaf, gq = self._parse_variant_format(format_field, sample_field)
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
@@ -4369,6 +4447,7 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "gq": gq,
                     "count": info_count,
                     # Number of OTHER family/cohort samples carrying this variant (excludes
                     # this sample). A proxy for sibling recurrence: per-sample carrier identity
