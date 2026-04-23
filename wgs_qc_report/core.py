@@ -25,6 +25,7 @@ from .config import (
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
+    LOF_ADDITIONAL_GENES,
     MIN_COVERAGE,
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
@@ -35,6 +36,7 @@ from .config import (
 )
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
+from .lof_analysis import classify_bcor_variant, BCOR_MISSING_ANNOTATION_NOTES
 from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
@@ -355,6 +357,7 @@ class ReportGenerator:
             "read_length_plot": "humanwgs_family.read_length_plot",
             "read_quality_plot": "humanwgs_family.read_quality_plot",
             "mosdepth_region_bed": "humanwgs_family.mosdepth_region_bed",
+            "small_variants_ranked": "humanwgs_family.small_variant_annotated_ranked_tsv",
             "small_variants_concerning": "humanwgs_family.small_variant_annotated_filtered_tsv",
             "structural_variants_concerning": "humanwgs_family.sv_annotated_concerning_tsv",
             "sv_annotated_ccg_ranked": "humanwgs_family.sv_annotated_ccg_ranked_tsv",
@@ -3648,7 +3651,7 @@ class ReportGenerator:
         Searches parent-filtered small variant VCF for TP53 region variants and matches
         each against the pre-filtered database. SNVs use exact (pos, ref, alt) lookup;
         indels (del, dup, ins, delins) use genomic range overlap.
-        All DB entries already meet >= 3 LoF criteria with polymorphisms pre-excluded.
+        DB entries meet any experimental or computational LoF criterion with polymorphisms pre-excluded.
 
         Returns dict with flagged_variants list, has_findings bool, and db_available bool.
         """
@@ -3696,6 +3699,8 @@ class ReportGenerator:
             if db_match is None:
                 continue
 
+            exp_lof_val = db_match.get("exp_lof", "0") == "1"
+            comp_lof_val = db_match.get("comp_lof", "0") == "1"
             flagged_variants.append({
                 **variant,
                 "tp53_effect": db_match.get("Effect", ""),
@@ -3712,7 +3717,8 @@ class ReportGenerator:
                 "tp53_dne": db_match.get("DNEclass", ""),
                 "tp53_sf_class": db_match.get("StructureFunctionClass", ""),
                 "tp53_effect_group": db_match.get("EffectGroup3", ""),
-                "tp53_criteria_met": db_match.get("criteria_met", ""),
+                "tp53_exp_lof": exp_lof_val,
+                "tp53_comp_lof": comp_lof_val,
                 "tp53_cosmic_link": db_match.get("COSMIClink", ""),
                 "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
             })
@@ -3723,15 +3729,97 @@ class ReportGenerator:
             "db_available": db_available,
         }
 
-    def generate_p53_integrity_report(
+    def _check_additional_gene_lof(
+        self, sample_data: dict[str, Any], gene_config: dict
+    ) -> dict[str, Any]:
+        """Check for LoF variants in an additional gene of interest (e.g. BCOR).
+
+        Reads the annotated ranked TSV, filters to the target gene and gnomAD AF threshold,
+        then applies available LoF classification criteria. Missing annotation columns are
+        noted in the result for display in the report.
+        """
+        import csv as _csv
+        import gzip as _gzip
+
+        symbol = gene_config["symbol"]
+        gnomad_threshold = gene_config.get("gnomad_af_threshold", 0.0001)
+
+        ranked_tsv = sample_data.get("small_variants_ranked")
+        if not ranked_tsv or not file_exists(ranked_tsv):
+            return {
+                "symbol": symbol,
+                "flagged_variants": [],
+                "all_variants": [],
+                "has_findings": False,
+                "tsv_available": False,
+                "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
+                "gnomad_af_threshold": gnomad_threshold,
+                "gene_config": gene_config,
+            }
+
+        all_variants: list[dict] = []
+        try:
+            opener = _gzip.open if str(ranked_tsv).endswith(".gz") else open
+            with opener(ranked_tsv, "rt", newline="") as f:
+                reader = _csv.DictReader(f, delimiter="\t")
+                for row in reader:
+                    if row.get("SYMBOL", "").strip() != symbol:
+                        continue
+                    if row.get("PICK", "").strip() != "1":
+                        continue
+
+                    # gnomAD rarity prefilter
+                    try:
+                        af = float(row.get("gnomADg_AF", "") or "")
+                        if af >= gnomad_threshold:
+                            continue
+                    except (ValueError, TypeError):
+                        pass  # missing AF passes prefilter
+
+                    # VAF filter (parse from FORMAT/sample columns)
+                    fmt = row.get("FORMAT", "")
+                    samp = row.get("sample", "")
+                    _, _, vaf_str, _ = self._parse_variant_format(fmt, samp)
+                    try:
+                        if _vaf_float(vaf_str) < 0.15:
+                            continue
+                    except Exception:
+                        pass
+
+                    all_variants.append(row)
+        except Exception as e:
+            self.logger.error(f"Error reading ranked TSV for {symbol} LoF check: {e}")
+
+        flagged_variants = []
+        for v in all_variants:
+            classification = classify_bcor_variant(v)
+            if classification["exp_lof"] or classification["comp_lof"]:
+                flagged_variants.append({**v, **classification})
+
+        return {
+            "symbol": symbol,
+            "flagged_variants": flagged_variants,
+            "all_variants": all_variants,
+            "has_findings": len(flagged_variants) > 0,
+            "tsv_available": True,
+            "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
+            "gnomad_af_threshold": gnomad_threshold,
+            "gene_config": gene_config,
+        }
+
+    def generate_lof_report(
         self, sample_data: dict[str, Any], sample_report_dir: Path
     ) -> dict[str, Any]:
-        """Generate P53 integrity HTML report (pathway check + TP53 LoF analysis)."""
-        template = self.jinja_env.get_template("p53-integrity-template.html.jinja")
+        """Generate Loss of Function HTML report (TP53, BCOR, and p53 pathway genes)."""
+        template = self.jinja_env.get_template("lof-template.html.jinja")
 
         # Use pre-computed p53 data if available (from generate_sample_reports pre-IGV step)
         p53_data = sample_data.pop("_cached_p53_data", None) or self._check_p53_pathway(sample_data)
         tp53_lof_data = self._check_tp53_lof(sample_data)
+        additional_gene_lof = [
+            self._check_additional_gene_lof(sample_data, gene_config)
+            for gene_config in LOF_ADDITIONAL_GENES
+        ]
 
         # Ensure p53_pathway_variants are set (already done if pre-computed)
         if "p53_pathway_variants" not in sample_data:
@@ -3743,19 +3831,21 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = self._base_context(sample_data, "p53")
-        context["page_title"] = "P53 Pathway Integrity"
+        context = self._base_context(sample_data, "lof")
+        context["page_title"] = "Loss of Function Analysis"
         context.update({
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
+            "additional_gene_lof": additional_gene_lof,
             **self._build_igv_context(igv_data),
         })
-        output_file = self._write_html_report(template, context, sample_report_dir / "p53-integrity.html")
+        output_file = self._write_html_report(template, context, sample_report_dir / "lof.html")
 
         return {
             "report_path": str(output_file),
             "p53_data": p53_data,
             "tp53_lof_data": tp53_lof_data,
+            "additional_gene_lof_data": additional_gene_lof,
         }
 
     def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
@@ -4386,7 +4476,7 @@ class ReportGenerator:
                     sample_data["cnv_bedgraph"] = cnv_bedgraph
                     sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph)
 
-                # P53 pathway variants (needed for p53 gene regions in IGV)
+                # LoF gene pathway variants (needed for p53 gene regions in IGV)
                 p53_data = self._check_p53_pathway(sample_data)
                 p53_pathway_variants = []
                 for gene_result in p53_data["gene_results"]:
@@ -4430,7 +4520,7 @@ class ReportGenerator:
                             edit_validation_result = result
                             self.logger.info(f"Generated: {result['report_path']}")
                     elif report_config.get("returns_p53_data"):
-                        # P53 integrity report returns dict with report_path and p53 data
+                        # LoF report returns dict with report_path and p53/lof data
                         if result.get("report_path"):
                             generated_reports.append(result["report_path"])
                             p53_report_result = result

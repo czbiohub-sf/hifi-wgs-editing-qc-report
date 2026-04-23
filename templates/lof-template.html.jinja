@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang=en>
+	<meta charset=utf-8>
+	<title>{{ sample.sample_id }} Loss of Function Analysis</title>
+	{%+ include 'base-styles.html.jinja' %}
+	{% include 'header-info.html.jinja' %}
+
+	<h2 id="lof-analysis">Loss of Function Analysis</h2>
+
+	<div style="position: relative;">
+	<ul class=tabs>
+
+		{# ── TP53 tab (includes p53 pathway gene tiles) ── #}
+		<li>
+			<input id=tab-tp53 type=radio name=lof-tabs checked>
+			<label for=tab-tp53>TP53{% if tp53_lof.has_findings %} &#x26A0;{% endif %}</label>
+			<div id=tab-content-tp53 class=tab-content>
+
+				{# TP53 LoF check #}
+				<h3 id="tp53-lof">TP53 Loss of Function Check</h3>
+
+				<details><summary>Show analysis criteria</summary>
+					<p>Variants in the TP53 locus are cross-referenced against the
+					<a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a>
+					(MutationView r21). A variant is flagged if it meets <em>any</em> experimental
+					or computational LoF criterion.</p>
+					<p><strong>Experimentally-validated</strong> criteria (any one fires):
+					non-functional TransactivationClass (Kato et al. 2003);
+					DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} (Giacomelli et al. 2018);
+					DNEclass = Yes (Giacomelli et al. 2018);
+					non-functional StructureFunctionClass (Kotler et al. 2018);
+					or mean yeast/Saos2 promoter transactivation &le; 20% WT
+					(Kato N1/N2 assays or SubG1 Saos2 assay).</p>
+					<p><strong>Computationally-predicted</strong> criteria (any one fires):
+					SIFT = Damaging (Ng &amp; Henikoff 2003);
+					PolyPhen-2 &isin; {D, P} (Adzhubei et al. 2010);
+					BayesDel &ge; 0.16 (Feng 2017);
+					REVEL &gt; 0.5 (Ioannidis et al. 2016);
+					AGVGDClass &notin; {C0, NA} (Tavtigian et al. 2006);
+					max SpliceAI DS score &ge; 0.5 (Jaganathan et al. 2019);
+					or Effect &isin; {fs, splice, nonsense} / EffectGroup3 = 4.</p>
+					<p>Validated polymorphisms are excluded.</p>
+				</details>
+
+				{% if not tp53_lof.db_available %}
+				<div class="warning-box">
+					<strong>&#x26A0; TP53 database not available.</strong>
+					<p>Place <code>tp53_mutations.csv</code> and <code>tp53_polymorphisms.csv</code>
+					in the <code>reference_data/</code> directory to enable this check.</p>
+				</div>
+				{% else %}
+					{% set experimentally_validated = tp53_lof.flagged_variants | selectattr('tp53_exp_lof') | list %}
+					{% set computationally_predicted = tp53_lof.flagged_variants | rejectattr('tp53_exp_lof') | selectattr('tp53_comp_lof') | list %}
+
+					{% if tp53_lof.flagged_variants | length == 0 %}
+					<p class="result-good">&#x2713; No TP53 LoF variants detected.</p>
+					{% else %}
+					<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 LoF variant(s) flagged for review.</strong></p>
+
+					{% if experimentally_validated | length > 0 %}
+					<h4>Experimentally-Validated Loss of Function ({{ experimentally_validated | length }})</h4>
+					<div class="tbl-wrap">
+					<table class="sticky-headers" id="tp53-lof-exp-table">
+						<thead><tr>
+							{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+							<th>Chrom</th>
+							<th>Pos</th>
+							<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele</p></th>
+							<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database</p></th>
+							<th>Genotype</th>
+							<th>Depth</th>
+							<th>VAF</th>
+							<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database</p></th>
+							<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Transactivation classification</p></th>
+							<th>DNE_LOFclass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Dominant-negative effect / loss-of-function class</p></th>
+							<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Structure/function class</p></th>
+							<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel pathogenicity score (&ge; 0.16 = deleterious)</p></th>
+							<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&gt; 0.5 = pathogenic)</p></th>
+						</tr></thead>
+						<tbody>
+						{% for v in experimentally_validated %}
+						<tr class="val-bad">
+							{% if has_igv %}
+							<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'TP53 LoF: {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+							{% endif %}
+							<td>{{ v.chrom }}</td>
+							<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.chrom | replace('chr', '') }}&from={{ v.pos }}&to={{ v.pos }}&mk={{ v.pos }}:{{ v.pos }}|{{ v.ref }}>{{ v.alt }}" target="_blank">{{ v.pos }}</a></td>
+							<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+							<td>{% if v.tp53_cosmic_link %}<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ v.tp53_cosmic_link }}" target="_blank">{{ v.tp53_prot | default('') }}</a>{% else %}{{ v.tp53_prot | default('') }}{% endif %}</td>
+							<td>{{ v.genotype }}</td>
+							<td>{{ v.depth }}</td>
+							<td>{{ v.vaf }}</td>
+							<td>{{ v.tp53_effect }}</td>
+							<td>{{ v.tp53_transactivation }}</td>
+							<td>{{ v.tp53_dne_lof }}</td>
+							<td>{{ v.tp53_sf_class }}</td>
+							<td>{{ v.tp53_bayesdel }}</td>
+							<td>{{ v.tp53_revel }}</td>
+						</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+					</div>
+					{% endif %}
+
+					{% if computationally_predicted | length > 0 %}
+					<h4>Computationally-Predicted Loss of Function ({{ computationally_predicted | length }})</h4>
+					<div class="tbl-wrap">
+					<table class="sticky-headers" id="tp53-lof-comp-table">
+						<thead><tr>
+							{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+							<th>Chrom</th>
+							<th>Pos</th>
+							<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele</p></th>
+							<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database</p></th>
+							<th>Genotype</th>
+							<th>Depth</th>
+							<th>VAF</th>
+							<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database</p></th>
+							<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Transactivation classification</p></th>
+							<th>DNE_LOFclass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Dominant-negative effect / loss-of-function class</p></th>
+							<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Structure/function class</p></th>
+							<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel pathogenicity score (&ge; 0.16 = deleterious)</p></th>
+							<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&gt; 0.5 = pathogenic)</p></th>
+						</tr></thead>
+						<tbody>
+						{% for v in computationally_predicted %}
+						<tr class="val-caution">
+							{% if has_igv %}
+							<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'TP53 LoF: {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+							{% endif %}
+							<td>{{ v.chrom }}</td>
+							<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.chrom | replace('chr', '') }}&from={{ v.pos }}&to={{ v.pos }}&mk={{ v.pos }}:{{ v.pos }}|{{ v.ref }}>{{ v.alt }}" target="_blank">{{ v.pos }}</a></td>
+							<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+							<td>{% if v.tp53_cosmic_link %}<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ v.tp53_cosmic_link }}" target="_blank">{{ v.tp53_prot | default('') }}</a>{% else %}{{ v.tp53_prot | default('') }}{% endif %}</td>
+							<td>{{ v.genotype }}</td>
+							<td>{{ v.depth }}</td>
+							<td>{{ v.vaf }}</td>
+							<td>{{ v.tp53_effect }}</td>
+							<td>{{ v.tp53_transactivation }}</td>
+							<td>{{ v.tp53_dne_lof }}</td>
+							<td>{{ v.tp53_sf_class }}</td>
+							<td>{{ v.tp53_bayesdel }}</td>
+							<td>{{ v.tp53_revel }}</td>
+						</tr>
+						{% endfor %}
+						</tbody>
+					</table>
+					</div>
+					{% endif %}
+
+					{% endif %}{# /flagged_variants #}
+				{% endif %}{# /db_available #}
+
+				{# p53 Pathway Integrity — tile grid + details, nested within TP53 tab #}
+				<h3 id="p53-pathway">p53 Pathway Integrity</h3>
+				<details><summary>Show analysis detail</summary>
+					<p><strong>Scope &amp; Limitations</strong></p>
+					<ul>
+						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
+						<li>Variants are taken from the parent-filtered VCF without annotation filtering. Review any findings manually in IGV.</li>
+						<li>Small variants are filtered to VAF &ge; 0.15.</li>
+						<li>Variants called in &gt;30% of family samples (and &gt;4 samples) are excluded as likely common background.</li>
+					</ul>
+				</details>
+
+				<div class="tile-grid">
+				{% for gene in p53_pathway.gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% set gene_has_findings = has_small or has_sv or has_cnv %}
+				<div class="tile">
+					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a></h3>
+					<table class="info-table">
+						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
+						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
+						<tr>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15); common background variants excluded by family frequency filter.</p></th>
+							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}{% if gene.small_count_filtered %} <span class="val-caution" title="{{ gene.small_count_filtered }} excluded by family frequency filter">(+{{ gene.small_count_filtered }} excl.)</span>{% endif %}</td>
+						</tr>
+						<tr>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants; common background variants excluded by family frequency filter.</p></th>
+							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}{% if gene.sv_count_filtered %} <span class="val-caution" title="{{ gene.sv_count_filtered }} excluded by family frequency filter">(+{{ gene.sv_count_filtered }} excl.)</span>{% endif %}</td>
+						</tr>
+						<tr>
+							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
+							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+						</tr>
+					</table>
+					{% if gene_has_findings %}
+					<a class="tile-link" href="#p53-gene-{{ gene.symbol }}">View details &#x25B8;</a>
+					{% endif %}
+				</div>
+				{% endfor %}
+				</div>{# /tile-grid #}
+
+				{# Detailed findings for pathway genes with variants #}
+				{% for gene in p53_pathway.gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% if has_small or has_sv or has_cnv %}
+				<div class="gene-section" id="p53-gene-{{ gene.symbol }}">
+					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Findings</h4>
+
+					{% if has_small %}
+					<details open>
+						<summary>Small Variants ({{ gene.small_variants | length }}{% if gene.small_count_filtered %}, {{ gene.small_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.small_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'p53 SNV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_sv %}
+					<details open>
+						<summary>Structural Variants ({{ gene.sv_variants | length }}{% if gene.sv_count_filtered %}, {{ gene.sv_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.sv_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 1000 }}, {{ v.pos|int + 1000 }}, 'p53 SV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_cnv %}
+					<details open>
+						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
+						<table>
+							<thead><tr>
+								<th>Chrom</th><th>Start</th><th>End</th><th>Size (bp)</th><th>Copy Number</th>
+							</tr></thead>
+							<tbody>
+							{% for c in gene.cnv_overlaps %}
+							<tr>
+								<td>{{ c.chrom }}</td>
+								<td>{{ c.start }}</td>
+								<td>{{ c.end }}</td>
+								<td>{{ c.size }}</td>
+								<td>{{ c.copy_number }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+				</div>{# /gene-section #}
+				{% endif %}
+				{% endfor %}
+
+			</div>{# /tab-content-tp53 #}
+		</li>
+
+		{# ── Additional gene tabs (BCOR etc.) ── #}
+		{% for gene_lof in additional_gene_lof %}
+		<li>
+			<input id=tab-{{ gene_lof.symbol | lower }} type=radio name=lof-tabs>
+			<label for=tab-{{ gene_lof.symbol | lower }}>{{ gene_lof.symbol }}{% if gene_lof.has_findings %} &#x26A0;{% endif %}</label>
+			<div id=tab-content-{{ gene_lof.symbol | lower }} class=tab-content>
+
+				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
+
+				{% if gene_lof.missing_annotations | length > 0 %}
+				<div class="warning-box">
+					<strong>&#x26A0; Annotation gaps &mdash; {{ gene_lof.symbol }} classification is partial:</strong>
+					<ul>
+					{% for item in gene_lof.missing_annotations %}
+						<li>{{ item }}</li>
+					{% endfor %}
+					</ul>
+				</div>
+				{% endif %}
+
+				{% if not gene_lof.tsv_available %}
+				<div class="warning-box">
+					<strong>&#x26A0; Annotated ranked variant TSV not available.</strong>
+					<p>LoF evaluation cannot be performed for {{ gene_lof.symbol }}.</p>
+				</div>
+				{% else %}
+
+				<p class="text-note">Prefilter: gnomAD AF &lt; {{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15.
+				{{ gene_lof.all_variants | length }} variant(s) passed prefilters.</p>
+
+				{% if gene_lof.flagged_variants | length == 0 %}
+				<p class="result-good">&#x2713; No {{ gene_lof.symbol }} LoF variants detected with available annotations.</p>
+				{% else %}
+				<p class="result-bad"><strong>{{ gene_lof.flagged_variants | length }} {{ gene_lof.symbol }} LoF variant(s) flagged for review.</strong></p>
+
+				{% set gene_exp = gene_lof.flagged_variants | selectattr('exp_lof') | list %}
+				{% set gene_comp = gene_lof.flagged_variants | rejectattr('exp_lof') | selectattr('comp_lof') | list %}
+
+				{% if gene_exp | length > 0 %}
+				<h4>Experimentally-Validated Loss of Function ({{ gene_exp | length }})</h4>
+				<div class="tbl-wrap">
+				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-exp-table">
+					<thead><tr>
+						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+						<th>Chrom</th>
+						<th>Pos</th>
+						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
+						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
+						<th>Consequence</th>
+						<th>SIFT</th>
+						<th>PolyPhen</th>
+						<th>gnomAD AF</th>
+						<th>VAF</th>
+						<th>Criteria Fired</th>
+					</tr></thead>
+					<tbody>
+					{% for v in gene_exp %}
+					<tr class="val-bad">
+						{% if has_igv %}
+						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
+						{% endif %}
+						<td>{{ v.CHROM }}</td>
+						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
+						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
+						<td>{{ v.HGVSp | default('') }}</td>
+						<td>{{ v.Consequence | default('') }}</td>
+						<td>{{ v.SIFT | default('') }}</td>
+						<td>{{ v.PolyPhen | default('') }}</td>
+						<td>{{ v.gnomADg_AF | default('') }}</td>
+						<td>{{ v.sample | default('') }}</td>
+						<td>{{ v.exp_criteria_fired | join('; ') }}</td>
+					</tr>
+					{% endfor %}
+					</tbody>
+				</table>
+				</div>
+				{% endif %}
+
+				{% if gene_comp | length > 0 %}
+				<h4>Computationally-Predicted Loss of Function ({{ gene_comp | length }})</h4>
+				<div class="tbl-wrap">
+				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-comp-table">
+					<thead><tr>
+						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+						<th>Chrom</th>
+						<th>Pos</th>
+						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
+						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
+						<th>Consequence</th>
+						<th>SIFT</th>
+						<th>PolyPhen</th>
+						<th>gnomAD AF</th>
+						<th>VAF</th>
+						<th>Criteria Fired</th>
+					</tr></thead>
+					<tbody>
+					{% for v in gene_comp %}
+					<tr class="val-caution">
+						{% if has_igv %}
+						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
+						{% endif %}
+						<td>{{ v.CHROM }}</td>
+						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
+						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
+						<td>{{ v.HGVSp | default('') }}</td>
+						<td>{{ v.Consequence | default('') }}</td>
+						<td>{{ v.SIFT | default('') }}</td>
+						<td>{{ v.PolyPhen | default('') }}</td>
+						<td>{{ v.gnomADg_AF | default('') }}</td>
+						<td>{{ v.sample | default('') }}</td>
+						<td>{{ v.comp_criteria_fired | join('; ') }}</td>
+					</tr>
+					{% endfor %}
+					</tbody>
+				</table>
+				</div>
+				{% endif %}
+
+				{% endif %}{# /flagged_variants #}
+				{% endif %}{# /tsv_available #}
+
+				{# Pathway gene tiles for this additional gene (empty for BCOR currently) #}
+				{% if gene_lof.gene_config.pathway_genes | default([]) | length > 0 %}
+				<h3>{{ gene_lof.symbol }} Pathway Gene Integrity</h3>
+				{# placeholder: pathway_genes support not yet implemented in data pipeline #}
+				{% endif %}
+
+			</div>{# /tab-content-gene #}
+		</li>
+		{% endfor %}
+
+	</ul>
+	</div>{# /position:relative wrapper #}
+
+</article>
+
+{% include 'igv_integration.html.jinja' %}
