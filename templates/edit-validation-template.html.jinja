@@ -202,9 +202,14 @@
 		{% if loh_data %}
 		<div class="tile" id="tile-loh-check">
 			<h3 id="loh-check">Loss-of-Heterozygosity Check</h3>
+			{% if loh_data.local_plot %}
+			<div style="margin-bottom: 4px;">
+				<img src="{{ loh_data.local_plot }}" alt="LoH local ±100kb plot" style="max-width: 100%; width: 700px;">
+			</div>
+			{% else %}
 			<table>
 				<tr>
-					<th>(100kb neighborhood)</th>
+					<th>(±100kb neighborhood)</th>
 					<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}</p></th>
 					<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}</p></th>
 				</tr>
@@ -219,8 +224,9 @@
 					<td>{{ loh_data.downstream_pct }}%</td>
 				</tr>
 			</table>
+			{% endif %}
 			{% if loh_data.rainfall_plot %}
-			<div style="margin-top: 12px;">
+			<div>
 				<img src="{{ loh_data.rainfall_plot }}" alt="LoH rainfall plot" style="max-width: 100%; width: 700px;">
 			</div>
 			{% endif %}

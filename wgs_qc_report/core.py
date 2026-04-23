@@ -1086,6 +1086,13 @@ class ReportGenerator:
         # Default to father if sex unknown or doesn't match
         return father_id
 
+    def _find_parent_sample_index(self, parent_sample_id: str) -> Optional[int]:
+        """Return the 0-based index of parent_sample_id in self.samples, or None."""
+        for idx, sample in enumerate(self.samples):
+            if sample["sample_id"] == parent_sample_id:
+                return idx
+        return None
+
     def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
         """Determine if parent quality warning should be shown.
 
@@ -1944,9 +1951,16 @@ class ReportGenerator:
             ax.set_ylabel("% het intact")
             ax.set_ylim(0, 115)
             ax.set_xlim(x_min_mb, x_max_mb)
+
+            # Shade the ±100kb local zoom window so readers can relate it to the local plot
+            if cut_pos is not None:
+                zoom_lo = (cut_pos - 100_000) / 1e6
+                zoom_hi = (cut_pos + 100_000) / 1e6
+                ax.axvspan(zoom_lo, zoom_hi, color="#1565C0", alpha=0.10, linewidth=0, zorder=1)
+
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("LoH across chromosome (100k bins)", fontsize=14)
+            ax.set_title("% het of parent-het SNPs across chromosome (100kbp bins)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
@@ -1960,6 +1974,169 @@ class ReportGenerator:
             return f"resources/plots/{out_path.name}"
         except Exception as e:
             self.logger.error(f"Error generating LoH rainfall plot: {e}")
+            return None
+
+    def _generate_loh_local_plot(
+        self,
+        joint_vcf: str,
+        joint_vcf_index: Optional[str],
+        chrom: str,
+        cut_pos: int,
+        sample_idx: int,
+        parent_idx: int,
+        loh_data: dict,
+        sample_report_dir: Path,
+        window_bp: int = 100_000,
+        cut_strand: str = "+",
+    ) -> Optional[str]:
+        """
+        Generate a local LoH plot spanning the pipeline's upstream/downstream counting regions.
+        Queries the joint small-variant VCF for parent-het SNPs; y = raw VAF, marker color = depth.
+        Falls back to ±window_bp if the pipeline regions are unavailable or unparseable.
+        Returns the relative path to the saved SVG, or None on failure.
+        """
+        try:
+            import subprocess
+
+            def _parse_region_coords(region_str: str) -> Optional[tuple[int, int]]:
+                """Parse 'chrom:start-end' → (start, end) ints, or None."""
+                try:
+                    _, coords = region_str.split(":", 1)
+                    s, e = coords.replace(",", "").split("-", 1)
+                    return int(s), int(e)
+                except Exception:
+                    return None
+
+            up_region = loh_data.get("upstream_region", "N/A")
+            dn_region = loh_data.get("downstream_region", "N/A")
+            up_coords = _parse_region_coords(up_region) if up_region != "N/A" else None
+            dn_coords = _parse_region_coords(dn_region) if dn_region != "N/A" else None
+
+            if up_coords and dn_coords:
+                x_lo = min(up_coords[0], dn_coords[0])
+                x_hi = max(up_coords[1], dn_coords[1])
+            else:
+                x_lo = max(1, cut_pos - window_bp)
+                x_hi = cut_pos + window_bp
+
+            region = f"{chrom}:{x_lo}-{x_hi}"
+            vcf_arg = joint_vcf
+            if joint_vcf_index and file_exists(joint_vcf_index):
+                vcf_arg = f"{joint_vcf}##idx##{joint_vcf_index}"
+
+            # GT, AD (ref,alt allele depths), DP per sample
+            result = subprocess.run(
+                ["bcftools", "query", "-r", region,
+                 "-f", "%POS[\t%GT\t%AD\t%DP]\n", vcf_arg],
+                capture_output=True, text=True, check=True,
+            )
+
+            def _is_het(gt: str) -> bool:
+                alleles = gt.replace("|", "/").split("/")
+                return len(set(alleles)) > 1 and "." not in alleles
+
+            def _vaf_from_ad(ad: str) -> Optional[float]:
+                try:
+                    counts = [int(x) for x in ad.split(",") if x not in (".", "")]
+                    if len(counts) < 2 or sum(counts) == 0:
+                        return None
+                    return counts[1] / sum(counts)
+                except (ValueError, TypeError):
+                    return None
+
+            snp_positions: list[int] = []
+            snp_vaf: list[float] = []
+            snp_depth: list[float] = []
+
+            fields_per_sample = 3   # GT, AD, DP
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 1 + (max(sample_idx, parent_idx) + 1) * fields_per_sample:
+                    continue
+                pos = int(parts[0])
+                p_gt = parts[1 + parent_idx * fields_per_sample]
+                if not _is_het(p_gt):
+                    continue
+
+                s_ad     = parts[2 + sample_idx * fields_per_sample]
+                s_dp_raw = parts[3 + sample_idx * fields_per_sample]
+
+                vaf = _vaf_from_ad(s_ad)
+                if vaf is None:
+                    continue
+
+                try:
+                    depth_val = float(s_dp_raw) if s_dp_raw not in (".", "") else float("nan")
+                except ValueError:
+                    depth_val = float("nan")
+
+                snp_positions.append(pos)
+                snp_vaf.append(vaf)
+                snp_depth.append(depth_val)
+
+            if not snp_positions:
+                self.logger.warning(f"No parent-het SNPs found in local LoH window {region}")
+                return None
+
+            import numpy as np
+            pos_arr   = np.array(snp_positions, dtype=float)
+            vaf_arr   = np.array(snp_vaf,       dtype=float)
+            depth_arr = np.array(snp_depth,      dtype=float)
+
+            valid_depth = depth_arr[~np.isnan(depth_arr)]
+            depth_max = float(valid_depth.max()) if len(valid_depth) else 1.0
+
+            depth_cmap = plt.cm.get_cmap("plasma")
+            depth_norm = plt.Normalize(vmin=0, vmax=depth_max)
+
+            fig, ax = plt.subplots(figsize=(7, 2.2), dpi=150)
+
+            ax.axvline(cut_pos, color="#C62828", linewidth=1.0, linestyle="--", zorder=5)
+            ax.axhline(0.5, color="#888888", linewidth=0.6, linestyle=":", zorder=1)
+
+            sc = ax.scatter(pos_arr, vaf_arr, c=depth_arr, cmap=depth_cmap, norm=depth_norm,
+                            s=6, linewidths=0, zorder=3)
+            cbar = fig.colorbar(sc, ax=ax, orientation="vertical", pad=0.02, shrink=0.85)
+            cbar.set_label("Depth", fontsize=7)
+            cbar.ax.tick_params(labelsize=6)
+
+            ax.set_xlim(x_lo, x_hi)
+            ax.set_ylim(-0.02, 1.02)
+            ax.set_ylabel("VAF", fontsize=8)
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
+            ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
+            ax.set_title("VAF of parent-het SNPs (±100kbp local neighborhood)", fontsize=11, pad=3)
+
+            _lk = [("upstream_het_intact", "?"), ("upstream_het_total", "?"), ("upstream_pct", ""),
+                   ("downstream_het_intact", "?"), ("downstream_het_total", "?"), ("downstream_pct", "")]
+            up_n, up_tot, up_pct, dn_n, dn_tot, dn_pct = (loh_data.get(k, d) for k, d in _lk)
+            if cut_strand == "+":
+                left_label  = f"← upstream  {up_n}/{up_tot} ({up_pct}%)"
+                right_label = f"downstream →  {dn_n}/{dn_tot} ({dn_pct}%)"
+            else:
+                left_label  = f"← downstream  {dn_n}/{dn_tot} ({dn_pct}%)"
+                right_label = f"upstream →  {up_n}/{up_tot} ({up_pct}%)"
+            label_x_off = (x_hi - x_lo) * 0.02
+            ax.text(cut_pos - label_x_off, 0.02, left_label,
+                    transform=ax.get_xaxis_transform(),
+                    va="bottom", ha="right", fontsize=7, color="#444444")
+            ax.text(cut_pos + label_x_off, 0.02, right_label,
+                    transform=ax.get_xaxis_transform(),
+                    va="bottom", ha="left", fontsize=7, color="#444444")
+
+            plot_dir = sample_report_dir / "resources" / "plots"
+            plot_dir.mkdir(parents=True, exist_ok=True)
+            sample_stem = sample_report_dir.name.removesuffix("_report")
+            out_path = plot_dir / f"{sample_stem}_loh_local.svg"
+            fig.savefig(out_path, format="svg", bbox_inches="tight")
+            plt.close(fig)
+
+            return f"resources/plots/{out_path.name}"
+        except Exception as e:
+            self.logger.error(f"Error generating local LoH plot: {e}")
             return None
 
     def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
@@ -2784,6 +2961,7 @@ class ReportGenerator:
             loh_bedgraph = self._get_output("humanwgs_family.loh_chrom_bedgraph", sample_idx)
             edit_chrom = first_edit_target.get("chr")
             edit_cut_pos = first_edit_target.get("start")
+            edit_cut_strand = self._safe_get_output("humanwgs_family.predicted_cut_strand", sample_idx) or "+"
             if loh_bedgraph and file_exists(loh_bedgraph) and edit_chrom:
                 rainfall_rel = self._generate_loh_rainfall_plot(
                     loh_bedgraph, edit_chrom, edit_cut_pos, sample_report_dir,
@@ -2791,6 +2969,24 @@ class ReportGenerator:
                 )
                 if loh_data and rainfall_rel:
                     loh_data["rainfall_plot"] = rainfall_rel
+
+            # Generate per-SNP local LoH plot from joint VCF if available
+            joint_vcf = self._get_output("humanwgs_family.joint_small_variants_vcf", -1)
+            joint_vcf_idx = self._get_output("humanwgs_family.joint_small_variants_vcf_index", -1)
+            parent_sample_id = self._find_parent_sample_id(sample_data)
+            parent_idx_for_loh = (
+                self._find_parent_sample_index(parent_sample_id)
+                if parent_sample_id else None
+            )
+            if (joint_vcf and file_exists(joint_vcf) and edit_chrom and edit_cut_pos is not None
+                    and parent_idx_for_loh is not None):
+                local_rel = self._generate_loh_local_plot(
+                    joint_vcf, joint_vcf_idx, edit_chrom, edit_cut_pos,
+                    sample_idx, parent_idx_for_loh, loh_data, sample_report_dir,
+                    cut_strand=edit_cut_strand,
+                )
+                if local_rel:
+                    loh_data["local_plot"] = local_rel
         context["loh_data"] = loh_data
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
