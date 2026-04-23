@@ -567,7 +567,8 @@ class ReportGenerator:
         """Build a lookup dict of parent genotypes from INFO fields of a parent-annotated VCF.
 
         The VCF is expected to have INFO/parent_GT, INFO/parent_AD, INFO/parent_AC fields
-        (annotated by the pipeline from the parent sample's genotype).
+        (annotated by the pipeline from the parent sample's genotype), plus INFO/COUNT
+        (number of family/cohort samples carrying the variant).
         Returns dict keyed by (CHROM, POS, REF, ALT).
         """
         if not file_exists(vcf_path):
@@ -576,7 +577,7 @@ class ReportGenerator:
             import subprocess as _sp
             result = _sp.run(
                 ["bcftools", "query", "-f",
-                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\n",
+                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\t%INFO/COUNT\n",
                  vcf_path],
                 capture_output=True, text=True, timeout=120,
             )
@@ -589,15 +590,71 @@ class ReportGenerator:
                 gt = parts[4] if len(parts) > 4 else ""
                 ad = parts[5] if len(parts) > 5 else ""
                 ac = parts[6] if len(parts) > 6 else ""
+                count = parts[7] if len(parts) > 7 else ""
                 # bcftools emits "." for missing INFO fields
                 genotypes[(chrom, pos, ref, alt)] = {
                     "parent_GT": gt if gt != "." else "",
                     "parent_AD": ad if ad != "." else "",
                     "parent_AC": ac if ac != "." else "",
+                    # Other family/cohort samples carrying the variant (COUNT excludes self).
+                    "family_other_count": self._count_to_other(count),
                 }
             return genotypes
         except Exception as e:
             self.logger.warning(f"Could not load parent genotypes from {vcf_path}: {e}")
+            return {}
+
+    @staticmethod
+    def _count_to_other(count_str: str) -> Optional[int]:
+        """Convert an INFO/COUNT string (samples in family with the variant, incl. self)
+        into the number of OTHER samples carrying it. Returns None if unparseable."""
+        try:
+            c = int(count_str)
+        except (TypeError, ValueError):
+            return None
+        return max(c - 1, 0)
+
+    def _load_sv_family_counts(self, vcf_path: str) -> dict:
+        """Build a lookup of family recurrence for SVs from a parent-filtered SV VCF.
+
+        SV INFO/COUNT can undercount large SVs when truvari cannot match them across all
+        samples, so take max(COUNT, len(homalt)+len(hetalt)) as the effective family count.
+        Returns dict keyed by (CHROM-without-chr-prefix, POS) -> number of other samples.
+        """
+        if not file_exists(vcf_path):
+            return {}
+        try:
+            import subprocess as _sp
+            result = _sp.run(
+                ["bcftools", "query", "-f",
+                 "%CHROM\t%POS\t%INFO/COUNT\t%INFO/homalt\t%INFO/hetalt\n",
+                 vcf_path],
+                capture_output=True, text=True, timeout=120,
+            )
+            counts = {}
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 2:
+                    continue
+                chrom, pos = parts[0], parts[1]
+                count = parts[2] if len(parts) > 2 else ""
+                homalt = parts[3] if len(parts) > 3 else ""
+                hetalt = parts[4] if len(parts) > 4 else ""
+
+                def _carrier_len(val: str) -> int:
+                    return len(val.split(",")) if val and val != "." else 0
+
+                alt_count = _carrier_len(homalt) + _carrier_len(hetalt)
+                try:
+                    c = int(count)
+                except (TypeError, ValueError):
+                    c = 0
+                effective = max(c, alt_count)
+                key = (chrom[3:] if chrom.startswith("chr") else chrom, pos)
+                counts[key] = max(effective - 1, 0) if effective else None
+            return counts
+        except Exception as e:
+            self.logger.warning(f"Could not load SV family counts from {vcf_path}: {e}")
             return {}
 
     def _parse_small_variants(
@@ -679,10 +736,12 @@ class ReportGenerator:
                         variant["parent_GT"] = pg.get("parent_GT", "")
                         variant["parent_AD"] = pg.get("parent_AD", "")
                         variant["parent_AC"] = pg.get("parent_AC", "")
+                        variant["family_other_count"] = pg.get("family_other_count")
                     else:
                         variant["parent_GT"] = ""
                         variant["parent_AD"] = ""
                         variant["parent_AC"] = ""
+                        variant["family_other_count"] = None
                     variants.append(variant)
         except Exception as e:
             self.logger.error(f"Error parsing small variants file {variant_file}: {e}")
@@ -2501,6 +2560,7 @@ class ReportGenerator:
             "deletions": 0,
             "duplications": 0,
             "total_bp": 0,
+            "total_autosome_bp": 0,
         }
 
         if not file_exists(summary_json_path):
@@ -2514,10 +2574,14 @@ class ReportGenerator:
             deletions = 0
             duplications = 0
             total_bp = 0
+            # Total length affected excluding the noisier sex chromosomes
+            total_autosome_bp = 0
 
             # Iterate through chromosomes and count CNV regions
             chromosomes = data.get("chromosomes", {})
-            for _chrom, chrom_data in chromosomes.items():
+            for chrom, chrom_data in chromosomes.items():
+                norm_chrom = chrom[3:] if chrom.lower().startswith("chr") else chrom
+                is_sex_chrom = norm_chrom.upper() in ("X", "Y")
                 bases_per_cn = chrom_data.get("bases_per_copy_number", {})
 
                 # Count deletions (CN < 2) and duplications (CN > 2)
@@ -2526,6 +2590,8 @@ class ReportGenerator:
                     if cn != 2 and bp_count > 0:  # Non-diploid regions
                         total_calls += 1
                         total_bp += bp_count
+                        if not is_sex_chrom:
+                            total_autosome_bp += bp_count
 
                         if cn < 2:
                             deletions += 1
@@ -2537,6 +2603,7 @@ class ReportGenerator:
                 "deletions": deletions,
                 "duplications": duplications,
                 "total_bp": total_bp,
+                "total_autosome_bp": total_autosome_bp,
             }
 
         except Exception as e:
@@ -2942,7 +3009,6 @@ class ReportGenerator:
                 "off_target_hits": 0,
                 "off_target_variants": [],
                 "concerning_off_target_hits": 0,
-                "off_target_count_filtered": 0,
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
@@ -3457,7 +3523,6 @@ class ReportGenerator:
         off_target_variants = []
         off_target_sites_checked = 0
         offtarget_sites = []
-        off_target_count_filtered = 0
 
         # Parse on-target site from GuideScan CSV if available
         ontarget_site = None
@@ -3480,7 +3545,7 @@ class ReportGenerator:
                     sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
-                off_target_variants, off_target_sites_checked, offtarget_sites, off_target_count_filtered = (
+                off_target_variants, off_target_sites_checked, offtarget_sites = (
                     self._search_off_target_variants(sample_data)
                 )
 
@@ -3521,7 +3586,6 @@ class ReportGenerator:
             "off_target_hits": len(off_target_variants),
             "concerning_off_target_hits": concerning_off_target_count,
             "off_target_variants": off_target_variants,
-            "off_target_count_filtered": off_target_count_filtered,
             "offtarget_sites": offtarget_sites,
             "integration_stats": integration_stats,
         }
@@ -3754,20 +3818,18 @@ class ReportGenerator:
                 start = gene["start"]
                 end = gene["end"]
 
-                # Small variants (VAF >= 0.15), then count-filter
-                raw_small = self._search_variants_in_region(
+                # Small variants (VAF >= 0.15)
+                small_variants = self._search_variants_in_region(
                     sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
                     _indexed_vcf=small_idx,
                 )
-                raw_small = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
-                small_variants, small_count_filtered = self._apply_count_filter(raw_small)
+                small_variants = [v for v in small_variants if _vaf_float(v.get("vaf")) >= 0.15]
 
-                # SV variants, then count-filter
-                raw_sv = self._search_variants_in_region(
+                # SV variants
+                sv_variants = self._search_variants_in_region(
                     sample_data, "parent_filtered_sv_vcf", chrom, start, end,
                     _indexed_vcf=sv_idx,
                 )
-                sv_variants, sv_count_filtered = self._apply_count_filter(raw_sv)
 
                 # CNV overlaps for this gene
                 cnv_overlaps = [
@@ -3816,8 +3878,6 @@ class ReportGenerator:
                     "flag_deletion": gene["flag_deletion"],
                     "small_variants": small_variants,
                     "sv_variants": sv_variants,
-                    "small_count_filtered": small_count_filtered,
-                    "sv_count_filtered": sv_count_filtered,
                     "cnv_overlaps": cnv_overlaps,
                     "status": level_map[gene_level],
                     "status_class": status_class_map[gene_level],
@@ -4223,32 +4283,10 @@ class ReportGenerator:
                 cut_site = variant["nearest_cut_site"]
                 variant["ot_distance"] = abs(var_pos - cut_site)
 
-        # Filter out variants called in too many family samples (likely common, not de novo).
-        # Re-tally per-site counts after filtering so the site table is consistent.
-        all_variants, count_filtered = self._apply_count_filter(all_variants)
-        if count_filtered:
-            # Reset and recount per-site after filtering
-            for site in offtarget_sites:
-                site["small_variant_count"] = 0
-                site["sv_count"] = 0
-            for variant in all_variants:
-                nearest_cut = variant.get("nearest_cut_site")
-                if nearest_cut is None:
-                    continue
-                var_chrom = variant.get("chrom", "")
-                is_sv = variant.get("type") in {"INS", "DEL", "DUP", "INV", "BND"}
-                for site in sites_by_chrom.get(var_chrom, []):
-                    if site["cut_site"] == nearest_cut:
-                        if is_sv:
-                            site["sv_count"] += 1
-                        else:
-                            site["small_variant_count"] += 1
-                        break
-
         # Mark variants that appear in concerning variant lists
         all_variants = self._mark_concerning_variants(all_variants, sample_data)
 
-        return all_variants, len(offtarget_sites), offtarget_sites, count_filtered
+        return all_variants, len(offtarget_sites), offtarget_sites
 
     def _mark_concerning_variants(
         self, variants: list[dict[str, Any]], sample_data: dict[str, Any]
@@ -4332,28 +4370,14 @@ class ReportGenerator:
                     "depth": depth,
                     "vaf": vaf,
                     "count": info_count,
+                    # Number of OTHER family/cohort samples carrying this variant (excludes
+                    # this sample). A proxy for sibling recurrence: per-sample carrier identity
+                    # is unavailable for small variants, so the family-wide COUNT is used.
+                    "family_other_count": max((info_count or 1) - 1, 0),
                     "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants
-
-    def _apply_count_filter(
-        self, variants: list[dict[str, Any]]
-    ) -> tuple[list[dict[str, Any]], int]:
-        """Filter variants called in too many family samples (likely common, not de novo).
-
-        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 30% of total family sample count.
-        Returns (kept_variants, n_filtered).
-        """
-        sample_count = len(self.samples)
-        kept, n_filtered = [], 0
-        for v in variants:
-            c = v.get("count")
-            if c is not None and c > 4 and c > sample_count * 0.3:
-                n_filtered += 1
-            else:
-                kept.append(v)
-        return kept, n_filtered
 
     def generate_summary_report(
         self,
@@ -4598,7 +4622,7 @@ class ReportGenerator:
                 {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
                 {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
                 {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
-                {"label": "Total Length Affected", "value": f"{cnv_summary.get('total_bp', 0):,} bp"},
+                {"label": "Total Autosome Length Affected", "value": f"{cnv_summary.get('total_autosome_bp', 0):,} bp"},
             ]
 
         context = self._base_context(sample_data, "cnv")
@@ -4711,10 +4735,18 @@ class ReportGenerator:
                     sample_idx=sample_idx,
                     mosdepth_bed=mosdepth_bed,
                 )
+                sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+                sv_family_counts = self._load_sv_family_counts(sv_vcf) if sv_vcf else {}
                 for variant in sample_data["structural_variants"]:
                     annotsv_id = variant.get("AnnotSV_ID", "")
                     if annotsv_id in ccg_data:
                         variant["ccg_details"] = ccg_data[annotsv_id]
+                    sv_chrom = variant.get("SV_chrom", "")
+                    sv_key = (
+                        sv_chrom[3:] if sv_chrom.startswith("chr") else sv_chrom,
+                        str(variant.get("SV_start", "")),
+                    )
+                    variant["family_other_count"] = sv_family_counts.get(sv_key)
                 sample_data.update(self._calculate_parent_filtering_stats(sample_data))
 
             # Pre-populate data needed for complete IGV notable regions so

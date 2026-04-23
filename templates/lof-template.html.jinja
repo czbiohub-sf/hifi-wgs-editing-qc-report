@@ -160,7 +160,7 @@
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
 						<li>Variants are taken from the parent-filtered VCF without annotation filtering. Review any findings manually in IGV.</li>
 						<li>Small variants are filtered to VAF &ge; 0.15.</li>
-						<li>Variants called in &gt;30% of family samples (and &gt;4 samples) are excluded as likely common background.</li>
+						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant (a proxy for sibling recurrence); high recurrence suggests common background rather than a unique de novo event.</li>
 					</ul>
 				</details>
 
@@ -176,12 +176,12 @@
 						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
 						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15); common background variants excluded by family frequency filter.</p></th>
-							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}{% if gene.small_count_filtered %} <span class="val-caution" title="{{ gene.small_count_filtered }} excluded by family frequency filter">(+{{ gene.small_count_filtered }} excl.)</span>{% endif %}</td>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15).</p></th>
+							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
 						</tr>
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants; common background variants excluded by family frequency filter.</p></th>
-							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}{% if gene.sv_count_filtered %} <span class="val-caution" title="{{ gene.sv_count_filtered }} excluded by family frequency filter">(+{{ gene.sv_count_filtered }} excl.)</span>{% endif %}</td>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants.</p></th>
+							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
@@ -206,11 +206,11 @@
 
 					{% if has_small %}
 					<details open>
-						<summary>Small Variants ({{ gene.small_variants | length }}{% if gene.small_count_filtered %}, {{ gene.small_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.small_variants %}
@@ -224,6 +224,7 @@
 								<td>{{ v.genotype }}</td>
 								<td>{{ v.depth }}</td>
 								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
 							</tr>
 							{% endfor %}
 							</tbody>
@@ -233,11 +234,11 @@
 
 					{% if has_sv %}
 					<details open>
-						<summary>Structural Variants ({{ gene.sv_variants | length }}{% if gene.sv_count_filtered %}, {{ gene.sv_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.sv_variants %}
@@ -251,6 +252,7 @@
 								<td>{{ v.genotype }}</td>
 								<td>{{ v.depth }}</td>
 								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
 							</tr>
 							{% endfor %}
 							</tbody>

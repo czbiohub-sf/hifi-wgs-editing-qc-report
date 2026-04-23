@@ -296,7 +296,7 @@
 		<details><summary>Show analysis detail</summary>
 			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
 			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
-			Variants called in more than 30% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
+			The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry each variant (a proxy for sibling recurrence); high recurrence suggests common background rather than editing-attributable activity.
 			<em>De novo variants in proximity to off-target sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
@@ -321,12 +321,6 @@
 				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B), and small variants within 20bp of predicted cut site.</p></th>
 				<td>{{ concerning_off_target_hits }}</td>
 			</tr>
-			{% if off_target_count_filtered %}
-			<tr>
-				<th>Family variants omitted<button class=tipbtn>ⓘ</button><p role=tooltip>Variants called in &gt;30% of family samples and &gt;4 samples were excluded as likely common background variants, not de novo.</p></th>
-				<td class="val-caution">{{ off_target_count_filtered }}</td>
-			</tr>
-			{% endif %}
 		</table>
 	  </div>{# /tile-off-target-summary #}
 	  </div>{# /tile-grid #}
@@ -377,6 +371,7 @@
 			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
 			  <th>Depth</th>
 			  <th>VAF</th>
+			  <th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 			  <th>C2B Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Cut-to-breakpoint distance: distance from the predicted CRISPR cut site to the nearest variant breakpoint (bp)</p></th>
 		  </tr>
 		  {% for variant in off_target_variants %}
@@ -397,6 +392,7 @@
 			  <td>{{ variant.genotype }}</td>
 			  <td>{{ variant.depth }}</td>
 			  <td>{{ variant.vaf }}</td>
+			  <td>{{ variant.family_other_count }}</td>
 			  <td>{{ variant.ot_distance if variant.ot_distance is defined else 'N/A' }}</td>
 		  </tr>
 		  {% endfor %}
