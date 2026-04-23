@@ -40,6 +40,7 @@ from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import classify_bcor_variant
 from .profiler import NullPhaseTimer, PhaseTimer
+from .tp53_criteria import classify_tp53_detail
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
@@ -4030,26 +4031,22 @@ class ReportGenerator:
             if db_match is None:
                 continue
 
-            exp_lof_val = db_match.get("exp_lof", "0") == "1"
-            comp_lof_val = db_match.get("comp_lof", "0") == "1"
+            # Recomputed from the DB row's raw MutationView columns (not the row's own
+            # precomputed exp_lof/comp_lof columns) so per-criterion detail stays correct
+            # even if tp53_flaggable.csv.gz predates a criteria change.
+            criteria_detail = classify_tp53_detail(db_match)
             flagged_variants.append({
                 **variant,
                 "tp53_effect": db_match.get("Effect", ""),
                 "tp53_codon": db_match.get("Codon_number", ""),
                 "tp53_prot": db_match.get("ProtDescription", ""),
                 "tp53_hotspot": db_match.get("Hotspot", ""),
-                "tp53_transactivation": db_match.get("TransactivationClass", ""),
-                "tp53_agvgd": db_match.get("AGVGDClass", ""),
-                "tp53_bayesdel": db_match.get("BayesDel", ""),
-                "tp53_revel": db_match.get("REVEL", ""),
-                "tp53_sift": db_match.get("SIFTClass", ""),
-                "tp53_polyphen": db_match.get("Polyphen2", ""),
-                "tp53_dne_lof": db_match.get("DNE_LOFclass", ""),
-                "tp53_dne": db_match.get("DNEclass", ""),
-                "tp53_sf_class": db_match.get("StructureFunctionClass", ""),
-                "tp53_effect_group": db_match.get("EffectGroup3", ""),
-                "tp53_exp_lof": exp_lof_val,
-                "tp53_comp_lof": comp_lof_val,
+                "tp53_exp_criteria": criteria_detail["exp_criteria"],
+                "tp53_comp_criteria": criteria_detail["comp_criteria"],
+                "tp53_exp_criteria_count": criteria_detail["exp_criteria_count"],
+                "tp53_comp_criteria_count": criteria_detail["comp_criteria_count"],
+                "tp53_exp_lof": criteria_detail["exp_lof"],
+                "tp53_comp_lof": criteria_detail["comp_lof"],
                 "tp53_cosmic_link": db_match.get("COSMIClink", ""),
                 "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
             })

@@ -56,74 +56,104 @@ def classify_bcor_variant(variant: dict) -> dict:
         variant: dict with annotation columns from the annotated ranked TSV.
 
     Returns dict with:
-        exp_lof: bool
-        comp_lof: bool
-        exp_criteria_fired: list[str]
-        comp_criteria_fired: list[str]
+        exp_criteria: list of {"label", "value", "passed"} (ClinVar)
+        comp_criteria: list of {"label", "value", "passed"} (Truncating, SIFT, PolyPhen,
+                       REVEL, BayesDel, AlphaMissense, CADD, SpliceAI)
+        exp_criteria_count: int
+        comp_criteria_count: int
+        exp_lof: bool — True if any exp_criteria entry passed
+        comp_lof: bool — True if any comp_criteria entry passed
         unevaluable_criteria: list[str]
     """
-    exp_criteria_fired: list[str] = []
-    comp_criteria_fired: list[str] = []
     unevaluable_criteria: list[str] = []
 
     # --- Experimental: ClinVar pathogenic + ≥1-star review status ---
     clin_sig = variant.get(_CLNSIG_COL, "").strip()
     clnrevstat = variant.get(_CLNREVSTAT_COL, "").strip()
-    if clin_sig in CLINVAR_PATHOGENIC_SIGS:
-        if clnrevstat in CLINVAR_REVIEW_STATUSES:
-            exp_criteria_fired.append(f"ClinVar: {clin_sig} ({clnrevstat})")
-        else:
-            unevaluable_criteria.append(
-                f"ClinVar: CLNSIG={clin_sig!r} but review status {clnrevstat!r} "
-                "does not meet ≥1-star threshold"
-            )
+    clinvar_passed = clin_sig in CLINVAR_PATHOGENIC_SIGS and clnrevstat in CLINVAR_REVIEW_STATUSES
+    if clin_sig in CLINVAR_PATHOGENIC_SIGS and clnrevstat not in CLINVAR_REVIEW_STATUSES:
+        unevaluable_criteria.append(
+            f"ClinVar: CLNSIG={clin_sig!r} but review status {clnrevstat!r} "
+            "does not meet ≥1-star threshold"
+        )
+
+    exp_criteria = [
+        {
+            "label": "ClinVar",
+            "value": f"{clin_sig} ({clnrevstat})" if clin_sig else "—",
+            "passed": clinvar_passed,
+        },
+    ]
 
     # --- Computational C-A: truncating consequence ---
     consequence_str = variant.get("Consequence", "")
     consequences = set(c.strip() for c in consequence_str.split("&") if c.strip())
     truncating_found = consequences & TRUNCATING_CONSEQUENCES
-    if truncating_found:
-        comp_criteria_fired.append(
-            f"C-A (truncating): {', '.join(sorted(truncating_found))}"
-        )
+    is_missense = "missense_variant" in consequences
 
-    # --- Computational C-B: missense damaging ---
-    if "missense_variant" in consequences:
-        sift = variant.get("SIFT", "").strip()
-        polyphen = variant.get("PolyPhen", "").strip()
-        revel = _try_float(variant.get(_REVEL_COL, ""))
-        bayesdel = _try_float(variant.get(_BAYESDEL_COL, ""))
-        alphamissense = _try_float(variant.get(_ALPHAMISSENSE_COL, ""))
-        cadd = _try_float(variant.get(_CADD_COL, ""))
-
-        if sift.lower().startswith("deleterious"):
-            comp_criteria_fired.append(f"C-B: SIFT={sift}")
-        if polyphen.lower().startswith("probably_damaging") or polyphen.lower().startswith("possibly_damaging"):
-            comp_criteria_fired.append(f"C-B: PolyPhen={polyphen}")
-        if revel is not None and revel >= 0.5:
-            comp_criteria_fired.append(f"C-B: REVEL={revel:.3f}")
-        if bayesdel is not None and bayesdel >= 0.16:
-            comp_criteria_fired.append(f"C-B: BayesDel={bayesdel:.3f}")
-        if alphamissense is not None and alphamissense >= 0.564:
-            comp_criteria_fired.append(f"C-B: AlphaMissense={alphamissense:.3f}")
-        if cadd is not None and cadd >= 25:
-            comp_criteria_fired.append(f"C-B: CADD_phred={cadd:.1f}")
-
-    # --- Computational C-C: splice damaging ---
+    sift = variant.get("SIFT", "").strip()
+    polyphen = variant.get("PolyPhen", "").strip()
+    revel = _try_float(variant.get(_REVEL_COL, ""))
+    bayesdel = _try_float(variant.get(_BAYESDEL_COL, ""))
+    alphamissense = _try_float(variant.get(_ALPHAMISSENSE_COL, ""))
+    cadd = _try_float(variant.get(_CADD_COL, ""))
     max_splice = max(
         (_try_float(variant.get(col, "")) or 0.0 for col in _SPLICEAI_COLS),
         default=0.0,
     )
-    if max_splice >= 0.5:
-        comp_criteria_fired.append(f"C-C (splice): max SpliceAI DS={max_splice:.3f}")
 
-    exp_lof = len(exp_criteria_fired) > 0
-    comp_lof = len(comp_criteria_fired) > 0
+    comp_criteria = [
+        {
+            "label": "Truncating",
+            "value": ", ".join(sorted(truncating_found)) if truncating_found else (consequence_str or "—"),
+            "passed": bool(truncating_found),
+        },
+        {
+            "label": "SIFT",
+            "value": sift or "—",
+            "passed": is_missense and sift.lower().startswith("deleterious"),
+        },
+        {
+            "label": "PolyPhen",
+            "value": polyphen or "—",
+            "passed": is_missense and (
+                polyphen.lower().startswith("probably_damaging")
+                or polyphen.lower().startswith("possibly_damaging")
+            ),
+        },
+        {
+            "label": "REVEL",
+            "value": f"{revel:.3f}" if revel is not None else "—",
+            "passed": is_missense and revel is not None and revel >= 0.5,
+        },
+        {
+            "label": "BayesDel",
+            "value": f"{bayesdel:.3f}" if bayesdel is not None else "—",
+            "passed": is_missense and bayesdel is not None and bayesdel >= 0.16,
+        },
+        {
+            "label": "AlphaMissense",
+            "value": f"{alphamissense:.3f}" if alphamissense is not None else "—",
+            "passed": is_missense and alphamissense is not None and alphamissense >= 0.564,
+        },
+        {
+            "label": "CADD",
+            "value": f"{cadd:.1f}" if cadd is not None else "—",
+            "passed": is_missense and cadd is not None and cadd >= 25,
+        },
+        {
+            "label": "SpliceAI",
+            "value": f"{max_splice:.3f}",
+            "passed": max_splice >= 0.5,
+        },
+    ]
 
     return {
-        "exp_lof": exp_lof,
-        "comp_lof": comp_lof,
-        "exp_criteria_fired": exp_criteria_fired,
-        "comp_criteria_fired": comp_criteria_fired,
+        "exp_criteria": exp_criteria,
+        "comp_criteria": comp_criteria,
+        "exp_criteria_count": sum(c["passed"] for c in exp_criteria),
+        "comp_criteria_count": sum(c["passed"] for c in comp_criteria),
+        "exp_lof": any(c["passed"] for c in exp_criteria),
+        "comp_lof": any(c["passed"] for c in comp_criteria),
         "unevaluable_criteria": unevaluable_criteria,
     }
