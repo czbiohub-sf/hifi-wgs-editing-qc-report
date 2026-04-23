@@ -21,6 +21,7 @@ import polars as pl
 
 from . import __version__
 from .config import (
+    ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
@@ -34,6 +35,7 @@ from .config import (
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
+from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import classify_bcor_variant, BCOR_MISSING_ANNOTATION_NOTES
@@ -364,6 +366,10 @@ class ReportGenerator:
             "parent_filtered_small_variant_vcf": "humanwgs_family.parent_filtered_small_variant_vcf",
             "parent_filtered_sv_vcf": "humanwgs_family.parent_filtered_sv_vcf",
             "cnv_bedgraph": "humanwgs_family.sv_copynum_bedgraph",
+            "phased_sv_vcf": "humanwgs_family.phased_sv_vcf",
+            "tertiary_sv_filtered_vcf": "humanwgs_family.tertiary_sv_filtered_vcf",
+            "cnvpytor_calls_tsv": "humanwgs_family.cnvpytor_calls_tsv",
+            "sv_annotated_tsv": "humanwgs_family.sv_annotated_tsv",
         }
         for key, output_key in file_keys.items():
             data[key] = self._safe_get_output(output_key, sample_idx)
@@ -4303,37 +4309,45 @@ class ReportGenerator:
 
         cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
 
-        # Find parent and calculate overlap coverage
+        # Find parent
         parent_sample_id = self._find_parent_sample_id(sample_data)
-        parent_cnv_calls = []
-
+        parent_cnv_calls: list[dict[str, Any]] = []
         if parent_sample_id:
-            # Find parent sample index
             parent_idx = None
             for idx, sample in enumerate(self.samples):
                 if sample["sample_id"] == parent_sample_id:
                     parent_idx = idx
                     break
-
             if parent_idx is not None:
-                # Get parent CNV bedgraph
                 parent_cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
                 if parent_cnv_bedgraph:
                     parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
 
-        # Calculate parent coverage and copy number for each CNV call
+        # Parse annotation sources
+        phased_sv_vcf = sample_data.get("phased_sv_vcf")
+        tertiary_vcf = self._rewrite_path(self._safe_get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)) or None
+        cnvpytor_tsv = sample_data.get("cnvpytor_calls_tsv")
+
+        phased_svs = parse_phased_sv_vcf(phased_sv_vcf) if phased_sv_vcf else []
+        tertiary_genes = parse_tertiary_sv_vcf_genes(tertiary_vcf) if tertiary_vcf else []
+        cnvpytor_calls_parsed = parse_cnvpytor_calls(cnvpytor_tsv) if cnvpytor_tsv else []
+        annotsv_tsv = sample_data.get("sv_annotated_tsv")
+        annotsv_genes = parse_annotsv_genes(annotsv_tsv) if annotsv_tsv else []
+
+        # GFF3 gene index — parsed once and cached on the instance
+        if not hasattr(self, "_gff3_gene_index"):
+            self._gff3_gene_index = parse_gff3_protein_coding_genes(ENSEMBL_GFF3)
+
+        # Annotate: adds bp_evidence, genes, cnvpytor_match, inherited, parent_coverage
+        cnv_calls = annotate_cnv_calls(
+            cnv_calls, phased_svs, tertiary_genes, cnvpytor_calls_parsed, parent_cnv_calls,
+            annotsv_records=annotsv_genes,
+            gff3_gene_index=self._gff3_gene_index,
+        )
+
+        # Add difficult-mapping flag
         difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
-            parent_coverage, parent_cn = self._calculate_overlap_coverage(call, parent_cnv_calls)
-            call["parent_coverage"] = parent_coverage
-            call["parent_copy_number"] = parent_cn
-            # Parent match: same CN and >80% overlap with a parent CNV
-            call["parent_match"] = (
-                parent_cn is not None
-                and parent_cn == call["copy_number"]
-                and parent_coverage >= 80.0
-            )
-            # Difficult mapping: check midpoint of CNV region
             midpoint = (call["start"] + call["end"]) // 2
             call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
 
