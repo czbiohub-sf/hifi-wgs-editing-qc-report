@@ -20,22 +20,55 @@
 		#knock-knock .tabs {
 			min-height: 540px;
 		}
-		/* MSA alignment tile */
-		.msa-scroll-container {
-			overflow-x: auto;
-			overflow-y: auto;
-			max-height: 300px;
+		/* MSA alignment viewer — 2×2 table: names|seqs / location|overview */
+		table.msa-viewer {
+			border-collapse: collapse;
 			border: 1px solid #ddd;
 			border-radius: 4px;
-			padding: 4px 8px;
-			background: #fafafa;
-		}
-		.msa-pre {
-			margin: 0;
+			width: 100%;
 			font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 			font-size: 0.78em;
-			line-height: 1.4;
+			line-height: 1.55;
+			background: #fafafa;
+		}
+		/* Left column: names sidebar */
+		.msa-names-td {
+			vertical-align: top;
+			padding: 0;
+			background: #efefef;
+			border-right: 2px solid #ccc;
+			white-space: nowrap;
+		}
+		.msa-name {
+			padding: 0 8px 0 6px;
+			text-align: left;
+		}
+		.msa-hdr-name {
+			font-weight: bold;
+			background: #ddeeff;
+		}
+		.msa-child-name {
+			background: white;
+		}
+		/* Right column top: single scrolling sequence container */
+		.msa-seqs-td {
+			padding: 0;
+			vertical-align: top;
+			width: 100%;
+		}
+		.msa-seqs-inner {
+			overflow-x: scroll;
+			overflow-y: visible;
 			white-space: pre;
+		}
+		.msa-seq-row {
+			display: block;
+		}
+		.msa-hdr-row {
+			background: #f0f6ff;
+		}
+		.msa-child-row {
+			background: white;
 		}
 		.msa-diff {
 			background: #ffe066;
@@ -46,11 +79,30 @@
 			border-radius: 2px;
 			padding: 0 3px;
 		}
+		/* Bottom row: location label | SVG overview */
+		.msa-overview-label-td {
+			vertical-align: bottom;
+			padding: 2px 4px;
+			background: #efefef;
+			border-right: 2px solid #ccc;
+			border-top: 1px solid #ccc;
+			white-space: nowrap;
+		}
+		.msa-location {
+			font-size: 0.85em;
+			color: #555;
+		}
+		.msa-overview-td {
+			padding: 0 18px;   /* 18px = scrollbar arrow button width on each side */
+			border-top: 1px solid #ccc;
+		}
+		.msa-overview-svg {
+			display: block;
+			width: 100%;
+			height: 28px;
+		}
 		@media print {
-			.msa-scroll-container {
-				max-height: none;
-				overflow: visible;
-			}
+			.msa-seqs-inner { overflow: visible; }
 		}
 	</style>
 	{% include 'header-info.html.jinja' %}
@@ -215,8 +267,8 @@
 		<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-consensus-msa">
 			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences (excluding leading/trailing gaps).</p>
-			<div class="msa-scroll-container">{{ msa_html | safe }}</div>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in red and non-template regions in blue.</p>
+			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
 		{% endif %}

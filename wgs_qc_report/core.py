@@ -2357,15 +2357,39 @@ class ReportGenerator:
             self.logger.warning(f"Error parsing CNV summary {summary_json_path}: {e}")
             return default_summary
 
-    def _render_msa_html(self, path: str) -> str:
-        """Parse a CLUSTAL format MSA file and return highlighted HTML.
+    @staticmethod
+    def _expand_msa_seq_name(name: str) -> str:
+        """Expand abbreviated MAFFT/CLUSTAL sequence names to human-readable form.
 
-        Columns where the non-gap characters disagree are wrapped in
-        <span class="msa-diff">.  Leading/trailing columns where fewer than
-        two sequences have non-gap content are never highlighted.
+        Pipeline encodes names as {prefix}_{cat_short}{groupnum}{hap}{singleton}x{nreads}.
+        e.g. czML1152_h1Ax10 → czML1152_HDR 1A (10)
+             czML1175_w2x32  → czML1175_WT 2 (32)
+             czML1152_h3sx24 → czML1152_HDR 3s (24)
+        """
+        import re as _re
+        cat_map = {"h": "HDR", "w": "WT", "m": "mis", "p": "partial"}
+        m = _re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
+        if not m:
+            return name
+        prefix, cat_short, groupnum, hap, singleton, nreads = m.groups()
+        cat = cat_map.get(cat_short, cat_short)
+        suffix = hap + singleton
+        return f"{prefix}_{cat} {groupnum}{suffix} ({nreads})"
 
-        Handles duplicate sequence names (MAFFT truncates names) by parsing
-        block-by-block and tracking sequences by row index.
+    def _render_msa_html(
+        self,
+        path: str,
+        location: str | None = None,
+        left_ha_len: int | None = None,
+        child_prefix: str | None = None,
+    ) -> str:
+        """Parse a CLUSTAL format MSA and return an interactive HTML table.
+
+        Features:
+        - Expanded sequence labels (abbreviated pipeline names decoded)
+        - Single continuous sequence per row (no block wrapping)
+        - 2×2 table: names sidebar | single-scroll sequence panel / label | SVG overview
+        - SVG overview: interior gaps (blue), mismatches (red), gRNA triangle, ticks
         """
         try:
             with open(path) as f:
@@ -2374,11 +2398,8 @@ class ReportGenerator:
             self.logger.warning(f"Could not read MSA file {path}: {e}")
             return ""
 
-        # --- Split into blocks (separated by blank lines) ---
-        # Each block: N sequence lines + 1 conservation line
+        # --- Parse CLUSTAL blocks ---
         raw_lines = content.splitlines()
-
-        # Collect data blocks: list of lists of (name, seq_str) pairs
         blocks: list[list[tuple[str, str]]] = []
         current_block: list[tuple[str, str]] = []
 
@@ -2391,8 +2412,7 @@ class ReportGenerator:
                     current_block = []
                 continue
             if line[0] == " ":
-                # Conservation line — marks end of block content, skip it
-                continue
+                continue  # conservation line
             parts = line.split()
             if len(parts) < 2:
                 continue
@@ -2404,23 +2424,24 @@ class ReportGenerator:
         if not blocks:
             return ""
 
-        # Number of sequences = number of rows in first block
         n_seqs = len(blocks[0])
-        display_names: list[str] = []
-        # Build display names: deduplicate by appending index when name repeats
-        name_counts: dict[str, int] = {}
         raw_names = [blocks[0][i][0] for i in range(n_seqs)]
+
+        # Expand abbreviated names; deduplicate when MAFFT truncates to same string
+        name_counts: dict[str, int] = {}
         for name in raw_names:
             name_counts[name] = name_counts.get(name, 0) + 1
         seen: dict[str, int] = {}
+        display_names: list[str] = []
         for name in raw_names:
+            expanded = self._expand_msa_seq_name(name)
             if name_counts[name] > 1:
                 seen[name] = seen.get(name, 0) + 1
-                display_names.append(f"{name} [{seen[name]}]")
+                display_names.append(f"{expanded} [{seen[name]}]")
             else:
-                display_names.append(name)
+                display_names.append(expanded)
 
-        # Build full aligned sequences indexed by row
+        # Concatenate all blocks into full-length sequences
         seqs: list[list[str]] = [[] for _ in range(n_seqs)]
         for block in blocks:
             for i, (_, seq_str) in enumerate(block):
@@ -2428,13 +2449,11 @@ class ReportGenerator:
                     seqs[i].extend(list(seq_str))
 
         aln_len = max(len(s) for s in seqs)
-        # Pad to equal length
         for i in range(n_seqs):
             if len(seqs[i]) < aln_len:
                 seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
 
-        # --- Determine disagreement columns ---
-        # Only highlight the minority sequence when exactly one sequence differs
+        # --- Disagreement columns ---
         disagree_seqs: list[set[int]] = []
         for col in range(aln_len):
             non_gap_idx = [i for i in range(n_seqs) if seqs[i][col] != "-"]
@@ -2447,47 +2466,150 @@ class ReportGenerator:
                     char_counts[c] = char_counts.get(c, 0) + 1
                 majority_char = max(char_counts, key=lambda c: char_counts[c])
                 minority_indices = {i for i in non_gap_idx if seqs[i][col] != majority_char}
-                # Only highlight minority if exactly one sequence differs
                 if len(minority_indices) == 1:
                     disagree_seqs.append(minority_indices)
                 else:
-                    # Multiple different chars: highlight all non-gap indices
                     disagree_seqs.append(set(non_gap_idx))
 
-        # --- Render HTML ---
-        max_name_len = max(len(n) for n in display_names)
-        name_col_w = max_name_len + 2
-        block_size = 60
+        any_disagree = [bool(disagree_seqs[col]) for col in range(aln_len)]
 
-        parts_html: list[str] = ['<pre class="msa-pre">']
+        # --- HDR extent and gRNA column ---
+        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
+        hdr_start = hdr_end = None
+        hdr_non_gap_cols: list[int] = []
+        if hdr_idx is not None:
+            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
+            if hdr_non_gap_cols:
+                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
 
-        for block_start in range(0, aln_len, block_size):
-            block_end = min(block_start + block_size, aln_len)
-            for i, dname in enumerate(display_names):
-                line_html = html_module.escape(dname.ljust(name_col_w))
-                run_chars = ""
-                run_d: bool | None = None
-                for col in range(block_start, block_end):
-                    char = seqs[i][col]
-                    d = i in disagree_seqs[col]
-                    if run_d is None:
-                        run_d = d
-                        run_chars = char
-                    elif d == run_d:
-                        run_chars += char
-                    else:
-                        esc = html_module.escape(run_chars)
-                        line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
-                        run_chars = char
-                        run_d = d
-                if run_chars:
+        # gRNA cut column = first alignment column after left_ha_len non-gap HDR positions
+        grna_aln_col: int | None = None
+        if left_ha_len is not None and hdr_non_gap_cols:
+            idx = min(left_ha_len, len(hdr_non_gap_cols) - 1)
+            grna_aln_col = hdr_non_gap_cols[idx]
+
+        # Interior gap columns: within any sequence's first..last non-gap span but char is '-'
+        interior_gap_cols: set[int] = set()
+        for i in range(n_seqs):
+            ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
+            if len(ng) < 2:
+                continue
+            first, last = ng[0], ng[-1]
+            for col in range(first, last + 1):
+                if seqs[i][col] == "-":
+                    interior_gap_cols.add(col)
+
+        # --- HTML helper: render one sequence row with diff spans ---
+        def seq_spans(seq: list[str], row_idx: int) -> str:
+            html_parts: list[str] = []
+            run_chars = ""
+            run_d: bool | None = None
+            for col in range(aln_len):
+                char = seq[col]
+                d = row_idx in disagree_seqs[col]
+                if run_d is None:
+                    run_d = d
+                    run_chars = char
+                elif d == run_d:
+                    run_chars += char
+                else:
                     esc = html_module.escape(run_chars)
-                    line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
-                parts_html.append(line_html)
-            parts_html.append("")  # blank line between blocks
+                    html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+                    run_chars = char
+                    run_d = d
+            if run_chars:
+                esc = html_module.escape(run_chars)
+                html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+            return "".join(html_parts)
 
-        parts_html.append("</pre>")
-        return "\n".join(parts_html)
+        # --- Build SVG overview ---
+        # viewBox x maps 1:1 to alignment columns; height 28 SVG units.
+        # Layers (bottom to top): background, interior gaps (blue), mismatches (red),
+        # tick lines, gRNA triangle.
+        vb_h = 28
+        bar_h = vb_h - 6   # height of colour bars; bottom 6 units = tick strip
+
+        def _svg_runs(predicate, fill: str) -> list[str]:
+            parts: list[str] = []
+            start = -1
+            for col in range(aln_len + 1):
+                active = col < aln_len and predicate(col)
+                if active and start < 0:
+                    start = col
+                elif not active and start >= 0:
+                    parts.append(
+                        f'<rect x="{start}" width="{col - start}"'
+                        f' height="{bar_h}" fill="{fill}"/>'
+                    )
+                    start = -1
+            return parts
+
+        svg_parts: list[str] = [
+            f'<svg class="msa-overview-svg" viewBox="0 0 {aln_len} {vb_h}"'
+            f' preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">',
+            f'<rect width="{aln_len}" height="{vb_h}" fill="#f0f0f0"/>',
+        ]
+        # Interior gap columns — faint blue
+        svg_parts += _svg_runs(lambda c: c in interior_gap_cols, "#deeefe")
+        # Mismatch columns — solid red
+        svg_parts += _svg_runs(lambda c: bool(disagree_seqs[c]), "#c0392b")
+        # Tick lines at every 100 alignment columns
+        for col in range(0, aln_len, 100):
+            svg_parts.append(
+                f'<line x1="{col}" y1="{bar_h}" x2="{col}" y2="{vb_h}"'
+                f' stroke="#555" stroke-width="1"/>'
+            )
+        # gRNA cut-site: downward-pointing triangle at top of bar
+        if grna_aln_col is not None:
+            hw = max(aln_len // 80, 4)  # half-width scales with alignment length
+            x = grna_aln_col
+            svg_parts.append(
+                f'<polygon points="{x - hw},0 {x + hw},0 {x},{bar_h * 0.45}"'
+                f' fill="black"/>'
+            )
+        svg_parts.append("</svg>")
+        svg_html = "".join(svg_parts)
+
+        # --- Assemble: 2×2 table  names | seqs-scroll / location | svg-overview ---
+        names_divs: list[str] = []
+        seqs_divs: list[str] = []
+        for i, dname in enumerate(display_names):
+            is_hdr = raw_names[i] == "HDR_expected"
+            is_child = (
+                not is_hdr
+                and child_prefix is not None
+                and raw_names[i].startswith(child_prefix + "_")
+            )
+            name_cls = (
+                "msa-name msa-hdr-name" if is_hdr
+                else "msa-name msa-child-name" if is_child
+                else "msa-name"
+            )
+            seq_cls = (
+                "msa-seq-row msa-hdr-row" if is_hdr
+                else "msa-seq-row msa-child-row" if is_child
+                else "msa-seq-row"
+            )
+            names_divs.append(f'<div class="{name_cls}">{html_module.escape(dname)}</div>')
+            seqs_divs.append(f'<div class="{seq_cls}">{seq_spans(seqs[i], i)}</div>')
+
+        location_html = (
+            f'<span class="msa-location">{html_module.escape(location)}</span>'
+            if location else ""
+        )
+
+        return (
+            '<table class="msa-viewer"><tbody>'
+            "<tr>"
+            f'<td class="msa-names-td">{"".join(names_divs)}</td>'
+            f'<td class="msa-seqs-td"><div class="msa-seqs-inner">{"".join(seqs_divs)}</div></td>'
+            "</tr>"
+            "<tr>"
+            f'<td class="msa-overview-label-td">{location_html}</td>'
+            f'<td class="msa-overview-td">{svg_html}</td>'
+            "</tr>"
+            "</tbody></table>"
+        )
 
     def generate_edit_validation_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, Any]:
         """Generate edit validation HTML report for a sample and return QC status."""
@@ -2627,8 +2749,21 @@ class ReportGenerator:
         context.update(self._build_igv_context(igv_data))
 
         # Consensus MSA alignment tile
+        msa_location = self._safe_get_output("humanwgs_family.predicted_cut_site", sample_idx)
+        msa_left_ha_len: int | None = None
+        edits_list = expect_edit_data.get("edits", [])
+        if edits_list:
+            left_ha = edits_list[0].get("edit", {}).get("left_ha", "")
+            if left_ha:
+                msa_left_ha_len = len(left_ha)
+        msa_child_prefix = sample_data["sample_id"].split("_")[0]
         context["msa_html"] = (
-            self._render_msa_html(sample_data["edit_msa_clustal"])
+            self._render_msa_html(
+                sample_data["edit_msa_clustal"],
+                location=msa_location,
+                left_ha_len=msa_left_ha_len,
+                child_prefix=msa_child_prefix,
+            )
             if sample_data.get("edit_msa_clustal") else ""
         )
 
