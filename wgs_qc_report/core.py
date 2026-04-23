@@ -33,6 +33,7 @@ from .config import (
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
+from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
 from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
@@ -2294,10 +2295,12 @@ class ReportGenerator:
         # Get CNV file paths (note: uses sv_copynum_bedgraph from pipeline)
         cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
         cnvpytor_plot = self._get_output("humanwgs_family.cnvpytor_manhattan_plot", sample_idx)
+        cnvpytor_pytor_file = self._get_output("humanwgs_family.cnvpytor_pytor_file", sample_idx)
         cnv_summary_json = self._get_output("humanwgs_family.sv_copynum_summary", sample_idx)
 
         sample_data["cnv_bedgraph"] = cnv_bedgraph
         sample_data["cnvpytor_manhattan_plot"] = cnvpytor_plot
+        sample_data["cnvpytor_pytor_file"] = cnvpytor_pytor_file
 
         # Parse CNV summary statistics from JSON
         cnv_summary = self._parse_cnv_summary(cnv_summary_json)
@@ -2431,11 +2434,25 @@ class ReportGenerator:
                 seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
 
         # --- Determine disagreement columns ---
-        # A column is a disagreement if ≥2 non-gap chars and not all identical
-        disagree: list[bool] = []
+        # Only highlight the minority sequence when exactly one sequence differs
+        disagree_seqs: list[set[int]] = []
         for col in range(aln_len):
-            non_gap = [seqs[i][col] for i in range(n_seqs) if seqs[i][col] != "-"]
-            disagree.append(len(non_gap) >= 2 and len(set(non_gap)) > 1)
+            non_gap_idx = [i for i in range(n_seqs) if seqs[i][col] != "-"]
+            non_gap_chars = [seqs[i][col] for i in non_gap_idx]
+            if len(non_gap_idx) < 2 or len(set(non_gap_chars)) == 1:
+                disagree_seqs.append(set())
+            else:
+                char_counts: dict[str, int] = {}
+                for c in non_gap_chars:
+                    char_counts[c] = char_counts.get(c, 0) + 1
+                majority_char = max(char_counts, key=lambda c: char_counts[c])
+                minority_indices = {i for i in non_gap_idx if seqs[i][col] != majority_char}
+                # Only highlight minority if exactly one sequence differs
+                if len(minority_indices) == 1:
+                    disagree_seqs.append(minority_indices)
+                else:
+                    # Multiple different chars: highlight all non-gap indices
+                    disagree_seqs.append(set(non_gap_idx))
 
         # --- Render HTML ---
         max_name_len = max(len(n) for n in display_names)
@@ -2452,7 +2469,7 @@ class ReportGenerator:
                 run_d: bool | None = None
                 for col in range(block_start, block_end):
                     char = seqs[i][col]
-                    d = disagree[col]
+                    d = i in disagree_seqs[col]
                     if run_d is None:
                         run_d = d
                         run_chars = char
@@ -4004,13 +4021,39 @@ class ReportGenerator:
         """Generate CNV HTML report for a sample."""
         template = self.jinja_env.get_template("cnv-report-template.html.jinja")
 
-        # Copy CNVpytor manhattan plot
+        # Generate custom CNVpytor manhattan plot from pytor file
+        sample_id = sample_data["sample_id"]
         cnvpytor_manhattan = ""
-        if sample_data.get("cnvpytor_manhattan_plot"):
+        pytor_file = sample_data.get("cnvpytor_pytor_file")
+        if pytor_file and file_exists(pytor_file):
+            # Parse edit target for annotation line
+            edit_chrom = None
+            edit_pos = None
+            expect_edit_path = sample_data.get("expect_edit")
+            if expect_edit_path and file_exists(expect_edit_path):
+                try:
+                    with open(expect_edit_path) as f:
+                        edit_json = json.load(f)
+                    first_target = edit_json.get("edits", [{}])[0].get("target", {})
+                    edit_chrom = first_target.get("chr")
+                    edit_pos = first_target.get("start")
+                except Exception as e:
+                    self.logger.warning(f"Could not parse expected edit for manhattan annotation: {e}")
+
+            difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
+            cnvpytor_manhattan = CNVpytorManhattanPlot(pytor_file).generate(
+                sample_id=sample_id,
+                output_dir=sample_report_dir,
+                edit_chrom=edit_chrom,
+                edit_pos=edit_pos,
+                difficult_intervals=difficult_intervals or None,
+            )
+        elif sample_data.get("cnvpytor_manhattan_plot"):
+            # Fall back to copying the upstream-generated plot
             cnvpytor_manhattan = self._copy_plot_file(
                 sample_data["cnvpytor_manhattan_plot"],
                 sample_report_dir,
-                f"{sample_data['sample_id']}.cnvpytor.manhattan",
+                f"{sample_id}.cnvpytor.manhattan",
             )
 
         cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
