@@ -105,7 +105,7 @@ Each sample generates a report directory:
 ├── edit-validation.html      # CRISPR edit validation (on-target, off-target, LOH, knock-knock)
 ├── variant-report.html       # Concerning small variants and SVs
 ├── cnv-report.html           # Copy number analysis
-├── p53-integrity.html        # TP53/p53 pathway integrity check
+├── lof.html                  # Loss of Function analysis (TP53, BCOR, p53 pathway genes)
 ├── resources/
 │   ├── plots/                # Embedded plots (PNG/SVG)
 │   └── knock_knock_outcomes/ # Knock-knock outcome diagrams (if available)
