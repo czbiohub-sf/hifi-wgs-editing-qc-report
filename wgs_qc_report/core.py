@@ -1,6 +1,7 @@
 """Main ReportGenerator class for WGS QC report generation."""
 
 import csv
+import html as html_module
 import json
 import logging
 import os
@@ -158,6 +159,7 @@ class ReportGenerator:
         self.phase_timer = PhaseTimer() if profile else NullPhaseTimer()
         self._profile = profile
         self._igv_cache = {}  # Cache IGV track data per sample_report_dir
+        self._difficult_mapping_intervals = None
 
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
         self.logger = logging.getLogger(__name__)
@@ -211,6 +213,41 @@ class ReportGenerator:
         with open(output_path, "w") as f:
             f.write(html_content)
         return str(output_path)
+
+    def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
+        """Extract edit info from expected edit file for a sample."""
+        edit_info: dict[str, Any] = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
+        expect_edit_file = sample_data.get("expect_edit")
+        if expect_edit_file:
+            expect_edit_path = self.pipeline_dir / expect_edit_file
+            if expect_edit_path.exists():
+                try:
+                    with open(expect_edit_path) as f:
+                        expect_edit_data = json.load(f)
+                    edits = expect_edit_data.get("edits", [])
+                    if edits:
+                        first_edit = edits[0]
+                        edit_info["has_expected_edit"] = True
+                        edit_info["edit_id"] = first_edit.get("id", "N/A")
+                        edit_data = first_edit.get("edit", {})
+                        edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                except Exception as e:
+                    self.logger.warning(f"Error reading expected edit file: {e}")
+        return edit_info
+
+    def _base_context(self, sample_data: dict[str, Any], active_page: str) -> dict[str, Any]:
+        """Build shared template context for navbar and header info."""
+        if "_edit_info" not in sample_data:
+            sample_data["_edit_info"] = self._get_edit_info(sample_data)
+        if "_generation_date" not in sample_data:
+            sample_data["_generation_date"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return {
+            "sample": sample_data,
+            "active_page": active_page,
+            "edit_info": sample_data["_edit_info"],
+            "generation_date": sample_data["_generation_date"],
+            "show_parent_warning": self._should_show_parent_warning(sample_data),
+        }
 
     def _get_quality_class(self, value: float, metric: str) -> str:
         """Get CSS class for quality color coding."""
@@ -441,6 +478,9 @@ class ReportGenerator:
         Returns:
             Dict mapping chrom -> (starts_list, ends_list).  Empty dict if unavailable.
         """
+        if self._difficult_mapping_intervals is not None:
+            return self._difficult_mapping_intervals
+
         import bisect
         import gzip
 
@@ -481,6 +521,7 @@ class ReportGenerator:
             f"Loaded difficult mapping regions from {bed_file!r}: "
             f"{len(raw_regions)} raw intervals -> {sum(len(v[0]) for v in result.values())} merged intervals across {len(result)} chromosomes"
         )
+        self._difficult_mapping_intervals = result
         return result
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
@@ -1689,16 +1730,165 @@ class ReportGenerator:
             except (ValueError, TypeError):
                 return None
 
+        def parse_ratio(v):
+            """Parse 'N/M' ratio string into (intact, total) ints."""
+            if v and "/" in str(v):
+                parts = str(v).split("/", 1)
+                try:
+                    return int(parts[0]), int(parts[1])
+                except (ValueError, TypeError):
+                    pass
+            return None, None
+
+        up_intact, up_total = parse_ratio(fields.get("upstream_het_intact_ratio"))
+        dn_intact, dn_total = parse_ratio(fields.get("downstream_het_intact_ratio"))
+
+        # pct values are 0-1 floats in the new format; multiply to get display %
+        def pct_display(v):
+            f = safe_float(v)
+            return round(f * 100, 1) if f is not None else None
+
         return {
             "upstream_region": fields.get("upstream_region", "N/A"),
             "downstream_region": fields.get("downstream_region", "N/A"),
-            "upstream_het_total": safe_int(fields.get("upstream_het_total")),
-            "upstream_het_intact": safe_int(fields.get("upstream_het_intact")),
-            "upstream_pct": safe_float(fields.get("het_intact_upstream_pct")),
-            "downstream_het_total": safe_int(fields.get("downstream_het_total")),
-            "downstream_het_intact": safe_int(fields.get("downstream_het_intact")),
-            "downstream_pct": safe_float(fields.get("het_intact_downstream_pct")),
+            "upstream_het_total": up_total or safe_int(fields.get("upstream_parent_het_total")),
+            "upstream_het_intact": up_intact or safe_int(fields.get("upstream_both_het")),
+            "upstream_pct": pct_display(fields.get("upstream_het_intact_pct")),
+            "downstream_het_total": dn_total or safe_int(fields.get("downstream_parent_het_total")),
+            "downstream_het_intact": dn_intact or safe_int(fields.get("downstream_both_het")),
+            "downstream_pct": pct_display(fields.get("downstream_het_intact_pct")),
         }
+
+    def _generate_loh_rainfall_plot(
+        self,
+        bedgraph_path: str,
+        chrom: str,
+        cut_pos: Optional[int],
+        sample_report_dir: Path,
+        mosdepth_bed: str = "",
+    ) -> Optional[str]:
+        """
+        Generate a chromosome-wide LoH rainfall SVG from a windowed het bedgraph.
+
+        Bedgraph format: chrom  start  end  fraction_intact_het
+        Windows with no parent het SNPs are represented as fraction = NaN/missing.
+
+        Returns the relative path to the saved SVG, or None on failure.
+        """
+        try:
+            positions = []
+            fractions = []
+            with open(bedgraph_path) as fh:
+                for line in fh:
+                    parts = line.rstrip("\n").split("\t")
+                    if len(parts) < 4 or parts[0] != chrom:
+                        continue
+                    try:
+                        mid = (int(parts[1]) + int(parts[2])) / 2
+                        frac = float(parts[3])
+                    except (ValueError, IndexError):
+                        continue
+                    positions.append(mid)
+                    fractions.append(frac)
+
+            if not positions:
+                self.logger.warning(f"No LoH bedgraph data found for {chrom}")
+                return None
+
+            positions_mb = [p / 1e6 for p in positions]
+            pct = [f * 100 for f in fractions]
+
+            # Parse mosdepth BED to find low-depth regions >100kb on this chromosome.
+            # Consecutive zero/near-zero windows are merged; merged spans >100kb are flagged.
+            low_depth_spans: list[tuple[float, float]] = []  # (start_mb, end_mb)
+            _LOW_DEPTH_THRESHOLD = 6.0   # depth below this is considered low
+            _MIN_SPAN_BP = 100_000
+            if mosdepth_bed and file_exists(mosdepth_bed):
+                try:
+                    import gzip as _gzip
+                    _open = _gzip.open if mosdepth_bed.endswith(".gz") else open
+                    span_start: Optional[int] = None
+                    span_end: Optional[int] = None
+                    with _open(mosdepth_bed, "rt") as _fh:
+                        for _line in _fh:
+                            _parts = _line.rstrip("\n").split("\t")
+                            if len(_parts) < 4 or _parts[0] != chrom:
+                                # flush any open span when leaving chrom
+                                if span_start is not None and _parts[0] != chrom:
+                                    if span_end - span_start >= _MIN_SPAN_BP:
+                                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
+                                    span_start = span_end = None
+                                continue
+                            try:
+                                _s, _e, _d = int(_parts[1]), int(_parts[2]), float(_parts[3])
+                            except (ValueError, IndexError):
+                                continue
+                            if _d < _LOW_DEPTH_THRESHOLD:
+                                if span_start is None:
+                                    span_start, span_end = _s, _e
+                                else:
+                                    span_end = _e
+                            else:
+                                if span_start is not None:
+                                    if span_end - span_start >= _MIN_SPAN_BP:
+                                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
+                                    span_start = span_end = None
+                    if span_start is not None and span_end - span_start >= _MIN_SPAN_BP:
+                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
+                except Exception as _e:
+                    self.logger.debug(f"Could not parse mosdepth for LoH plot: {_e}")
+
+            # Determine per-point color: gray inside any low-depth span
+            def _in_low_depth(pos: float) -> bool:
+                return any(s <= pos <= e for s, e in low_depth_spans)
+
+            colors = ["#AAAAAA" if _in_low_depth(p) else "#000000" for p in positions_mb]
+
+            import matplotlib.lines as mlines
+            import matplotlib.patches as mpatches
+
+            fig, ax = plt.subplots(figsize=(8, 4), dpi=150)
+
+            # Draw low-depth shading first (behind dots)
+            for s_mb, e_mb in low_depth_spans:
+                ax.axvspan(s_mb, e_mb, color="#DDDDDD", alpha=0.5, linewidth=0, zorder=0)
+
+            ax.scatter(positions_mb, pct, s=6, c=colors, alpha=0.7, linewidths=0, zorder=2)
+            ax.axhline(100.0, color="#888888", linewidth=0.8, linestyle="--", zorder=1)
+
+            legend_handles = []
+            if cut_pos is not None:
+                ax.axvline(cut_pos / 1e6, color="#C0392B", linewidth=1.2, linestyle="-", zorder=3)
+                legend_handles.append(
+                    mlines.Line2D([], [], color="#C0392B", linewidth=1.2, label="Cut site")
+                )
+            if low_depth_spans:
+                legend_handles.append(
+                    mpatches.Patch(facecolor="#DDDDDD", edgecolor="none", label="Low depth (>100kb)")
+                )
+
+            x_min_mb, x_max_mb = min(positions_mb), max(positions_mb)
+            ax.set_xlabel(f"{chrom} position (Mbp)")
+            ax.set_ylabel("% het intact")
+            ax.set_ylim(0, 115)
+            ax.set_xlim(x_min_mb, x_max_mb)
+            if legend_handles:
+                ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
+            ax.set_title("LoH (100k bins)", fontsize=9)
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            fig.tight_layout()
+
+            plot_dir = sample_report_dir / "resources" / "plots"
+            plot_dir.mkdir(parents=True, exist_ok=True)
+            out_path = plot_dir / f"{sample_report_dir.name.removesuffix('_report')}_loh_rainfall.svg"
+            fig.savefig(out_path, format="svg", bbox_inches="tight")
+            plt.close(fig)
+
+            return f"resources/plots/{out_path.name}"
+        except Exception as e:
+            self.logger.error(f"Error generating LoH rainfall plot: {e}")
+            return None
 
     def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
         """Copy all data files to report directory using configuration."""
@@ -1774,13 +1964,25 @@ class ReportGenerator:
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
-        context = {
-            "sample": sample_data,
+        context = self._base_context(sample_data, "read-qc")
+        context.update({
+            "page_title": "Read QC Report",
+            "extra_info_rows": [
+                {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
+                {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
+                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range: 15000\u201318000"},
+                {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
+                 "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
+                {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
+                 "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
+                {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
+                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 30+"},
+            ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
             "depth_data_path": depth_data_path,
             "depth_plots": [],
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
@@ -1838,13 +2040,38 @@ class ReportGenerator:
         stats_file = self._safe_get_output("humanwgs_family.stats_file", -1)
         variant_pipeline_stats = self._parse_sample_variant_stats(stats_file, sample_data["sample_id"])
 
-        context = {
-            "sample": sample_data,
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
-            "snv_pipeline_stats": variant_pipeline_stats["snv"] if variant_pipeline_stats else None,
-            "sv_pipeline_stats": variant_pipeline_stats["sv"] if variant_pipeline_stats else None,
+        snv_stats = variant_pipeline_stats["snv"] if variant_pipeline_stats else None
+        sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
+
+        def _pipeline_tooltip(stats):
+            if not stats:
+                return None
+            parts = []
+            if stats.get("raw") is not None:
+                parts.append(f"Raw Variant Calls: {stats['raw']}")
+            if stats.get("quality_filtered") is not None:
+                parts.append(f"Quality-filtered: {stats['quality_filtered']}")
+            if stats.get("parent_filtered") is not None:
+                parts.append(f"Parent-filtered: {stats['parent_filtered']}")
+            if stats.get("concern_filtered") is not None:
+                parts.append(f"Concern-filtered: {stats['concern_filtered']}")
+            return "\n".join(parts) if parts else None
+
+        context = self._base_context(sample_data, "variants")
+        context["page_title"] = "Concerning Genomic Variants"
+        context.update({
+            "extra_info_rows": [
+                {"label": "Flagged Small Variants",
+                 "value": len(sample_data.get("small_variants", [])),
+                 "tooltip": _pipeline_tooltip(snv_stats)},
+                {"label": "Flagged Structural Variants",
+                 "value": len(sample_data.get("structural_variants", [])),
+                 "tooltip": _pipeline_tooltip(sv_stats)},
+            ],
+            "snv_pipeline_stats": snv_stats,
+            "sv_pipeline_stats": sv_stats,
             **self._build_igv_context(igv_data),
-        }
+        })
         return self._write_html_report(template, context, sample_report_dir / "variant-report.html")
 
     def _generate_cnv_plots(self, cnv_bedgraph_path: str, sample_id: str, sample_report_dir: Path) -> list[str]:
@@ -2051,6 +2278,124 @@ class ReportGenerator:
             self.logger.warning(f"Error parsing CNV summary {summary_json_path}: {e}")
             return default_summary
 
+    def _render_msa_html(self, path: str) -> str:
+        """Parse a CLUSTAL format MSA file and return highlighted HTML.
+
+        Columns where the non-gap characters disagree are wrapped in
+        <span class="msa-diff">.  Leading/trailing columns where fewer than
+        two sequences have non-gap content are never highlighted.
+
+        Handles duplicate sequence names (MAFFT truncates names) by parsing
+        block-by-block and tracking sequences by row index.
+        """
+        try:
+            with open(path) as f:
+                content = f.read()
+        except Exception as e:
+            self.logger.warning(f"Could not read MSA file {path}: {e}")
+            return ""
+
+        # --- Split into blocks (separated by blank lines) ---
+        # Each block: N sequence lines + 1 conservation line
+        raw_lines = content.splitlines()
+
+        # Collect data blocks: list of lists of (name, seq_str) pairs
+        blocks: list[list[tuple[str, str]]] = []
+        current_block: list[tuple[str, str]] = []
+
+        for line in raw_lines:
+            if line.startswith("CLUSTAL"):
+                continue
+            if not line.strip():
+                if current_block:
+                    blocks.append(current_block)
+                    current_block = []
+                continue
+            if line[0] == " ":
+                # Conservation line — marks end of block content, skip it
+                continue
+            parts = line.split()
+            if len(parts) < 2:
+                continue
+            current_block.append((parts[0], parts[1]))
+
+        if current_block:
+            blocks.append(current_block)
+
+        if not blocks:
+            return ""
+
+        # Number of sequences = number of rows in first block
+        n_seqs = len(blocks[0])
+        display_names: list[str] = []
+        # Build display names: deduplicate by appending index when name repeats
+        name_counts: dict[str, int] = {}
+        raw_names = [blocks[0][i][0] for i in range(n_seqs)]
+        for name in raw_names:
+            name_counts[name] = name_counts.get(name, 0) + 1
+        seen: dict[str, int] = {}
+        for name in raw_names:
+            if name_counts[name] > 1:
+                seen[name] = seen.get(name, 0) + 1
+                display_names.append(f"{name} [{seen[name]}]")
+            else:
+                display_names.append(name)
+
+        # Build full aligned sequences indexed by row
+        seqs: list[list[str]] = [[] for _ in range(n_seqs)]
+        for block in blocks:
+            for i, (_, seq_str) in enumerate(block):
+                if i < n_seqs:
+                    seqs[i].extend(list(seq_str))
+
+        aln_len = max(len(s) for s in seqs)
+        # Pad to equal length
+        for i in range(n_seqs):
+            if len(seqs[i]) < aln_len:
+                seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
+
+        # --- Determine disagreement columns ---
+        # A column is a disagreement if ≥2 non-gap chars and not all identical
+        disagree: list[bool] = []
+        for col in range(aln_len):
+            non_gap = [seqs[i][col] for i in range(n_seqs) if seqs[i][col] != "-"]
+            disagree.append(len(non_gap) >= 2 and len(set(non_gap)) > 1)
+
+        # --- Render HTML ---
+        max_name_len = max(len(n) for n in display_names)
+        name_col_w = max_name_len + 2
+        block_size = 60
+
+        parts_html: list[str] = ['<pre class="msa-pre">']
+
+        for block_start in range(0, aln_len, block_size):
+            block_end = min(block_start + block_size, aln_len)
+            for i, dname in enumerate(display_names):
+                line_html = html_module.escape(dname.ljust(name_col_w))
+                run_chars = ""
+                run_d: bool | None = None
+                for col in range(block_start, block_end):
+                    char = seqs[i][col]
+                    d = disagree[col]
+                    if run_d is None:
+                        run_d = d
+                        run_chars = char
+                    elif d == run_d:
+                        run_chars += char
+                    else:
+                        esc = html_module.escape(run_chars)
+                        line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
+                        run_chars = char
+                        run_d = d
+                if run_chars:
+                    esc = html_module.escape(run_chars)
+                    line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
+                parts_html.append(line_html)
+            parts_html.append("")  # blank line between blocks
+
+        parts_html.append("</pre>")
+        return "\n".join(parts_html)
+
     def generate_edit_validation_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, Any]:
         """Generate edit validation HTML report for a sample and return QC status."""
         template = self.jinja_env.get_template("edit-validation-template.html.jinja")
@@ -2073,9 +2418,15 @@ class ReportGenerator:
         with open(expect_edit_path) as f:
             expect_edit_data = json.load(f)
 
+        sample_idx = sample_data.get("sample_idx", 0)
+
         edit_qc_tsv = self._get_output(
             "humanwgs_family.edit_qc_wide_faithful_tsv",
-            sample_data.get("sample_idx", 0),
+            sample_idx,
+        )
+        edit_qc_categories_tsv = self._get_output(
+            "humanwgs_family.edit_qc_categories_tsv",
+            sample_idx,
         )
 
         # Get genbank file paths - use relative paths for portability
@@ -2083,26 +2434,31 @@ class ReportGenerator:
         parent_genbank = None
 
         edit_genbank_output = self._safe_get_output(
-            "humanwgs_family.edit_consensus_genbank", sample_data.get("sample_idx", 0)
+            "humanwgs_family.edit_consensus_genbank", sample_idx
         )
         if edit_genbank_output:
             edit_genbank = f"data/edit_qc/{sample_data['sample_id']}_edit_annotations.gbk"
 
         parent_genbank_output = self._safe_get_output(
-            "humanwgs_family.parent_consensus_genbank", sample_data.get("sample_idx", 0)
+            "humanwgs_family.parent_consensus_genbank", sample_idx
         )
         if parent_genbank_output and sample_data.get("father_id"):
             parent_genbank = f"data/edit_qc/{sample_data['father_id']}_edit_annotations.gbk"
 
         edit_results = []
         for edit in expect_edit_data.get("edits", []):
-            edit_result = self._process_expected_edit(edit, sample_data, edit_qc_tsv, sample_report_dir)
+            edit_result = self._process_expected_edit(
+                edit, sample_data, edit_qc_tsv, sample_report_dir,
+                edit_qc_categories_tsv=edit_qc_categories_tsv,
+            )
             edit_results.append(edit_result)
 
         # Use first edit for template (assuming single edit per sample for now)
         if edit_results:
-            context = edit_results[0]
-            context["sample"] = sample_data
+            context = self._base_context(sample_data, "edit-validation")
+            context["page_title"] = "Edit Validation Report"
+            context.update(edit_results[0])
+            context["sample"] = sample_data  # ensure sample_data not overwritten
             context["edit_genbank_path"] = edit_genbank
             context["parent_genbank_path"] = parent_genbank
 
@@ -2135,8 +2491,9 @@ class ReportGenerator:
                 "concerning_count": context.get("concerning_off_target_hits", 0),
             }
         else:
-            context = {
-                "sample": sample_data,
+            context = self._base_context(sample_data, "edit-validation")
+            context["page_title"] = "Edit Validation Report"
+            context.update({
                 "edit_confirmed": False,
                 "on_target_variants": [],
                 "off_target_activity": False,
@@ -2148,20 +2505,39 @@ class ReportGenerator:
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
-            }
+            })
 
-        sample_idx = sample_data.get("sample_idx", 0)
         first_edit_info = expect_edit_data.get("edits", [{}])[0].get("edit", {})
+        first_edit_target = expect_edit_data.get("edits", [{}])[0].get("target", {})
         payload_length = len(first_edit_info.get("payload", "")) or None
         context["knock_knock"] = self._extract_knock_knock_outcomes(
             sample_idx, sample_data["sample_id"], sample_report_dir,
             intended_edit_length=payload_length,
         )
         loh_data = self._parse_loh_summary(sample_idx)
+        # Generate chromosome-wide LoH rainfall plot if bedgraph is available
+        if loh_data and sample_report_dir:
+            loh_bedgraph = self._get_output("humanwgs_family.loh_chrom_bedgraph", sample_idx)
+            edit_chrom = first_edit_target.get("chr")
+            edit_cut_pos = first_edit_target.get("start")
+            if loh_bedgraph and file_exists(loh_bedgraph) and edit_chrom:
+                rainfall_rel = self._generate_loh_rainfall_plot(
+                    loh_bedgraph, edit_chrom, edit_cut_pos, sample_report_dir,
+                    mosdepth_bed=sample_data.get("mosdepth_region_bed", ""),
+                )
+                if loh_data and rainfall_rel:
+                    loh_data["rainfall_plot"] = rainfall_rel
         context["loh_data"] = loh_data
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
         context.update(self._build_igv_context(igv_data))
+
+        # Consensus MSA alignment tile
+        context["msa_html"] = (
+            self._render_msa_html(sample_data["edit_msa_clustal"])
+            if sample_data.get("edit_msa_clustal") else ""
+        )
+
         output_file = self._write_html_report(template, context, sample_report_dir / "edit-validation.html")
 
         # Extract summary statistics for TSV output
@@ -2192,6 +2568,7 @@ class ReportGenerator:
             self.logger.warning(f"Edit QC TSV not found: {edit_qc_tsv_path}")
             return {
                 "total_reads": 0,
+                "informative_reads": 0,
                 "faithful_integration": 0,
                 "failed_integration": 0,
                 "misintegration": 0,
@@ -2218,6 +2595,7 @@ class ReportGenerator:
                 else:
                     return {
                         "total_reads": len(df),
+                        "informative_reads": 0,
                         "faithful_integration": 0,
                         "failed_integration": 0,
                         "misintegration": 0,
@@ -2250,6 +2628,8 @@ class ReportGenerator:
                     }
 
                 category = self._categorize_integration(parts_data, target_len)
+                target_name=row.get('target_name')
+                self.logger.info(f"{target_name}:{category}")
                 if category == "faithful":
                     faithful_count += 1
                 elif category == "failed":
@@ -2259,10 +2639,12 @@ class ReportGenerator:
                 else:  # insufficient
                     insufficient_count += 1
 
-            faithful_percentage = (faithful_count / total_reads * 100) if total_reads > 0 else 0.0
+            informative = faithful_count + failed_count + misintegration_count
+            faithful_percentage = (faithful_count / informative * 100) if informative > 0 else 0.0
 
             return {
                 "total_reads": total_reads,
+                "informative_reads": informative,
                 "faithful_integration": faithful_count,
                 "failed_integration": failed_count,
                 "misintegration": misintegration_count,
@@ -2274,6 +2656,47 @@ class ReportGenerator:
             self.logger.error(f"Error analyzing edit integration reads: {e}")
             return {
                 "total_reads": 0,
+                "informative_reads": 0,
+                "faithful_integration": 0,
+                "failed_integration": 0,
+                "misintegration": 0,
+                "insufficient_evidence": 0,
+                "faithful_percentage": 0.0,
+            }
+
+    def _analyze_categories_tsv(self, tsv_path: str) -> dict[str, Any]:
+        """
+        Read pipeline-generated per-read categorization TSV directly.
+
+        TSV columns: read_name, category, evidence, sub_haplotype, group_id,
+                     group_size, read_length, left_flank_bp, right_flank_bp
+        Categories: HDR, WT, misintegration, inconclusive
+        """
+        try:
+            df = pl.read_csv(tsv_path, separator="\t")
+            counts = df["category"].value_counts()
+            count_dict = {row["category"]: row["count"] for row in counts.iter_rows(named=True)}
+            hdr = count_dict.get("HDR", 0)
+            wt = count_dict.get("WT", 0)
+            misint = count_dict.get("misintegration", 0)
+            inconclusive = count_dict.get("inconclusive", 0)
+            total = len(df)
+            informative = hdr + wt + misint
+            faithful_pct = (hdr / informative * 100) if informative > 0 else 0.0
+            return {
+                "total_reads": total,
+                "informative_reads": informative,
+                "faithful_integration": hdr,
+                "failed_integration": wt,
+                "misintegration": misint,
+                "insufficient_evidence": inconclusive,
+                "faithful_percentage": round(faithful_pct, 2),
+            }
+        except Exception as e:
+            self.logger.error(f"Error reading categories TSV {tsv_path}: {e}")
+            return {
+                "total_reads": 0,
+                "informative_reads": 0,
                 "faithful_integration": 0,
                 "failed_integration": 0,
                 "misintegration": 0,
@@ -2284,6 +2707,11 @@ class ReportGenerator:
     def _categorize_integration(self, parts_data: dict[str, dict], target_len: int) -> str:
         """
         Categorize a read based on CRISPR part integration evidence.
+
+        Fallback logic used when the pipeline categories TSV is unavailable.
+        Approximates the pipeline's BLASTn-based categorization using coverage
+        data from the wide faithful TSV.  Key thresholds match the pipeline:
+          HDR gap ≤ 5 bp, WT gap ≤ 20 bp, min_flank = 50 bp.
 
         Returns: "faithful", "failed", "misintegration", or "insufficient"
         """
@@ -2308,7 +2736,8 @@ class ReportGenerator:
         strand_coord = hdr_coords or left_coords or payload_coords or right_coords
         is_negative = strand_coord["strand"] == "-" if strand_coord else False
 
-        # Failed integration: both arms present with <50bp gap AND no payload
+        # Failed integration: both arms present with ≤20bp gap AND no payload
+        # (matches pipeline WT_THR=20; gap measured in target reference coordinates)
         if (
             left_coords
             and right_coords
@@ -2316,11 +2745,8 @@ class ReportGenerator:
             and right_ha.get("cov", 0) >= MIN_COVERAGE
             and not (payload_coords and payload.get("cov", 0) >= MIN_COVERAGE)
         ):
-            if is_negative:
-                gap = right_coords["start"] - left_coords["end"]
-            else:
-                gap = right_coords["start"] - left_coords["end"]
-            if gap < 50:
+            gap = right_coords["start"] - left_coords["end"]
+            if gap <= 20:
                 return "failed"
 
         # Faithful: payload + at least one arm with good coverage
@@ -2511,16 +2937,28 @@ class ReportGenerator:
         sample_data: dict[str, Any],
         edit_qc_tsv: str = None,
         sample_report_dir: Path = None,
+        edit_qc_categories_tsv: str = None,
     ) -> dict[str, Any]:
         """Process expected edit and find matching variants."""
         target = edit["target"]
         edit_info = edit["edit"]
         edit_id = edit.get("id", "Unknown")
 
-        # Perform read-level integration analysis
+        # Perform read-level integration analysis.
+        # Prefer the pipeline's pre-computed categories TSV; fall back to the
+        # wide faithful TSV when the categories file is unavailable.
         integration_stats = {}
-        if edit_qc_tsv:
+        if edit_qc_categories_tsv and file_exists(edit_qc_categories_tsv):
+            integration_stats = self._analyze_categories_tsv(edit_qc_categories_tsv)
+        elif edit_qc_tsv:
             integration_stats = self._analyze_edit_integration_reads(edit_qc_tsv, edit_id)
+        # Ensure informative_reads is always present (backward-compat)
+        if integration_stats and "informative_reads" not in integration_stats:
+            integration_stats["informative_reads"] = (
+                integration_stats.get("faithful_integration", 0)
+                + integration_stats.get("failed_integration", 0)
+                + integration_stats.get("misintegration", 0)
+            )
 
         # Determine which VCF file to search based on edit type and length
         payload_length = len(edit_info.get("payload", ""))
@@ -3070,13 +3508,13 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = {
-            "sample": sample_data,
+        context = self._base_context(sample_data, "p53")
+        context["page_title"] = "P53 Pathway Integrity"
+        context.update({
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
-        }
+        })
         output_file = self._write_html_report(template, context, sample_report_dir / "p53-integrity.html")
 
         return {
@@ -3290,46 +3728,18 @@ class ReportGenerator:
         sample_data: dict[str, Any],
         sample_report_dir: Path,
         qc_status: dict[str, str],
-        report_files: list[dict[str, str]],
         p53_report_data: Optional[dict[str, Any]] = None,
         loh_data: Optional[dict[str, Any]] = None,
     ) -> str:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
 
-        edit_info = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
-
-        expect_edit_file = sample_data.get("expect_edit")
-        if expect_edit_file:
-            expect_edit_path = self.pipeline_dir / expect_edit_file
-            if expect_edit_path.exists():
-                try:
-                    with open(expect_edit_path) as f:
-                        expect_edit_data = json.load(f)
-
-                    edits = expect_edit_data.get("edits", [])
-                    if edits:
-                        first_edit = edits[0]
-                        edit_info["has_expected_edit"] = True
-                        edit_info["edit_id"] = first_edit.get("id", "N/A")
-
-                        # Calculate edit length
-                        edit_data = first_edit.get("edit", {})
-                        payload_len = len(edit_data.get("payload", ""))
-                        edit_info["edit_length"] = payload_len  # this is expected insert length
-                except Exception as e:
-                    self.logger.warning(f"Error reading expected edit file: {e}")
-
-        context = {
-            "sample": sample_data,
-            "edit_info": edit_info,
+        context = self._base_context(sample_data, "summary")
+        context.update({
             "qc_status": qc_status,
-            "report_files": report_files,
-            "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             "p53_report": p53_report_data,
             "loh_data": loh_data,
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
 
@@ -3481,25 +3891,44 @@ class ReportGenerator:
                     parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
 
         # Calculate parent coverage and copy number for each CNV call
+        difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
             parent_coverage, parent_cn = self._calculate_overlap_coverage(call, parent_cnv_calls)
             call["parent_coverage"] = parent_coverage
             call["parent_copy_number"] = parent_cn
+            # Parent match: same CN and >80% overlap with a parent CNV
+            call["parent_match"] = (
+                parent_cn is not None
+                and parent_cn == call["copy_number"]
+                and parent_coverage >= 80.0
+            )
+            # Difficult mapping: check midpoint of CNV region
+            midpoint = (call["start"] + call["end"]) // 2
+            call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
 
         sample_data["cnv_calls"] = cnv_calls
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = {
-            "sample": sample_data,
+        cnv_summary = sample_data.get("cnv_summary", {})
+        extra_info_rows = []
+        if cnv_summary:
+            extra_info_rows = [
+                {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
+                {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
+                {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
+                {"label": "Total Length Affected", "value": f"{cnv_summary.get('total_bp', 0):,} bp"},
+            ]
+
+        context = self._base_context(sample_data, "cnv")
+        context["page_title"] = "Copy Number Variation Report"
+        context["extra_info_rows"] = extra_info_rows
+        context.update({
             "parent_sample_id": parent_sample_id,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
             "cnv_calls": cnv_calls,
-            "cnv_summary": sample_data.get("cnv_summary", {}),
-            "generation_date": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
             **self._build_igv_context(igv_data),
-        }
+        })
 
         return self._write_html_report(template, context, sample_report_dir / "cnv-report.html")
 
@@ -3516,7 +3945,7 @@ class ReportGenerator:
         """
         with open(output_path, "w") as f:
             f.write(
-                "sample\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\t"
+                "sample\tinformative_reads\tfaithful_edit\tno_edit\tmisintegration\tinconclusive\t"
                 "off_target_variants\tflagged_off_target_variants\t"
                 "loh_upstream_intact\tloh_downstream_intact\ttp53_lof_flagged\n"
             )
@@ -3524,6 +3953,7 @@ class ReportGenerator:
             for row in summary_data:
                 f.write(
                     f"{row['sample_id']}\t"
+                    f"{row.get('informative_reads', row['faithful_edit'] + row['no_edit'] + row['misintegration'])}\t"
                     f"{row['faithful_edit']}\t"
                     f"{row['no_edit']}\t"
                     f"{row['misintegration']}\t"
@@ -3571,6 +4001,8 @@ class ReportGenerator:
                     # Update sample_data with destination paths for files that need to be queried
                     if "depth_bed" in file_mapping:
                         sample_data["mosdepth_region_bed"] = str(sample_report_dir / file_mapping["depth_bed"])
+                    if "edit_msa_clustal" in file_mapping:
+                        sample_data["edit_msa_clustal"] = str(sample_report_dir / file_mapping["edit_msa_clustal"])
                 except Exception as e:
                     self.logger.error(f"Error copying data files for {sample_id}: {e}")
 
@@ -3619,8 +4051,6 @@ class ReportGenerator:
                 sample_data["p53_pathway_variants"] = p53_pathway_variants
                 sample_data["_cached_p53_data"] = p53_data
 
-            # Track generated report files for summary
-            report_files = []
             qc_status = {"on_target": "NOT EVALUATED", "off_target": "NOT EVALUATED"}
             edit_validation_result = None
             p53_report_result = None
@@ -3639,6 +4069,8 @@ class ReportGenerator:
                     with self.phase_timer.timer(phase_name):
                         if report_config.get("needs_cnv_data"):
                             data = self.extract_cnv_data(sample_idx)
+                            # Carry expect_edit so header navbar shows Edit Validation link
+                            data["expect_edit"] = sample_data.get("expect_edit")
                         else:
                             data = sample_data
 
@@ -3652,37 +4084,15 @@ class ReportGenerator:
                             generated_reports.append(result["report_path"])
                             qc_status = result["qc_status"]
                             edit_validation_result = result
-                            report_files.append(
-                                {
-                                    "name": report_config["name"],
-                                    "description": report_config["description"],
-                                    "path": report_config["filename"],
-                                }
-                            )
                             self.logger.info(f"Generated: {result['report_path']}")
                     elif report_config.get("returns_p53_data"):
                         # P53 integrity report returns dict with report_path and p53 data
                         if result.get("report_path"):
                             generated_reports.append(result["report_path"])
                             p53_report_result = result
-                            report_files.append(
-                                {
-                                    "name": report_config["name"],
-                                    "description": report_config["description"],
-                                    "path": report_config["filename"],
-                                }
-                            )
                             self.logger.info(f"Generated: {result['report_path']}")
                     else:
-                        # Standard report generators return path string
                         generated_reports.append(result)
-                        report_files.append(
-                            {
-                                "name": report_config["name"],
-                                "description": report_config["description"],
-                                "path": report_config["filename"],
-                            }
-                        )
                         self.logger.info(f"Generated: {result}")
 
                 except Exception as e:
@@ -3692,7 +4102,7 @@ class ReportGenerator:
             with self.phase_timer.timer("summary_report"):
                 try:
                     summary_report = self.generate_summary_report(
-                        sample_data, sample_report_dir, qc_status, report_files,
+                        sample_data, sample_report_dir, qc_status,
                         p53_report_data=p53_report_result,
                         loh_data=edit_validation_result.get("loh_data") if edit_validation_result else None,
                     )
@@ -3713,6 +4123,7 @@ class ReportGenerator:
                 )
                 summary_row = {
                     "sample_id": sample_id,
+                    "informative_reads": integration_stats.get("informative_reads", 0),
                     "faithful_edit": integration_stats.get("faithful_integration", 0),
                     "no_edit": integration_stats.get("failed_integration", 0),
                     "misintegration": integration_stats.get("misintegration", 0),

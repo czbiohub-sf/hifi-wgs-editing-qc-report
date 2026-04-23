@@ -3,87 +3,63 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Read QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
+	{% include 'header-info.html.jinja' %}
 
-	<article id="read-qc">
-		<section id="read-count" class="result">
-			<h1>Read Summary Statistics</h1>
-			<table>
-				<tr>
-					<th>Sample ID</th>
-					<td>{{ sample.sample_id }}</td>
-				</tr>
-				<tr>
-					<th>Number of Reads</th>
-					<td>{{ sample.num_reads | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Median Read Length (bp)<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 15000–18000</p></th>
-					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Median Read Quality<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 30+</p></th>
-					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Mapped Percent<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 99+%</p></th>
-					<td class="{{ sample.mapped_percent_class | default('') }}">{{ sample.mapped_percent | default('N/A') }}%</td>
-				</tr>
-				<tr>
-					<th>Mean Depth<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 30+</p></th>
-					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}</td>
-				</tr>
-			</table>
-		</section>
-
+	<div class="tile-grid">
+		{# ── Read Length Plot ── #}
 		{% if read_length_plot_path %}
-		<section id="read-length-plot" class="result">
-			<h1>Read Length Distribution</h1>
+		<div class="tile">
+			<h3>Read Length Distribution</h3>
 			<img src="{{ read_length_plot_path }}" alt="Read Length Distribution"/>
-		</section>
+		</div>
 		{% endif %}
 
+		{# ── Read Quality Plot ── #}
 		{% if read_quality_plot_path %}
-		<section id="read-quality-plot" class="result">
-			<h1>Read Quality Distribution</h1>
+		<div class="tile">
+			<h3>Read Quality Distribution</h3>
 			<img src="{{ read_quality_plot_path }}" alt="Read Quality Distribution"/>
-		</section>
+		</div>
 		{% endif %}
+	</div>
 
-		{% if sample.ccs_stats and sample.ccs_stats.zmw_input > 0 %}
-		<section id="instrument-stats" class="result">
-			<h1>Instrument Statistics</h1>
-			<table class="sticky-headers">
-				<tr>
-					<th>ZMWs P1</th>
-					<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Passed CCS Filters</th>
-					<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Failed CCS Filters</th>
-					<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
-				</tr>
-				<tr>
-					<th>Yield Percentage<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 95+%</p></th>
-					<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
-				</tr>
-				<tr>
-					<th>Q20+ Mean Polymerase Passes<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 6+</p></th>
-					<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
-				</tr>
-				<tr>
-					<th>Q20+ Mean Length<button class=tipbtn>ⓘ</button><p role=tooltip>optimal range: 15000+ bp</p></th>
-					<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
-				</tr>
-			</table>
-		</section>
-		{% endif %}
-
-		<section id="positional-coverage" class="result">
-			<h1>Positional Coverage</h1>
+	{# ── Positional Coverage ── #}
+	<div class="tile-grid">
+		<div class="tile tile-wide">
+			<h3>Positional Coverage</h3>
 			<p>Depth data available at: <a href="{{ depth_data_path }}">{{ depth_data_path }}</a></p>
 			<p><em>Note: Depth plot visualization will be implemented in a future update.</em></p>
-		</section>
-	</article>
+		</div>
+	</div>
+
+	{% if sample.ccs_stats and sample.ccs_stats.zmw_input > 0 %}
+	{# ── Instrument Stats ── #}
+	<h2>Instrument Statistics</h2>
+	<table>
+		<tr>
+			<th>ZMWs P1</th>
+			<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}</td>
+		</tr>
+		<tr>
+			<th>Passed CCS Filters</th>
+			<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}</td>
+		</tr>
+		<tr>
+			<th>Failed CCS Filters</th>
+			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
+		</tr>
+		<tr>
+			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 95+%</p></th>
+			<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
+		</tr>
+		<tr>
+			<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 6+</p></th>
+			<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
+		</tr>
+		<tr>
+			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
+			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
+		</tr>
+	</table>
+	{% endif %}
+</article>

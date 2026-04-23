@@ -1,0 +1,26 @@
+{# Interactive controls for the off-target sites table: sortable columns, row filter, column show/hide.
+   Requires: <table id="ot-sites-table"> with data-has-variants="true|false" on each <tr> in <tbody>.
+   Progressively enhanced — table remains fully readable without JS. #}
+{% include 'table-interactive-shared.html.jinja' %}
+<style>
+	#ot-sites-table th { cursor: pointer; user-select: none; }
+	#ot-sites-table th.sort-asc::after  { content: ' \2191'; }
+	#ot-sites-table th.sort-desc::after { content: ' \2193'; }
+</style>
+<script>
+(function () {
+	var showZeroVariants = false;
+	initInteractiveTable('ot-sites-table', function (ctrl, addFilter) {
+		ctrl.appendChild(addFilter(
+			'Show sites with 0 variants',
+			'Show off-target sites where no variants were found',
+			showZeroVariants,
+			function (v) { showZeroVariants = v; }
+		));
+		return function (row) {
+			var hasVariants = row.getAttribute('data-has-variants') === 'true';
+			return hasVariants || showZeroVariants;
+		};
+	});
+}());
+</script>

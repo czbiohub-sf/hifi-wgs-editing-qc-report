@@ -1,0 +1,35 @@
+{# Interactive controls for the CNV calls table: sortable columns, row filters, column show/hide.
+   Requires: <table id="cnv-table"> with data-parent-match="true|false" and
+   data-difficult-mapping="true|false" on each <tr> in <tbody>.
+   Progressively enhanced — table remains fully readable without JS. #}
+{% include 'table-interactive-shared.html.jinja' %}
+<style>
+	#cnv-table th { cursor: pointer; user-select: none; }
+	#cnv-table th.sort-asc::after  { content: ' \2191'; }
+	#cnv-table th.sort-desc::after { content: ' \2193'; }
+	#cnv-table tr[data-difficult-mapping="true"] td { background-color: #fff3cd; }
+</style>
+<script>
+(function () {
+	var showParentMatch = false, showDifficult = false;
+	initInteractiveTable('cnv-table', function (ctrl, addFilter) {
+		ctrl.appendChild(addFilter(
+			'Show >80% parent match',
+			'Show CNVs where the parent has the same copy number with \u226580% overlap (likely inherited)',
+			showParentMatch,
+			function (v) { showParentMatch = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show difficult regions',
+			'Show CNVs whose midpoint falls in GIAB low-mappability or segmental duplication regions',
+			showDifficult,
+			function (v) { showDifficult = v; }
+		));
+		return function (row) {
+			var isParentMatch = row.getAttribute('data-parent-match') === 'true';
+			var isDifficult   = row.getAttribute('data-difficult-mapping') === 'true';
+			return (!isParentMatch || showParentMatch) && (!isDifficult || showDifficult);
+		};
+	});
+}());
+</script>

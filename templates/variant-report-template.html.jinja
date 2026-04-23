@@ -16,7 +16,7 @@
 			background: none;
 			border: none
 		}
-		tr:not(.genedetails) td {
+		#snv-table tr:not(.genedetails) td {
 			border-top: 2px solid #bbb;
 		}
 
@@ -70,28 +70,9 @@
 			min-width: 60px;
 		}
 	</style>
+	{% include 'header-info.html.jinja' %}
 
-	<article id="concerning-variants">
 		<section id="variant-report" class="result">
-		<h1>Concerning Genomic Variants</h1>
-		<p>For copy number variant (CNV) tables, see: <a href="cnv-report.html">cnv-report.html</a>.
-		For P53 pathway integrity and TP53 loss of function analysis, see: <a href="p53-integrity.html">p53-integrity.html</a>.</p>
-		{% if show_parent_warning %}
-		<div class="warning-box">
-			<strong>⚠ Warning: No High-Quality Parent Sample</strong>
-			<p>A parent sample was not specified or is too low quality. Specifically, small and structural variants called relative to the reference genome can be misleading when common parent variants are not filtered out.</p>
-		</div>
-		{% endif %}
-		<table>
-			<tr>
-			<th>Flagged Small Variants
-				<td>{{ sample.small_variants | length }}{% if snv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if snv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ snv_pipeline_stats.raw }}&#10;{% endif %}{% if snv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ snv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ snv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if snv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ snv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
-			</tr>
-			<tr>
-			<th>Flagged Structural Variants
-				<td>{{ sample.structural_variants | length }}{% if sv_pipeline_stats %}<button class=tipbtn>ⓘ</button><p role=tooltip>{% if sv_pipeline_stats.raw is not none %}Raw Variant Calls: {{ sv_pipeline_stats.raw }}&#10;{% endif %}{% if sv_pipeline_stats.quality_filtered is not none %}Quality-filtered: {{ sv_pipeline_stats.quality_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.parent_filtered is not none %}Parent-filtered: {{ sv_pipeline_stats.parent_filtered }}&#10;{% endif %}{% if sv_pipeline_stats.concern_filtered is not none %}Concern-filtered: {{ sv_pipeline_stats.concern_filtered }}{% endif %}</p>{% endif %}
-			</tr>
-		</table>
 
 		<ul class=tabs>
 			<li><input id=tab-snv type=radio name=variant-tabs checked>
