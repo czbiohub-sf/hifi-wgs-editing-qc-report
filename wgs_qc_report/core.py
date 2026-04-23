@@ -2443,12 +2443,15 @@ class ReportGenerator:
         seen: dict[str, int] = {}
         display_names: list[str] = []
         for name in raw_names:
-            expanded = self._expand_msa_seq_name(name)
-            if name_counts[name] > 1:
-                seen[name] = seen.get(name, 0) + 1
-                display_names.append(f"{expanded} [{seen[name]}]")
+            if name == "HDR_expected":
+                display_names.append("expected outcome")
             else:
-                display_names.append(expanded)
+                expanded = self._expand_msa_seq_name(name)
+                if name_counts[name] > 1:
+                    seen[name] = seen.get(name, 0) + 1
+                    display_names.append(f"{expanded} [{seen[name]}]")
+                else:
+                    display_names.append(expanded)
 
         # Concatenate all blocks into full-length sequences
         seqs: list[list[str]] = [[] for _ in range(n_seqs)]
@@ -2461,6 +2464,46 @@ class ReportGenerator:
         for i in range(n_seqs):
             if len(seqs[i]) < aln_len:
                 seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
+
+        # --- HDR extent ---
+        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
+        hdr_start = hdr_end = None
+        hdr_non_gap_cols: list[int] = []
+        if hdr_idx is not None:
+            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
+            if hdr_non_gap_cols:
+                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
+
+        # --- Trim flanking context if no mismatches or non-HDR interior gaps in 100bp window ---
+        trim_start, trim_end = 0, aln_len - 1
+        if hdr_idx is not None and hdr_start is not None and hdr_end is not None:
+            non_hdr = [i for i in range(n_seqs) if i != hdr_idx]
+            # Pre-compute interior gap cols for non-HDR sequences (on full alignment)
+            non_hdr_int_gaps: set[int] = set()
+            for i in non_hdr:
+                ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
+                if len(ng) >= 2:
+                    first, last = ng[0], ng[-1]
+                    for col in range(first, last + 1):
+                        if seqs[i][col] == "-":
+                            non_hdr_int_gaps.add(col)
+            check_cols = (
+                list(range(max(0, hdr_start - 100), hdr_start)) +
+                list(range(hdr_end + 1, min(aln_len, hdr_end + 101)))
+            )
+            has_flank_issue = any(
+                c in non_hdr_int_gaps or
+                len({seqs[i][c] for i in non_hdr if seqs[i][c] != "-"}) > 1
+                for c in check_cols
+            )
+            if not has_flank_issue:
+                trim_start, trim_end = hdr_start, hdr_end
+
+        if trim_start > 0 or trim_end < aln_len - 1:
+            seqs = [s[trim_start:trim_end + 1] for s in seqs]
+            hdr_non_gap_cols = [c - trim_start for c in hdr_non_gap_cols
+                                if trim_start <= c <= trim_end]
+            aln_len = trim_end - trim_start + 1
 
         # --- Disagreement columns ---
         disagree_seqs: list[set[int]] = []
@@ -2480,25 +2523,14 @@ class ReportGenerator:
                 else:
                     disagree_seqs.append(set(non_gap_idx))
 
-        any_disagree = [bool(disagree_seqs[col]) for col in range(aln_len)]
-
-        # --- HDR extent and gRNA column ---
-        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
-        hdr_start = hdr_end = None
-        hdr_non_gap_cols: list[int] = []
-        if hdr_idx is not None:
-            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
-            if hdr_non_gap_cols:
-                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
-
         # gRNA cut column = first alignment column after left_ha_len non-gap HDR positions
         grna_aln_col: int | None = None
         if left_ha_len is not None and hdr_non_gap_cols:
             idx = min(left_ha_len, len(hdr_non_gap_cols) - 1)
             grna_aln_col = hdr_non_gap_cols[idx]
 
-        # Interior gap columns: within any sequence's first..last non-gap span but char is '-'
-        interior_gap_cols: set[int] = set()
+        # Interior gap columns per sequence: within first..last non-gap span but char is '-'
+        interior_gap_by_seq: list[set[int]] = [set() for _ in range(n_seqs)]
         for i in range(n_seqs):
             ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
             if len(ng) < 2:
@@ -2506,29 +2538,36 @@ class ReportGenerator:
             first, last = ng[0], ng[-1]
             for col in range(first, last + 1):
                 if seqs[i][col] == "-":
-                    interior_gap_cols.add(col)
+                    interior_gap_by_seq[i].add(col)
+        interior_gap_cols: set[int] = set().union(*interior_gap_by_seq) if n_seqs > 0 else set()
 
-        # --- HTML helper: render one sequence row with diff spans ---
+        # --- HTML helper: render one sequence row with diff/gap spans ---
         def seq_spans(seq: list[str], row_idx: int) -> str:
             html_parts: list[str] = []
             run_chars = ""
-            run_d: bool | None = None
+            run_cls: str | None = None
+
+            def flush() -> None:
+                nonlocal run_chars, run_cls
+                if run_chars:
+                    esc = html_module.escape(run_chars)
+                    if run_cls:
+                        html_parts.append(f'<span class="{run_cls}">{esc}</span>')
+                    else:
+                        html_parts.append(esc)
+                    run_chars = ""
+                    run_cls = None
+
             for col in range(aln_len):
                 char = seq[col]
-                d = row_idx in disagree_seqs[col]
-                if run_d is None:
-                    run_d = d
-                    run_chars = char
-                elif d == run_d:
-                    run_chars += char
-                else:
-                    esc = html_module.escape(run_chars)
-                    html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
-                    run_chars = char
-                    run_d = d
-            if run_chars:
-                esc = html_module.escape(run_chars)
-                html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+                is_diff = row_idx in disagree_seqs[col]
+                is_gap = col in interior_gap_by_seq[row_idx]
+                cls = "msa-diff" if is_diff else ("msa-int-gap" if is_gap else None)
+                if cls != run_cls:
+                    flush()
+                    run_cls = cls
+                run_chars += char
+            flush()
             return "".join(html_parts)
 
         # --- Build SVG overview ---
@@ -2558,9 +2597,9 @@ class ReportGenerator:
             f' preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">',
             f'<rect width="{aln_len}" height="{vb_h}" fill="#f0f0f0"/>',
         ]
-        # Interior gap columns — faint blue
+        # Interior gap columns — blue
         svg_parts += _svg_runs(lambda c: c in interior_gap_cols, "#deeefe")
-        # Mismatch columns — solid red
+        # Mismatch columns — solid red (drawn on top of gaps)
         svg_parts += _svg_runs(lambda c: bool(disagree_seqs[c]), "#c0392b")
         # Tick lines at every 100 alignment columns
         for col in range(0, aln_len, 100):

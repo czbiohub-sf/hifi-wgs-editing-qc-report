@@ -44,7 +44,6 @@
 			text-align: left;
 		}
 		.msa-hdr-name {
-			font-weight: bold;
 			background: #ddeeff;
 		}
 		.msa-child-name {
@@ -74,8 +73,17 @@
 			background: #ffe066;
 			border-radius: 2px;
 		}
+		.msa-int-gap {
+			background: #f0f6ff;
+			border-radius: 2px;
+		}
 		.msa-diff-legend {
 			background: #ffe066;
+			border-radius: 2px;
+			padding: 0 3px;
+		}
+		.msa-gap-legend {
+			background: #deeefe;
 			border-radius: 2px;
 			padding: 0 3px;
 		}
@@ -267,7 +275,7 @@
 		<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-consensus-msa">
 			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in <span style="color:#c0392b">red</span> and indels in <span style="background-color:#deeefe">blue.</span></p>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Yellow</span> positions indicate disagreement between sequences; <span class="msa-gap-legend">blue</span> positions indicate internal gaps (indels) within a sequence. The overview strip shows the same: mismatches in <span style="color:#c0392b">red</span>, indels in <span class="msa-gap-legend">blue</span>.</p>
 			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
