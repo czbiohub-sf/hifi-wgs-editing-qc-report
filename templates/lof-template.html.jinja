@@ -176,11 +176,11 @@
 						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
 						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15).</p></th>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm;<br>parent-filtered (truvari); GQ≥20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded</p></th>
 							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
 						</tr>
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants.</p></th>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp;<br>parent-filtered (truvari); GQ≥20;<br>AnnotSV score≥0.30</p></th>
 							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
