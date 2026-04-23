@@ -9,7 +9,7 @@
 </style>
 <script>
 (function () {
-	var showZeroVariants = false;
+	var showZeroVariants = true;
 	initInteractiveTable('ot-sites-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
 			'Show sites with 0 variants',
@@ -22,5 +22,18 @@
 			return hasVariants || showZeroVariants;
 		};
 	});
+	// Default sort: sites with variants first
+	(function () {
+		var tbl = document.getElementById('ot-sites-table');
+		if (!tbl) return;
+		var tbody = tbl.querySelector('tbody');
+		var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+		rows.sort(function (a, b) {
+			var av = a.getAttribute('data-has-variants') === 'true' ? 0 : 1;
+			var bv = b.getAttribute('data-has-variants') === 'true' ? 0 : 1;
+			return av - bv;
+		});
+		for (var i = 0; i < rows.length; i++) tbody.appendChild(rows[i]);
+	}());
 }());
 </script>
