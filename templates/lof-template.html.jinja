@@ -132,10 +132,10 @@
 								<table class="criteria-subtable">
 									<caption>Experimentally-Validated Criteria</caption>
 									<thead><tr>
-										<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Transactivation classification; non-functional = fired (Kato et al. 2003)</p></th>
-										<th>DNE<button class=tipbtn>&#x24D8;</button><p role=tooltip>DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} or DNEclass = Yes (Giacomelli et al. 2018)</p></th>
-										<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>Structure/function class; non-functional = fired (Kotler et al. 2018)</p></th>
-										<th>TAssay<button class=tipbtn>&#x24D8;</button><p role=tooltip>Mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay; &le;20% WT = fired</p></th>
+										<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Transactivation classification = non-functional (median of the 8 promoter-specific activities is <= 20%) (Kato et al. 2003)</p></th>
+										<th>DNE<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} or DNEclass = Yes (Giacomelli et al. 2018)</p></th>
+										<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Structure/function class = non-functional (Kotler et al. 2018)</p></th>
+										<th>TAssay<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay activity &le;20% WT</p></th>
 									</tr></thead>
 									<tbody><tr>
 									{% for c in v.tp53_exp_criteria %}
@@ -153,13 +153,13 @@
 								<table class="criteria-subtable">
 									<caption>Computationally-Predicted Criteria</caption>
 									<thead><tr>
-										<th>SIFT<button class=tipbtn>&#x24D8;</button><p role=tooltip>SIFTClass = Damaging = fired (Ng &amp; Henikoff 2003)</p></th>
-										<th>PolyPhen<button class=tipbtn>&#x24D8;</button><p role=tooltip>Polyphen2 &isin; {D, P} = fired (Adzhubei et al. 2010)</p></th>
-										<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel &ge; 0.16 = fired (Feng 2017)</p></th>
-										<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL &gt; 0.5 = fired (Ioannidis et al. 2016)</p></th>
-										<th>AGVGD<button class=tipbtn>&#x24D8;</button><p role=tooltip>AGVGDClass &notin; {C0, NA} = fired (Tavtigian et al. 2006)</p></th>
-										<th>SpliceAI<button class=tipbtn>&#x24D8;</button><p role=tooltip>Max SpliceAI DS score &ge; 0.5 = fired (Jaganathan et al. 2019)</p></th>
-										<th>Truncating<button class=tipbtn>&#x24D8;</button><p role=tooltip>Effect &isin; {fs, splice, nonsense} or EffectGroup3 = 4 = fired</p></th>
+										<th>SIFT<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if SIFTClass = Damaging (Ng &amp; Henikoff 2003)</p></th>
+										<th>PolyPhen<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Polyphen2 &isin; {D, P} (Adzhubei et al. 2010)</p></th>
+										<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if BayesDel &ge; 0.16 (Feng 2017)</p></th>
+										<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if REVEL &gt; 0.5 (Ioannidis et al. 2016)</p></th>
+										<th>AGVGD<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if AGVGDClass &notin; {C0, NA} (Tavtigian et al. 2006)</p></th>
+										<th>SpliceAI<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Max SpliceAI DS score &ge; 0.5 (Jaganathan et al. 2019)</p></th>
+										<th>Truncating<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Effect &isin; {fs, splice, nonsense} or EffectGroup3 = 4</p></th>
 									</tr></thead>
 									<tbody><tr>
 									{% for c in v.tp53_comp_criteria %}
