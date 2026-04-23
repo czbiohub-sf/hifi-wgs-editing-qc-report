@@ -45,8 +45,8 @@
 		<td>{{ edit_info.edit_id }}</td>
 	</tr>
 	<tr>
-		<th>Expected Edit Length</th>
-		<td>{{ edit_info.edit_length }} bp</td>
+		<th>Expected Edit</th>
+		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} @ {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}</td>
 	</tr>
 	{% endif %}
 	<tr>

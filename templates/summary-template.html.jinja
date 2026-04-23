@@ -102,7 +102,7 @@
 
 		{% if p53_report %}
 			<div class="tile">
-			<h3>P53 Integrity</h3>
+			<h3>p53 Integrity</h3>
 			{% set p53 = p53_report.p53_data %}
 			{% set lof = p53_report.tp53_lof_data %}
 			{% set ns = namespace(total_gene_variants=0) %}
@@ -111,11 +111,11 @@
 			{% endfor %}
 			<table class="info-table">
 				<tr>
-					<th>P53 Pathway Variants</th>
-					<td class="{{ p53.status_class }}">{{ ns.total_gene_variants }}</td>
+					<th>p53 Pathway Variant Count</th>
+					<td>{{ ns.total_gene_variants }}</td>
 				</tr>
 				<tr>
-					<th>TP53 Loss of Function Flagged</th>
+					<th>TP53 Loss of Function for Review</th>
 					{% if not lof.db_available %}
 					<td>Database unavailable</td>
 					{% else %}
@@ -125,6 +125,14 @@
 				</tr>
 			</table>
 			<a class="tile-link" href="p53-integrity.html">More details &#x25B8;</a>
+		</div>
+		{% endif %}
+
+		{% if cnvpytor_manhattan_plot %}
+			<div class="tile tile-wide">
+			<h3>Copy Number Variation</h3>
+			<img src="{{ cnvpytor_manhattan_plot }}" alt="CNVpytor Manhattan Plot" style="max-width:100%;">
+			<a class="tile-link" href="cnv-report.html">More details &#x25B8;</a>
 		</div>
 		{% endif %}
 	</div>

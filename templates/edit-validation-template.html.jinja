@@ -24,7 +24,7 @@
 		.msa-scroll-container {
 			overflow-x: auto;
 			overflow-y: auto;
-			max-height: 480px;
+			max-height: 300px;
 			border: 1px solid #ddd;
 			border-radius: 4px;
 			padding: 4px 8px;
@@ -58,15 +58,7 @@
 	<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-variants-at-edit-site">
 			<h3 id="variants-at-edit-site">Variants called at intended edit site</h3>
-			<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
-			Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.
-			{% if multiple_variants_found %}
-			<span class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</span>
-			{% elif edit_confirmed %}
-			<span class="result-good">✓ LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</span>
-			{% else %}
-			<span class="result-bad">✗ NO LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</span>
-			{% endif %}</p>
+			<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.</p>
 			{% if on_target_variants %}
 			<table class="sticky-headers">
 				<tr>
@@ -150,10 +142,9 @@
 		{% if loh_data %}
 		<div class="tile" id="tile-loh-check">
 			<h3 id="loh-check">Loss-of-Heterozygosity Check</h3>
-			<p>Heterozygous SNVs in 100 kbp windows flanking the edit site are checked to detect loss of heterozygosity.</p>
 			<table>
 				<tr>
-					<th></th>
+					<th>(100kb neighborhood)</th>
 					<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}</p></th>
 					<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}</p></th>
 				</tr>

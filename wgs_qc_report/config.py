@@ -2,11 +2,11 @@
 
 # Quality thresholds for color coding
 THRESHOLDS = {
-    "read_length": {"good": 15000, "caution": 12000},
-    "read_quality": {"good": 29, "caution": 22},
+    "read_length": {"good": 5000, "caution": 1000},
+    "read_quality": {"good": 20, "caution": 5},
     "mapped_reads": {"good": 4800000, "caution": 4200000},
-    "mapped_percent": {"good": 99, "caution": 95},
-    "mean_depth": {"good": 30, "caution": 20},
+    "mapped_percent": {"good": 98.5, "caution": -1},
+    "mean_depth": {"good": 20, "caution": 6},
     "hifi_reads": {"good": 6000000, "caution": 5000000},
     "yield_percent": {"good": 50, "caution": 37},
     "hifi_passes": {"good": 6, "caution": 4},
