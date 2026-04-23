@@ -267,7 +267,7 @@
 		<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-consensus-msa">
 			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in red and non-template regions in blue.</p>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in <span style="color:#c0392b">red</span> and indels in <span style="background-color:#deeefe">blue.</span></p>
 			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
@@ -282,7 +282,7 @@
 		<details><summary>Show analysis detail</summary>
 			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
 			High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
-			Variants called in more than 50% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
+			Variants called in more than 30% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
 			<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
@@ -309,7 +309,7 @@
 			</tr>
 			{% if off_target_count_filtered %}
 			<tr>
-				<th>Variants removed by family frequency filter<button class=tipbtn>ⓘ</button><p role=tooltip>Variants called in &gt;50% of family samples and &gt;4 samples were excluded as likely common background variants, not de novo.</p></th>
+				<th>Family variants omitted<button class=tipbtn>ⓘ</button><p role=tooltip>Variants called in &gt;30% of family samples and &gt;4 samples were excluded as likely common background variants, not de novo.</p></th>
 				<td class="val-caution">{{ off_target_count_filtered }}</td>
 			</tr>
 			{% endif %}

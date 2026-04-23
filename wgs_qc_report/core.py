@@ -3964,15 +3964,29 @@ class ReportGenerator:
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
-            # Parse INFO/COUNT: number of family samples in which the variant was called
+            # Parse INFO/COUNT, homalt, hetalt to determine family sample count.
+            # COUNT undercounts large SVs when truvari can't match them across all samples,
+            # so take max(COUNT, len(homalt) + len(hetalt)) as the effective count.
             info_count = None
+            homalt_count = 0
+            hetalt_count = 0
             for info_item in info.split(";"):
                 if info_item.startswith("COUNT="):
                     try:
                         info_count = int(info_item.split("=", 1)[1])
                     except (ValueError, IndexError):
                         pass
-                    break
+                elif info_item.startswith("homalt="):
+                    val = info_item.split("=", 1)[1]
+                    homalt_count = len(val.split(",")) if val else 0
+                elif info_item.startswith("hetalt="):
+                    val = info_item.split("=", 1)[1]
+                    hetalt_count = len(val.split(",")) if val else 0
+            alt_count = homalt_count + hetalt_count
+            if info_count is not None and alt_count > info_count:
+                info_count = alt_count
+            elif info_count is None and alt_count > 0:
+                info_count = alt_count
 
             variants.append(
                 {
@@ -3996,14 +4010,14 @@ class ReportGenerator:
     ) -> tuple[list[dict[str, Any]], int]:
         """Filter variants called in too many family samples (likely common, not de novo).
 
-        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 50% of total family sample count.
+        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 30% of total family sample count.
         Returns (kept_variants, n_filtered).
         """
         sample_count = len(self.samples)
         kept, n_filtered = [], 0
         for v in variants:
             c = v.get("count")
-            if c is not None and c > 4 and c > sample_count * 0.5:
+            if c is not None and c > 4 and c > sample_count * 0.3:
                 n_filtered += 1
             else:
                 kept.append(v)
