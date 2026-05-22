@@ -1,6 +1,8 @@
+venv
 reports
 reports.old
 reports*
+all_Ngn2-KOLF
 wgs_backlog_report
 wgs_backlog_report_2
 WGSML11_12_14_results/
@@ -10,6 +12,8 @@ wgs_backlog_results/
 wgs_backlog_fix/
 mv_nov_25/
 mv_nov_25_reports/
+reference_data/tp53_mutations.csv.gz
+reference_data/tp53_polymorphisms.csv.gz
 *.vcf.gz
 *.vcf.gz.csi
 *.bed
@@ -21,3 +25,4 @@ CLAUDE.md
 
 *.egg-info
 __pycache__/
+venv

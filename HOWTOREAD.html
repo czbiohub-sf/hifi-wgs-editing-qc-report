@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<meta charset=utf-8>
+<title>How to Read This Report</title>
+<style>
+* { box-sizing: border-box }
+body {
+	font-family: Georgia, serif;
+	font-size: 16px;
+	line-height: 1.65;
+	color: #181008;
+	background: #f8f0e0;
+	max-width: 860px;
+	margin: 0 auto;
+	padding: 2rem 1.5rem 4rem;
+}
+h1 { font-size: 1.8rem; border-bottom: 3px solid #680028; padding-bottom: .4rem; margin-top: 2.5rem }
+h2 { font-size: 1.3rem; margin-top: 2rem; color: #180808; border-left: 5px solid #c86000; padding-left: .6rem }
+h3 { font-size: 1.1rem; margin-top: 1.5rem; color: #481008 }
+h4 { font-size: 1rem; margin-top: 1.2rem; color: #603018; font-style: italic }
+p { margin: .6rem 0 }
+ul, ol { margin: .5rem 0; padding-left: 1.6rem }
+li { margin: .3rem 0 }
+a { color: #0048b0 }
+table { border-collapse: collapse; width: 100%; margin: 1rem 0; font-size: .9rem }
+th { background: #300808; color: #f8f0e0; padding: .4rem .7rem; text-align: left }
+td { padding: .35rem .7rem; border-bottom: 1px solid #d8c8b0; text-align: left }
+tr:nth-child(even) td { background: #f0e0c8 }
+code { font-family: monospace; font-size: .88em; background: #e8d8c0; padding: .1em .3em; border-radius: 2px }
+blockquote {
+	border-left: 3px solid #c09870;
+	margin: .8rem 0;
+	padding: .4rem 1rem;
+	color: #503820;
+	font-style: italic;
+}
+.note, .warn, .todo { border-radius: 2px; border: 1px solid; padding: .5rem .9rem; margin: .8rem 0; font-size: .9rem }
+.note { background: #e0e8d8; border-color: #287828 }
+.warn { background: #f8e8c8; border-color: #c07000 }
+.todo { background: #e8e0f0; border-color: #5848a8; color: #382870; font-size: .85rem }
+nav {
+	background: #f0e0c8;
+	border: 1px solid #d0b888;
+	border-radius: 2px;
+	padding: .7rem 1.2rem;
+	margin-bottom: 2rem;
+	font-size: .92rem;
+}
+nav h2 { border: none; padding: 0; margin: 0 0 .5rem; font-size: 1rem; color: #603018 }
+nav ol { margin: 0; padding-left: 1.4rem }
+nav li { margin: .2rem 0 }
+nav a { color: #0048b0; text-decoration: none }
+nav a:hover { text-decoration: underline }
+.count-table td:nth-child(n+2), .count-table th:nth-child(n+2) { text-align: right }
+</style>
+
+<h1>How to Read This Report</h1>
+
+<nav>
+<h2>Contents</h2>
+<ol>
+<li><a href=#terminology>Terminology</a>
+  <ol>
+  <li><a href=#interpreting-variants>How to Interpret Variants</a>
+  </ol>
+<li><a href=#summary>Summary</a>
+<li><a href=#read-qc>Read QC</a>
+  <ol>
+  <li><a href=#read-stats>Read Summary Statistics</a>
+  <li><a href=#read-length>Read Length Distribution</a>
+  <li><a href=#read-quality>Read Quality Distribution</a>
+  <li><a href=#positional-coverage>Positional Coverage</a>
+  </ol>
+<li><a href=#edit-validation>Edit Validation</a>
+  <ol>
+  <li><a href=#on-target>On-Target: Expected Edit Report</a>
+  <li><a href=#off-target>Off-Target Report</a>
+  </ol>
+<li><a href=#variant-report>Variant Report</a>
+  <ol>
+  <li><a href=#small-variants>Small Variants</a>
+  <li><a href=#structural-variants>Structural Variants</a>
+  </ol>
+<li><a href=#cnv-report>CNV Report</a>
+</ol>
+</nav>
+
+<h1 id=terminology>Terminology</h1>
+
+<p>In some cases our report uses terms in ways specific to computational analysis, which may differ from their use in other dialects.
+
+<table>
+<tr><th>Term        <th>Definition
+<tr><td><b>CNV</b>  <td>Copy Number Variation — a large duplication, deletion event, or chromosomal abnormality <em>detected by read depth evidence</em>
+<tr><td><b>SV</b>   <td>Structural Variation — a sequence change (DEL, INS, INV) of at least 50 bp <em>detected by sequence alignment evidence against a reference sequence</em>
+<tr><td><b>Small Variant</b> <td>Sequence variants affecting fewer than 50 bp, including small indels and single nucleotide variations <em>detected by sequence alignment evidence against a reference sequence</em>
+<tr><td><b>Parent</b> <td>Source cells from which an edited cell line was derived; relationship defined in sample input JSON
+</table>
+
+<p>While CNVs are by definition structural variations, they are detected so differently by bioinformatics software that combining them in one table would confuse interpretation. Therefore: non-CNV structural variants appear under <em>Variant Reports</em>, and CNVs appear separately under the <em>CNV Report</em>. Chromosomal abnormality and aneuploidy are also detected and reported as CNV.
+
+<p>Aligning directly against a parent "reference sequence" is currently not possible while supporting arbitrary cell lines and maintaining annotation quality (though we are exploring options). It is therefore important to define a parent sample against which to filter alignment-based variant calls.
+
+<h2 id=interpreting-variants>How to Interpret Variants</h2>
+<p>Throughout the QC report you will encounter variants.  The report cannot tell you what the variant means, because the meaning of a variant may depend on your specific use case.  For example, a series of mutations at an sgRNA binding site could influence CRISPR editing efficiency, but could be entirely silent for an experiment not targeting that specific site.  A mutation conferring disease risk in one organ system may be irrelevant for a cell line used to study an entirely different organ system.
+
+<p>Additionally, variant calling is not perfect, even with HiFi Long Read technologies.  The instrument may yield lower coverage in some regions of the genome by chance, and reads will still have errors despite correction by CCS (we notice that despite a very low average base error rate, some outlier ("indels georg") PacBio reads contain several times as many indel errors).  Neither is the reference genome perfect: we rely on alignment to hg38 to call variants and annotate based on community databases, but alignment is difficult in regions of segmental duplication, high repetition, and when considering highly paralogous genes.  We attempt to work around this by using parent filtering, and supplementing structural variant calls with assembly-based calling, but our methods still have limitations.
+
+<p>To that end, please consider the following when evaluating variants:
+  <ol>
+	<li><b>Borderline VAF</b>: expected variant allele fraction (VAF) for a het call is 0.5; expected VAF for a hom call is 1.0.  It's normal to see something like 0.9 or 0.4, especially for more difficult reference regions, and we do observe some samples which genuinely seem to show multiple genotypes within a "clonal" cell population (e.g. .25 and .33 VAFs), but if a variant has a VAF of 0.21 and a low depth, it's barely over the observability threshold and <em>possibly</em> explained by unlucky coincidence in read errors.
+	<li><b>Sibling Agreement</b>: click on a variant in the IGV browser to view details.  If <var>homalt</var> or <var>hetalt</var> list many sibling sample IDs that called the variant, it becomes likely that it was a missing parent call or systematic false child call (e.g. if parent was higher coverage) rather than independent de novo mutation.
+	<li><b>Suspicious Sequence Context</b>: often, suspicious variant calls are associated with difficult-to-map reference genome regions.  If other evidence suggests a variant is unlikely to be true de novo, zoom in until you can see the sequence color ribbon at the top of the IGV browser tracks.  If it looks repetitive, likely the aligner has trouble resolving it unambiguously.  The "Low Map + SegDup" track can be a proxy for this, but is not specific to long read problems.
+	<li><b>Paralogs/Pseudogenes</b> are known to cause problems with alignment ambiguity and can see "mapping collapse" where reads incorrectly align to the wrong version of the gene, causing false alternate allele calls.  Some of these genes are medically relevant and trigger presentation "for review," which is a known issue.  See <a href=https://github.com/PacificBiosciences/paraphase/blob/main/docs/regions.md>PacificBiosciences/paraphase</a> for a list of regions known by PacBio to present variant calling issues.
+	<li><b>Relevance to Use Case</b>: some amount of real genetic drift is expected.  We recommend in some cases not looking for a "perfect" QC report, but one without obvious major defects, variants affecting fitness, and a usable edit outcome.  Variants in genes related to mechanisms you wish to study should be scrutinized more closely.  In a worse case, the WGS QC report can make late-rejecting a line easier when a genomic variant explains problems seen in orthogonal data like gene expression.
+  </ol>
+  
+  
+<h1 id=summary>Summary</h1>
+
+<p>Presents a table summarizing basic sample configuration: ID, expected edit specified, depth, and read length.
+
+<p>If a parent sample relationship is not provided — or the parent sample has very low coverage — a warning banner is displayed, because variant interpretation (including at on- and off-targets) will be more difficult without a parent for filtering.
+
+<p>Also presents links to the various component reports.
+
+<h1 id=read-qc>Read QC</h1>
+
+<h2 id=read-stats>Read Summary Statistics</h2>
+
+<table>
+<tr><th>Row                        <th>Description
+<tr><td>Sample ID                  <td>Name specified in sample list
+<tr><td>Number of Reads            <td>Total reads processed
+<tr><td>Median Read Length (bp)    <td>As reported by samtools
+<tr><td>Median Read Quality        <td>As reported by samtools
+<tr><td>Mapped Percent             <td>% of reads aligned by <code>pbmm2</code>
+<tr><td>Mean Depth                 <td>As reported by samtools
+</table>
+
+<p><b>Read length:</b> Longer is better for structural variant calling. We have not characterized a "minimum usable length," and instead note that reads are less likely to comfortably span an insert as the read length becomes shorter relative to the insertion length. In one case, for a CRISPR insert of 1311 bp, a HiFi CCS movie with median read length 7332 bp resulted in 21% (6/28) of reads being incomplete observations of the edit site.
+
+<p><b>Read quality:</b> With PacBio HiFi, read quality is not really a concern — the CCS process eliminates reads with fewer than 3 full-length subreads (consensus passes), so HiFi reads (our pipeline input) have a quality minimum of Phred 20. Many will be capped at Phred 60, but especially long subreads that don't achieve maximum full passes come through in the Phred 20–55 range.
+
+<p><b>Mapped percent:</b> Low mapping rates would indicate contamination. We have not observed a read mapping percent lower than about 99.9%.
+
+<p><b>Depth:</b> Higher is better. At minimum, variants cannot be called without at least 3 reads of evidence, which implies observing both alleles requires 6× coverage in ideal conditions. Of course, even at 6× depth, if you have four reads of haplotype 1 and two of haplotype 2, you are not getting a call for haplotype 2 — and a mean depth does not guarantee minimum depth for all observable regions. Read evidence also has to agree on some fraction of reads for a variant to be called.
+
+<div class=note>Variant call consistency plateaus after 20× and saturates above 30× for 10 kbp reads. Below 20× mean depth, expect an unreliable and incomplete picture of the observable genome. For specific non-problematic regions (such as most single-copy genes), mean 10× may be acceptable if only an incomplete picture is needed.</div>
+
+<figure style="margin:1.5rem 0">
+<svg xmlns="http://www.w3.org/2000/svg" font-family="Georgia,serif" style="width:100%;max-width:580px;display:block" viewBox="0 0 580 360">
+  <title>Variant recovery rate vs sequencing depth (KOLF2.1J subsampling)</title>
+<!--zone backgrounds-->
+  <path fill="#f8e8c0" d="M70 24h93v288H70z"/>
+  <path fill="#e0e8d0" d="M251 24h289v288H251z"/>
+<!--gridlines at 20, 40, 60, 80 %-->
+  <path stroke="#d8c8b0" d="M70 254h470M70 197h470M70 139h470M70 82h470"/>
+<!--axes-->
+  <path stroke="#181008" stroke-width="1.1" d="M70 24v288m0 0h470"/>
+<!--y ticks + labels-->
+  <path stroke="#181008" d="M65 312h5m-5-58h5m-5-57h5m-5-58h5m-5-57h5m-5-58h5"/>
+  <text x="62" y="316" fill="#181008" font-size="11" text-anchor="end">0</text>
+  <text x="62" y="258" fill="#181008" font-size="11" text-anchor="end">20</text>
+  <text x="62" y="201" fill="#181008" font-size="11" text-anchor="end">40</text>
+  <text x="62" y="143" fill="#181008" font-size="11" text-anchor="end">60</text>
+  <text x="62" y="86" fill="#181008" font-size="11" text-anchor="end">80</text>
+  <text x="62" y="28" fill="#181008" font-size="11" text-anchor="end">100</text>
+  <text fill="#181008" font-size="12" text-anchor="middle" transform="rotate(-90 90.5 77.5)">Recovery rate (%)</text>
+<!--x ticks + labels-->
+  <path stroke="#181008" d="M91 312v6m18-6v6m18-6v6m18-6v6m18-6v6m88-6v6m89-6v6m90-6v6m89-6v6"/>
+  <text x="91" y="330" fill="#181008" font-size="10" text-anchor="middle">2×</text>
+  <text x="109" y="330" fill="#181008" font-size="10" text-anchor="middle">4×</text>
+  <text x="127" y="330" fill="#181008" font-size="10" text-anchor="middle">6×</text>
+  <text x="145" y="330" fill="#181008" font-size="10" text-anchor="middle">8×</text>
+  <text x="163" y="330" fill="#181008" font-size="10" text-anchor="middle">10×</text>
+  <text x="251" y="330" fill="#181008" font-size="10" text-anchor="middle">20×</text>
+  <text x="340" y="330" fill="#181008" font-size="10" text-anchor="middle">30×</text>
+  <text x="430" y="330" fill="#181008" font-size="10" text-anchor="middle">40×</text>
+  <text x="519" y="330" fill="#181008" font-size="10" text-anchor="middle">50×</text>
+  <text x="305" y="350" fill="#181008" font-size="12" text-anchor="middle">Sequencing depth</text>
+<!--zone labels-->
+  <text x="116" y="37" fill="#782808" font-size="10" font-style="italic" text-anchor="middle">caution</text>
+  <text x="395" y="37" fill="#285028" font-size="10" font-style="italic" text-anchor="middle">recommended</text>
+<!--error bars: structural variants (orange, drawn first)-->
+  <path stroke="#f07818" stroke-width="1.1" d="M91 159v76m18-168v68m18-84v62m18-89v35m18-35v35m88-35v35"/>
+<!--error bars: small variants (blue)-->
+  <path stroke="#1880a8" stroke-width="1.1" d="M91 228v16m18-110v24m18-96v26m18-37v20m18-35v10"/>
+<!--connecting lines-->
+  <path fill="none" stroke="#f07818" d="m91 197 18-96 18-19 18-39h106l89-19h179"/>
+  <path fill="none" stroke="#1880a8" d="m91 236 18-90 18-71 18-14 18-20 88-17h268"/>
+<!--data points: orange squares-->
+  <path fill="#f07810" d="M87 193h8v8h-8zm18-96h8v8h-8zm18-19h8v8h-8zm18-39h8v8h-8zm18 0h8v8h-8zm88 0h8v8h-8zm89-19h8v8h-8zm90 0h8v8h-8zm89 0h8v8h-8z"/>
+<!--data points: blue circles-->
+  <circle cx="91" cy="236" r="4" fill="#1880a0"/>
+  <circle cx="109" cy="146" r="4" fill="#1880a0"/>
+  <circle cx="127" cy="75" r="4" fill="#1880a0"/>
+  <circle cx="145" cy="61" r="4" fill="#1880a0"/>
+  <circle cx="163" cy="41" r="4" fill="#1880a0"/>
+  <circle cx="251" cy="24" r="4" fill="#1880a0"/>
+  <circle cx="340" cy="24" r="4" fill="#1880a0"/>
+  <circle cx="430" cy="24" r="4" fill="#1880a0"/>
+  <circle cx="519" cy="24" r="4" fill="#1880a0"/>
+<!--legend-->
+  <path fill="#f8f0e0" stroke="#d8c8b0" d="M288 136h208v52H288z"/>
+  <circle cx="300" cy="153" r="4" fill="#1880a0"/>
+  <text x="309" y="157" fill="#181008" font-size="11">small variants</text>
+  <path fill="#f07810" d="M296 164h8v8h-8z"/>
+  <text x="309" y="172" fill="#181008" font-size="11">structural variants</text>
+</svg>
+<figcaption style="font-size:.85rem;color:#503820;margin-top:.4rem">Variant recovery rate vs sequencing depth — subsampling analysis on KOLF2.1J iPSC HiFi WGS. Recovery is relative to calls at 50×. Error bars show range across replicates. Structural variant recovery carries wider uncertainty at all depths due to read-spanning requirements.</figcaption>
+</figure>
+
+<h2 id=read-length>Read Length Distribution</h2>
+
+<p>Histogram of read lengths. At the point read length is an issue, your sequencing team has probably already caught it, but it is presented here alongside report results for convenience.
+
+<h2 id=read-quality>Read Quality Distribution</h2>
+
+<p>Histogram of read quality Phred scores. As stated above, reads will not pass HiFi filters if lower than Phred 20. Shorter lengths in combination with low quality bias indicates sequencing issues, but your sequencing team has probably already caught that. Presented here alongside results for convenience.
+
+<h2 id=positional-coverage>Positional Coverage</h2>
+
+<div class=todo>TODO: need to add a depth overview map or embedded IGV view here.</div>
+
+<p>There will be regions with 0 depth due to lack of representation in the hg38 reference. These are primarily found in centromeric, telomeric, and acrocentric small arms, though other smaller reference gaps or N-masked regions also dot the genome.
+
+<h1 id=edit-validation>Edit Validation</h1>
+
+<p><b>Edit ID</b>: Name specified in the expected edit JSON file.
+
+<h2 id=on-target>On-Target: Expected Edit Report</h2>
+
+<h3>Variants called at intended edit site</h3>
+
+<p>Reports structural variants (if expected edit is ≥50 bp) or small variants (if &lt;50 bp) at the intended edit site. This is the coarsest view of the edit site, and mainly helps validate extreme misintegrations or input/screening problems (if no matching variants surface).
+
+<p>In faithful editing, you should see one variant of the expected payload length. The genotype is reported here. We recommend reviewing any additional variants detected beyond the expected parent variants — evaluate these on a case-by-case basis, as some may be minor modifications of a known parental variant with no biological or clinical significance.
+
+<h3>Read-Level Payload Integration Analysis</h3>
+
+<p>This table summarizes, for each read overlapping the edit site, the outcome evidenced:
+
+<table>
+<tr><th>Category        <th>Meaning
+<tr><td>Faithful Edit   <td>All parts present in expected order and quantity, with high concordance with expected sequence
+<tr><td>No Edit         <td>Suggests wild-type, unedited state
+<tr><td>Misintegration  <td>Fails one or more assumptions: part(s) not meeting match threshold, multi-insertion, etc.
+<tr><td>Inconclusive    <td>Some edit site parts correct, but does not cover the entire insert to fully validate
+</table>
+
+<div class=warn>Most reads with incomplete observations of the edit site should be categorized as "Inconclusive," but we currently see some tricky partial observations result in alignments that cause the read to appear as a mismatched alignment and get classified as "Misintegration." This is a known issue. Therefore, 1 or even 2 reported misintegrations when all other reads are good is probably not concerning. A high inconclusive read rate may also indicate that reads are being cut short in the insert.</div>
+
+<p>Heterozygous outcomes should show up as relatively even splits between classifications (other than inconclusive reads).
+
+<h4>Insertion</h4>
+<ul>
+<li><b>Faithful Edit</b> checks <code>[Left HA][Payload][Right HA]</code>
+<li><b>No Edit</b> checks <code>[Left HA][Right HA]</code>
+</ul>
+
+<h4>Deletion</h4>
+<div class=todo>TODO: not currently implemented</div>
+<ul>
+<li><b>Faithful Edit</b> checks <code>[gRNA1 flank][gRNA2 flank]</code>
+<li><b>No Edit</b> checks <code>[gRNA1 flank][inter-cut seq][gRNA2 flank]</code>
+</ul>
+
+<h4>SNV</h4>
+<div class=todo>TODO: not currently implemented</div>
+<ul>
+<li><b>Faithful Edit</b> checks all expected bases and no other novel variants (not mapping-based)
+<li><b>No Edit</b> checks reference bases and no other novel variants (not mapping-based)
+<li><b>Misintegration</b> checks any other nearby novel variants (not mapping-based)
+</ul>
+
+<h3>Consensus Sequence Annotations</h3>
+
+<p>At the edit site, haplotype consensus sequences are constructed and annotated in GenBank format. The parent sample consensus sequences are also provided, which may help investigating unexpected variants and CRISPR design modifications relative to WT.
+
+<p>If previous results are clear and unambiguous, digging into the annotated sequence is not necessary. In unclear cases, this consensus sequence evidence may be more interpretable than inspecting individual reads.
+
+<div class=warn>The haplotype consensus method requires consistent (diploid) cell outcomes. If multiple genotypes are present in the sample, consensus sequences based on BAM phasing may hide or present confused sequence. When variant calls or read-level analysis suggest inconsistent outcomes, consensus annotation maps should not be trusted over read sequences.</div>
+
+<h2 id=off-target>Off-Target Report</h2>
+
+<p>We use <a href=https://doi.org/10.1186/s13059-025-03488-8>GuideScan2</a> to predict possible CRISPR off-target sites for the expected edit gRNA.
+
+<p>For each predicted off-target site, we check for any filtered variants (not in parent) within ±20 bp extending from both the 5′ and 3′ ends of the off-target binding site. Because GuideScan2 allows up to 5 mismatched bases, some guides will produce over 100 off-target sites to check. It is not unusual to see 1–2 non-concerning small variants reported at one of these sites.
+
+<h3>Putative Off-Target Mutations</h3>
+
+<p>Each novel variant is presented in a table below the off-target sites table, showing variant details including position, type, variant allele fraction, and genotype.
+
+<p>The embedded IGV browser may be useful for evaluating putative off-target mutations in their genomic context.
+
+<h1 id=variant-report>Variant Report</h1>
+
+<p>This report lists variants flagged as "possibly concerning" by the pipeline. Some prerequisite understanding of variant calling and our annotation is required to properly interpret this table.
+
+<p>Variants are called against GRCh38 (hg38) reference sequence, not your parent assembly. This means we are somewhat at mercy to the problems in the hg38 reference (its own variants, collapsed repeat/homology sequence, gaps). In exchange, variants are in the correct space for annotation (gnomAD allele frequency, sequence consequence, known database variant, etc.).
+
+<p>To compensate for differences between hg38 and the provided lines, we recommend providing a parent sample to filter variants against. In our experience this reduces the concerning variant calls listed by ~75% — unfortunately implying that at least 75% of calls are merely differences from hg38. The number of variants filtered by matching parent variants is listed in the summary tables at the top of the page.
+
+<div class=note>As of 2026-01-27: we see slightly over 100 "concerning small variants" and 1–4 "concerning structural variants" reported in good-coverage successful lines with parent filtering.</div>
+
+<p>A variant is "concerning" if <em>all</em> of the following apply:
+
+<ul>
+<li>The variant passed basic quality filtering
+<li>Not found as a variant in the parent sample (after truvari normalization)
+<li><i>(Small Var)</i> gnomAD population allele frequency, if present, is &lt; 0.001
+<li><i>(Small Var)</i> VEP "Impact" rating is HIGH or MODERATE (i.e. usually amino acid consequences)
+<li><i>(Small Var)</i> The variant is not "Tolerated" by SIFT or "Benign" by PolyPhen
+<li><i>(Structural Var)</i> Not a known high-frequency population SV
+<li><i>(Structural Var)</i> <a href=https://www.lbgi.fr/AnnotSV/ranking>AnnotSV pathogenicity score</a> is ≥ 0.30
+</ul>
+
+<p><b>Important limitations for interpretation:</b>
+
+<ul>
+<li>A variant not characterized in human populations will lack gnomAD AF, weakening the rare-variant check. Around half of small variants we see are not known to be rare — they simply lack AF data.
+<li>"Impact" more or less selects for annotated coding regions. We tend to see some of the same gene entries across samples and lines, including <i>MUC2, MUC4, NPIPB, NBPF, GOLGA6L, USP17, LOC124903229, LOC124905153</i>. Many of these recurring concern sites overlap hg38 low mapping/segmental duplication regions and may reflect reference/mappability issues more than true concerning variants.
+<li>We suspect that false negatives in parent variant calling lead to some technical noise variants being surfaced in the variant report.
+<li>The "Depth" and "VAF" fields may be inexact or not match pileup depth in some cases where the variant caller considers some reads "uninformative" and drops them from allele counting.
+<li>The "Depth" and "VAF" fields may be inaccurate at multiallelic sites.
+<li><i>(Structural Var)</i> "Depth" and "VAF" fields may be estimated or unavailable if a variant was called using assembly evidence.
+</ul>
+
+<h2 id=small-variants>Variant Report: Small Variants</h2>
+
+<p>Small variants after parent-filtering that pass a basic "concern" filter are presented in a table. Only variants with an <a href=https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html>Ensembl IMPACT rating</a> of at least "MODERATE" are presented — generally variants that affect the protein or could disrupt transcription.
+
+<h3>Typical WGS counts by IMPACT category</h3>
+
+<p>Example from <code>czML1181</code>, a KOLF-2.1J-derived line with C-terminus mEGFP insertion at LAMP1 vs parent KOLF2.1J. All counts are against hg38 after basic quality filtering. <em>Edit (−Parent)</em> is the child line after filtering out parent variants via <code>truvari</code>, i.e. what is presented for a typical edited line.
+
+<table class=count-table>
+<tr><th>IMPACT    <th>Parent      <th>Edit (−Parent)
+<tr><td>High      <td>518         <td>37
+<tr><td>Moderate  <td>12,958      <td>443
+<tr><td>Low       <td>18,948      <td>318
+<tr><td>Modifier  <td>5,384,875   <td>148,110
+</table>
+
+<p>We identified a behavior in our GLnexus configuration that caused low-quality overlapping variants to prevent well-evidenced overlapping variant presence in joint-call output. The table below shows counts after requiring a minimum allele quality of Phred 2 before attempting overlap merging. (Note that <em>Edit (−Parent)</em> difference reflects both lower sensitivity and any parent variants now visible for filtering.)
+
+<table class=count-table>
+<tr><th>IMPACT    <th>Parent      <th>Edit (−Parent)
+<tr><td>High      <td>516         <td>32
+<tr><td>Moderate  <td>12,919      <td>412
+<tr><td>Low       <td>18,935      <td>281
+<tr><td>Modifier  <td>5,368,444   <td>131,291
+</table>
+
+<h3>Allele Frequency (AF) common variant filtering</h3>
+
+<p><code>gnomAD AF</code> is the gnomAD maximum human population allele frequency across populations, if available, and can be compared to the sample VAF (variant allele fraction, estimated fraction of reads supporting the variant).
+
+<p>Variants with gnomAD <code>max_af</code> &gt; 0.001 are filtered out, ignoring variants known to be common in any human population. The remaining variants are therefore a mix of rare variants and variants with no database information — in our findings, the composition leans toward the latter.
+
+<h3>Predicted pathogenicity filtering</h3>
+
+<p>Variants predicted "tolerated" by SIFT or "benign" by PolyPhen are not surfaced in the report table. Like AF filtering, this means remaining variants are a mix of "predicted pathogenic" and "unknown" scores.
+
+<p>Because pathogenicity predictions have low informativity for the filtered-in set, they are not displayed directly in the concerning variants tables. Instead, the Ensembl <code>Consequence</code> field is recommended as an explanation for why a variant surfaces.
+
+<h3>Known patterns and general interpretation</h3>
+
+<p>We tend to see some of the same gene entries show up between samples and lines: <i>MUC2, MUC4, NPIPB, NBPF, GOLGA6L, USP17, LOC124903229, LOC124905153</i>. Many of these recurring concern sites overlap hg38 low mapping/segmental duplication regions.
+
+<p>We suspect that in some problematic mapping cases, variants may be reported with greater than expected frequency due in part to poor characterization by older sequencing technologies, including those used to construct the hg38 reference. For example, GOLGA6A:
+
+<blockquote>This gene is found in a large, low copy repeat sequence or duplicon that is found in multiple copies, greater than 90% similar, on chromosome 15. Duplicons are associated with deletions, inversions and other chromosome rearrangements that underlie genomic disease.</blockquote>
+
+<p>We urge caution interpreting the impact of small variants in such regions, and recommend checking if an indel seems repetitive and using the embedded IGV viewer to check whether its position overlaps with the "Low Map + SegDup" reference annotation track.
+
+<div class=todo>TODO: color-code recurring-concern-site rows in the table; add guidance to check non-problematic-site variants first.</div>
+<div class=todo>TODO: improve reliability of variant calls by reducing reliance on alignment to hg38 reference — currently experimental due to annotation and filtering requirements.</div>
+
+<h2 id=structural-variants>Variant Report: Structural Variants</h2>
+
+<p>Structural Variants come from two sources:
+<ul>
+<li>Alignment-based variant calls (pbmm2 → Sawfish)
+<li>Assembly-based variant calls (hifiasm → PAV)
+</ul>
+
+<p>Only very large structural variants (&gt;1000 bp) called by PAV are kept; for smaller structural variants we trust the Sawfish calls.
+
+<p>Assembly-based calling detects very large SVs (up to 99 Mbp observed), but because read-level agreement information is lost after assembly, we do not get read depth or VAF metrics directly for assembly-called variants. Where possible we fill in mean depth over the call from mosdepth, but VAF cannot be recovered.
+
+<h3>AnnotSV concern filtering</h3>
+
+<p>We use AnnotSV to annotate structural variants and overlapped genes. As with small variants, we use AnnotSV's scoring as a pathogenicity filter, keeping variants with score ≥ 0.3. The scale runs from −0.99 (benign) through uncertain significance (−0.89 to 0.89) to 0.99 (pathogenic).
+
+<p>In our tests, most variants passing this filter score "0.9," and the uncertain range [0.0, 0.3) includes lower-quality, less concerning variants. Variants that pass tend to affect genes annotated in GenCC as disease-related.
+
+<p>For example, NC_000001.11:g.155190202_155190379del (a 177 bp deletion in chr1) overlaps coding sequence of MUC1 by 1 bp. MUC1 is associated with a kidney disease in GenCC, and this variant implies a frameshift — AnnotSV scores it 0.9, "Likely Pathogenic."
+
+<h3>Known patterns and general interpretation</h3>
+
+<p>Total structural variant calls tend to be in the tens of thousands, the vast majority related to genomic repeats. The concerning SVs report acts as a low-pass filter by flagging SVs predicted to be pathogenic.
+
+<p>Unlike small variants, structural variant quality is influenced more by sequencing quality of both parent and child lines, due to the need for reads spanning a variant to make a confident SV call. Shorter reads and lower depth increases the chance an SV fails detection — leading to false positives (if missed in parent) or false negatives (if missed in child).
+
+<p>Like small variants, SV calls are limited by reference genome quality — artifacts of mappability issues, variants in the reference itself, and reference gaps. For the most part, this reference noise is filtered out when looking at edited lines with parent-filtering.
+
+<p>At least in our iPSC lines, we tend to see a few SVs called repeatedly between samples and lines:
+<ul>
+<li>chr3:151424675 DEL of ~6079 bp in <i>TRDN;LOC105377982</i>
+<li>DEL of ~3145 bp in <i>TRPM4</i>
+<li>SVs overlapping <i>MUC1</i>
+</ul>
+
+<div class=todo>TODO: investigate whether these recurring SVs are "related to" parent variants but differ by a few bp, thus escaping parent matching.</div>
+
+<p>Disease-association annotation at the gene level will result in false positives for SVs that overlap but do not disrupt gene function. SVs surfaced must be evaluated on a case-by-case basis and in the context of the intended experiment.
+
+<div class=note>
+With very good parent sequencing quality: 0–1 concerning SVs after filtering is typical.
+In a poorly filtered line: up to 8 "concerning" SVs is not unusual.
+Without parent reads: up to ~10 "concerning" SVs, very likely reflecting GRCh38 reference artifacts.
+</div>
+
+<h1 id=cnv-report>CNV Report</h1>
+
+<h2>Sample Information</h2>
+
+<p>Lists the sample ID, specified sex, and time of report creation.
+
+<h2>CNV Summary Statistics</h2>
+
+<table>
+<tr><th>Row                    <th>Description
+<tr><td>Total CNV Calls        <td># CNVs called by Sawfish
+<tr><td>Deletions              <td># loss in copy number
+<tr><td>Duplications           <td># gain in copy number
+<tr><td>Total Length Affected  <td>Bases covered by CN calls
+</table>
+
+<h2>CNVpytor Normalized Read Depth Analysis (Plot)</h2>
+
+<p>CNVpytor-generated manhattan plot of read depth-based copy number predictions under diploid assumptions.
+
+<p>The Y-axis "RD [CN]" reads as "Read Depth normalized to predict Copy Number." CNVpytor finds a read depth baseline and shows deviation from it. If read depth in a bin (100 kbp) is higher than expected, the dot is above 2; if lower, the dot is below 2.
+
+<p><b>Mapping-based read depth may be higher than average if:</b>
+<ul>
+<li>The region is a very long repetitive region, or has genuine segment duplications
+<li>The region is duplicated across multiple positions and alternate positions are masked out of the reference to prevent multimapping
+<li>The region is, for any reason, preferentially sequenced or aligned to
+<li>Genuine duplication aneuploidy
+</ul>
+
+<p><b>Mapping-based read depth may be lower than average if:</b>
+<ul>
+<li>The region is adjacent to a very long repetitive region
+<li>The region is not possible to align to due to reference gaps or masking to avoid multimapping
+<li>The region is, for any reason, less accessible to sequencing
+<li>Genuine deletion aneuploidy
+</ul>
+
+<p>Commonly we see sparse very high depth around the fringes of reference gaps, then very low depth over the gap itself — e.g., centromeric and telomeric regions, and the short arms of acrocentric chromosomes 13, 14, 15, 21, and 22. Around half of chromosome Y is also unmappable in GRCh38. These deviations are expected limitations of the reference and alignment.
+
+<div class=note>This plot is most useful as a visual summary of very large karyotypic abnormalities — trisomy or several-megabase CNVs — where, counterintuitively, the extreme length can become a problem for SV calling to detect and report accurately.</div>
+
+<h2>Copy Number Variation Calls (Table)</h2>
+
+<p>Table of every Sawfish CNV call. Large "% of Respective Chromosome" is shaded red; low "% Overlap with Parent CNV" is shaded yellow. Any non-shaded CNV is probably safe to ignore.
+
+<p>This table is provided for completeness but is generally not informative without context such as the embedded IGV browser.
+
+<p><b>Known challenges with interpretation:</b>
+<ul>
+<li>Many small CNVs, upon inspection, overlap problematic reference regions (known duplications, centromeres, telomeres) where depth is highly unreliable. Small centromeric, telomeric, or acrocentric small arm CNVs can be ignored.
+<li>Normal male chrX and chrY ploidy tend to be flagged as CNV.
+<li>chrY generally has reference mappability issues.
+<li>Because Sawfish calls CNVs in intervals of 1000 bp, % parent overlap may be understated.
+</ul>
+
+<p>The table can be used to view genomic context (via the 👁 icon) for CNVs apparent from the manhattan plot, or those highlighted for being large and not shared with parent.
