@@ -1,5 +1,5 @@
 {# Interactive controls for the small variant table: sortable columns, row filters, column show/hide.
-   Requires: <table id="snv-table"> with data-biotype, data-difficult-mapping, data-depth, data-impact on <tr> rows.
+   Requires: <table id="snv-table"> with data-biotype, data-difficult-mapping, data-depth, data-impact, data-vaf, data-parent-gt on <tr> rows.
    Progressively enhanced — table remains fully readable without JS. #}
 {% include 'table-interactive-shared.html.jinja' %}
 <style>
@@ -7,12 +7,12 @@
 	#snv-table th.sort-asc::after  { content: ' \2191'; }
 	#snv-table th.sort-desc::after { content: ' \2193'; }
 	#snv-table tr[data-biotype*="pseudogene"] td { background-color: #f2f2f2; color: #666; }
-	#snv-table tr[data-difficult-mapping="true"] td { background-color: #fff3cd; }
+	#snv-table tr[data-difficult-mapping="true"] td { background-color: #eee; opacity: 0.7; }
 </style>
 <script>
 (function () {
-	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class', 'gq'];
-	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowDepth = false, showLowGQ = false;
+	var HIDDEN_DEFAULT = ['amino acid change', 'biotype', 'difficult mapping', 'sift', 'polyphen', 'variant class', 'gq', 'parent gt', 'parent ad', 'parent ac'];
+	var showHighImpact = true, showPseudo = false, showDifficult = false, showLowVAF = false, showNonRefParentGT = false;
 
 	var tbl = document.getElementById('snv-table');
 	if (!tbl) return;
@@ -21,7 +21,7 @@
 	// so we wrap initInteractiveTable with a patched countEl update after the fact.
 	initInteractiveTable('snv-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
-			'Always show HIGH impact', null,
+			'ALWAYS show HIGH impact', null,
 			showHighImpact, function (v) { showHighImpact = v; }
 		));
 		ctrl.appendChild(addFilter(
@@ -30,30 +30,31 @@
 			showDifficult, function (v) { showDifficult = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show \u003c20x depth',
-			'Show variants with read depth below 20\u00d7 (more likely to be false positives)',
-			showLowDepth, function (v) { showLowDepth = v; }
-		));
-		ctrl.appendChild(addFilter(
 			'Show pseudogenes', null,
 			showPseudo, function (v) { showPseudo = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show GQ \u003c 20',
-			'Show variants with genotype quality below 20 (lower confidence genotype calls)',
-			showLowGQ, function (v) { showLowGQ = v; }
+			'Show VAF < 0.2',
+			'Show variants with variant allele fraction below 0.2 (may indicate low-level mosaic or artifact)',
+			showLowVAF, function (v) { showLowVAF = v; }
+		));
+		ctrl.appendChild(addFilter(
+			'Show non-ref parent GT',
+			'Show variants where the parent sample carries a non-reference genotype (parent GT ≠ 0/0)',
+			showNonRefParentGT, function (v) { showNonRefParentGT = v; }
 		));
 		return function (row) {
-			var bio    = (row.getAttribute('data-biotype') || '').toLowerCase();
-			var diff   = row.getAttribute('data-difficult-mapping') === 'true';
-			var depth  = parseFloat(row.getAttribute('data-depth') || '');
-			var impact = (row.getAttribute('data-impact') || '').toUpperCase();
-			var gqRaw  = row.getAttribute('data-gq') || '';
-			var gq     = gqRaw !== '' ? parseFloat(gqRaw) : NaN;
+			var bio      = (row.getAttribute('data-biotype') || '').toLowerCase();
+			var diff     = row.getAttribute('data-difficult-mapping') === 'true';
+			var impact   = (row.getAttribute('data-impact') || '').toUpperCase();
+			var vafRaw   = row.getAttribute('data-vaf') || '';
+			var vaf      = vafRaw !== '' ? parseFloat(vafRaw) : NaN;
+			var parentGT = (row.getAttribute('data-parent-gt') || '').replace(/[|]/g, '/');
+			var hasParentAlt = parentGT !== '' && parentGT !== '0/0' && parentGT !== './.' && parentGT !== '.';
 			var show = (bio.indexOf('pseudogene') === -1 || showPseudo)
-			        && (!diff                             || showDifficult)
-			        && (isNaN(depth) || depth >= 20       || showLowDepth)
-			        && (isNaN(gq)   || gq >= 20           || showLowGQ);
+			        && (!diff                              || showDifficult)
+			        && (isNaN(vaf) || vaf >= 0.2           || showLowVAF)
+			        && (!hasParentAlt                      || showNonRefParentGT);
 			if (showHighImpact && impact === 'HIGH') show = true;
 			return show;
 		};

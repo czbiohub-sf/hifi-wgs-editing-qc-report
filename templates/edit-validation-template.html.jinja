@@ -20,22 +20,55 @@
 		#knock-knock .tabs {
 			min-height: 540px;
 		}
-		/* MSA alignment tile */
-		.msa-scroll-container {
-			overflow-x: auto;
-			overflow-y: auto;
-			max-height: 480px;
+		/* MSA alignment viewer — 2×2 table: names|seqs / location|overview */
+		table.msa-viewer {
+			border-collapse: collapse;
 			border: 1px solid #ddd;
 			border-radius: 4px;
-			padding: 4px 8px;
-			background: #fafafa;
-		}
-		.msa-pre {
-			margin: 0;
+			width: 100%;
 			font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 			font-size: 0.78em;
-			line-height: 1.4;
+			line-height: 1.55;
+			background: #fafafa;
+		}
+		/* Left column: names sidebar */
+		.msa-names-td {
+			vertical-align: top;
+			padding: 0;
+			background: #efefef;
+			border-right: 2px solid #ccc;
+			white-space: nowrap;
+		}
+		.msa-name {
+			padding: 0 8px 0 6px;
+			text-align: left;
+		}
+		.msa-hdr-name {
+			font-weight: bold;
+			background: #ddeeff;
+		}
+		.msa-child-name {
+			background: white;
+		}
+		/* Right column top: single scrolling sequence container */
+		.msa-seqs-td {
+			padding: 0;
+			vertical-align: top;
+			width: 100%;
+		}
+		.msa-seqs-inner {
+			overflow-x: scroll;
+			overflow-y: visible;
 			white-space: pre;
+		}
+		.msa-seq-row {
+			display: block;
+		}
+		.msa-hdr-row {
+			background: #f0f6ff;
+		}
+		.msa-child-row {
+			background: white;
 		}
 		.msa-diff {
 			background: #ffe066;
@@ -46,11 +79,30 @@
 			border-radius: 2px;
 			padding: 0 3px;
 		}
+		/* Bottom row: location label | SVG overview */
+		.msa-overview-label-td {
+			vertical-align: bottom;
+			padding: 2px 4px;
+			background: #efefef;
+			border-right: 2px solid #ccc;
+			border-top: 1px solid #ccc;
+			white-space: nowrap;
+		}
+		.msa-location {
+			font-size: 0.85em;
+			color: #555;
+		}
+		.msa-overview-td {
+			padding: 0 18px;   /* 18px = scrollbar arrow button width on each side */
+			border-top: 1px solid #ccc;
+		}
+		.msa-overview-svg {
+			display: block;
+			width: 100%;
+			height: 28px;
+		}
 		@media print {
-			.msa-scroll-container {
-				max-height: none;
-				overflow: visible;
-			}
+			.msa-seqs-inner { overflow: visible; }
 		}
 	</style>
 	{% include 'header-info.html.jinja' %}
@@ -58,15 +110,7 @@
 	<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-variants-at-edit-site">
 			<h3 id="variants-at-edit-site">Variants called at intended edit site</h3>
-			<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
-			Variants are assumed to be the intended edit if length is within 5 bp of the expected payload size.
-			{% if multiple_variants_found %}
-			<span class="result-bad">? MULTIPLE VARIANTS FOUND AT TARGET SITE</span>
-			{% elif edit_confirmed %}
-			<span class="result-good">✓ LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</span>
-			{% else %}
-			<span class="result-bad">✗ NO LENGTH-MATCHING VARIANT FOUND AT TARGET SITE</span>
-			{% endif %}</p>
+			<p>High-quality variants at the intended edit site called by Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.</p>
 			{% if on_target_variants %}
 			<table class="sticky-headers">
 				<tr>
@@ -150,10 +194,9 @@
 		{% if loh_data %}
 		<div class="tile" id="tile-loh-check">
 			<h3 id="loh-check">Loss-of-Heterozygosity Check</h3>
-			<p>Heterozygous SNVs in 100 kbp windows flanking the edit site are checked to detect loss of heterozygosity.</p>
 			<table>
 				<tr>
-					<th></th>
+					<th>(100kb neighborhood)</th>
 					<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}</p></th>
 					<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}</p></th>
 				</tr>
@@ -224,8 +267,8 @@
 		<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-consensus-msa">
 			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences (excluding leading/trailing gaps).</p>
-			<div class="msa-scroll-container">{{ msa_html | safe }}</div>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in <span style="color:#c0392b">red</span> and indels in <span style="background-color:#deeefe">blue.</span></p>
+			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
 		{% endif %}
@@ -238,8 +281,9 @@
 		<h3>Off-Target Activity Summary</h3>
 		<details><summary>Show analysis detail</summary>
 			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-			High quality parent-filtered variants are considered: structural variants overlapping the guide region, and small variants within 20bp of the predicted cut site.
-			<em>Putative off-target variants may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
+			Variants called in more than 30% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
+			<em>De novo variants in proximity to off-target sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
 		<p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
@@ -256,13 +300,19 @@
 				<td>{{ off_target_sites_checked }}</td>
 			</tr>
 			<tr>
-				<th>Putative off-target mutations<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
+				<th>De novo variants in proximity<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</p></th>
 				<td>{{ off_target_hits }}</td>
 			</tr>
 			<tr>
-				<th>Concerning variants<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region, and small variants within 20bp of predicted cut site.</p></th>
+				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B), and small variants within 20bp of predicted cut site.</p></th>
 				<td>{{ concerning_off_target_hits }}</td>
 			</tr>
+			{% if off_target_count_filtered %}
+			<tr>
+				<th>Family variants omitted<button class=tipbtn>ⓘ</button><p role=tooltip>Variants called in &gt;30% of family samples and &gt;4 samples were excluded as likely common background variants, not de novo.</p></th>
+				<td class="val-caution">{{ off_target_count_filtered }}</td>
+			</tr>
+			{% endif %}
 		</table>
 	  </div>{# /tile-off-target-summary #}
 	  </div>{# /tile-grid #}
@@ -277,7 +327,7 @@
 			  <th>Start</th>
 			  <th>End</th>
 			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered small variants within 20bp of predicted cut site.</p></th>
-			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered SVs overlapping guide region.</p></th>
+			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B distance).</p></th>
 		  </tr></thead>
 		  <tbody>
 		  {% for site in offtarget_sites %}
@@ -301,7 +351,7 @@
 	  {% endif %}
 
 	  {% if off_target_variants %}
-	  <h2 id="off-target-mutations">Putative Off-Target Mutations</h2>
+	  <h2 id="off-target-mutations">De Novo Variants in Proximity</h2>
 	  <table class="sticky-headers">
 		  <tr>
 			  {% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
@@ -313,7 +363,7 @@
 			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
 			  <th>Depth</th>
 			  <th>VAF</th>
-			  <th>OT Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Distance from variant to nearest predicted cut site (bp)</p></th>
+			  <th>C2B Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Cut-to-breakpoint distance: distance from the predicted CRISPR cut site to the nearest variant breakpoint (bp)</p></th>
 		  </tr>
 		  {% for variant in off_target_variants %}
 		  <tr{% if variant.is_concerning %} class="val-bad"{% endif %}>

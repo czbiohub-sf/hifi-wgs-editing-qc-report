@@ -3,8 +3,17 @@ channels:
   - conda-forge
 dependencies:
   - bioconda::bcftools
+  - bioconda::bedtools
+  - ca-certificates
+  - openssl
+  - great_tables
+  - pandas
   - bioconda::truvari
   - dna_features_viewer
   - jinja2
   - pyarrow
   - certifi
+  - python=3.10
+  - polars
+  - pyinstrument
+  - bioconda::cnvpytor

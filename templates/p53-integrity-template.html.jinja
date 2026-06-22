@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang=en>
 	<meta charset=utf-8>
-	<title>{{ sample.sample_id }} P53 Integrity Report</title>
+	<title>{{ sample.sample_id }} p53 Integrity Report</title>
 	{%+ include 'base-styles.html.jinja' %}
 	{% include 'header-info.html.jinja' %}
 
@@ -11,7 +11,7 @@
 	<div class="{{ 'tile tile-wide' if tp53_lof.flagged_variants | length > 0 else 'tile' }}">
 		<details><summary>Show analysis detail</summary>
 			<p>Variants in the TP53 locus are cross-referenced against the <a href="https://tp53.cancer.gov" target="_blank">IARC TP53 Database</a> (MutationView r21).
-			A variant is flagged if it matches a database entry where 3 or more of the following criteria apply:
+			A variant is included for review if it matches a database entry where 3 or more of the following criteria apply:
 			1) Effect is frameshift/splice/nonsense, 2) Hotspot classification,
 			3) AGVGD class not C0, 4) BayesDel &ge; 0.16, 5) REVEL &gt; 0.5, 6) SIFT damaging,
 			7) PolyPhen2 D or P, 8) non-functional transactivation, 9) DNE_LOF class, 10) DNE,
@@ -25,9 +25,9 @@
 			in the <code>reference_data/</code> directory to enable this check.</p>
 		</div>
 		{% elif tp53_lof.flagged_variants | length == 0 %}
-		<p class="result-good">&#x2713; No TP53 Loss of Function mutations flagged.</p>
+		<p class="result-good">&#x2713; No TP53 Loss of Function mutations for review.</p>
 		{% else %}
-		<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) flagged.</strong></p>
+		<p class="result-bad"><strong>{{ tp53_lof.flagged_variants | length }} TP53 Loss of Function mutation(s) for review.</strong></p>
 		<table class="sticky-headers" id="tp53-lof-table">
 		<thead>
 			<tr>
@@ -82,14 +82,15 @@
 	</div>
 	</div>{# /tile-grid #}
 
-	{# ── P53 Pathway Integrity ── #}
-	<h2 id="p53-pathway">P53 Pathway Integrity</h2>
+	{# ── p53 Pathway Integrity ── #}
+	<h2 id="p53-pathway">p53 Pathway Integrity</h2>
 	<details><summary>Show analysis detail</summary>
 		<p><strong>Scope &amp; Limitations</strong>
 		<ul>
 			<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included &mdash; variants present in the parent are not checked.</li>
 			<li>Variants are taken directly from the parent-filtered VCF without annotation filtering. No VEP consequence information is available; review any findings manually in IGV.</li>
 			<li>Small variants are filtered to VAF &ge; 0.15 to reduce noise.</li>
+			<li>For the pathway gene check, variants called in &gt;30% of family samples (and in &gt;4 samples) are excluded as likely common background. This filter is <em>not</em> applied to the TP53 LoF database check, which uses a curated pathogenic variant list.</li>
 		</ul></p>
 	</details>
 
@@ -106,16 +107,16 @@
 			<tr><th>Role</th><td>{{ gene.role }}</td></tr>
 			<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 			<tr>
-				<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15)</p></th>
-				<td {% if has_small %}class="val-caution"{% endif %}>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+				<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15); common background variants excluded by family frequency filter.</p></th>
+				<td>{{ gene.small_variants | length if has_small else '&mdash;' }}{% if gene.small_count_filtered %} <span class="val-caution" title="{{ gene.small_count_filtered }} excluded by family frequency filter">(+{{ gene.small_count_filtered }} excl.)</span>{% endif %}</td>
 			</tr>
 			<tr>
-				<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants</p></th>
-				<td {% if has_sv %}class="val-caution"{% endif %}>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+				<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants; common background variants excluded by family frequency filter.</p></th>
+				<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}{% if gene.sv_count_filtered %} <span class="val-caution" title="{{ gene.sv_count_filtered }} excluded by family frequency filter">(+{{ gene.sv_count_filtered }} excl.)</span>{% endif %}</td>
 			</tr>
 			<tr>
 				<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
-				<td {% if has_cnv %}class="val-caution"{% endif %}>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+				<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
 			</tr>
 		</table>
 		{% if has_findings %}
@@ -136,7 +137,7 @@
 
 		{% if has_small %}
 		<details open>
-			<summary>Small Variants ({{ gene.small_variants | length }})</summary>
+			<summary>Small Variants ({{ gene.small_variants | length }}{% if gene.small_count_filtered %}, {{ gene.small_count_filtered }} excluded by frequency filter{% endif %})</summary>
 			<table>
 				<thead>
 				<tr>
@@ -148,7 +149,7 @@
 				{% for v in gene.small_variants %}
 				<tr>
 				{% if has_igv %}
-				<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'P53 SNV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+				<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, 'p53 SNV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
 				{% endif %}
 				<td>{{ v.chrom }}</td>
 				<td>{{ v.pos }}</td>
@@ -165,7 +166,7 @@
 
 		{% if has_sv %}
 		<details open>
-			<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
+			<summary>Structural Variants ({{ gene.sv_variants | length }}{% if gene.sv_count_filtered %}, {{ gene.sv_count_filtered }} excluded by frequency filter{% endif %})</summary>
 			<table>
 				<thead>
 				<tr>
@@ -177,7 +178,7 @@
 				{% for v in gene.sv_variants %}
 				<tr>
 				{% if has_igv %}
-				<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 1000 }}, {{ v.pos|int + 1000 }}, 'P53 SV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+				<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 1000 }}, {{ v.pos|int + 1000 }}, 'p53 SV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
 				{% endif %}
 				<td>{{ v.chrom }}</td>
 				<td>{{ v.pos }}</td>

@@ -28,9 +28,21 @@
 		<div class="tile tile-wide">
 			<h3>Positional Coverage</h3>
 			<p>Depth data available at: <a href="{{ depth_data_path }}">{{ depth_data_path }}</a></p>
-			<p><em>Note: Depth plot visualization will be implemented in a future update.</em></p>
+			{% if has_igv %}
+			<button class="igv-view-btn" style="font-size:1em;padding:4px 10px;border:1px solid #ccc;border-radius:3px;cursor:pointer;" onclick="openIGVWhole()">&#x1F441;&#xFE0E; View in Genome Browser</button>
+			{% endif %}
 		</div>
 	</div>
+	{% if has_igv %}
+	<script>
+	async function openIGVWhole() {
+		document.getElementById('igv-dialog').showModal();
+		document.getElementById('igv-region-title').textContent = 'Whole Genome Coverage';
+		const browser = await initIGV();
+		if (browser) { try { await browser.search('all'); } catch(e) { console.error(e); } }
+	}
+	</script>
+	{% endif %}
 
 	{% if sample.ccs_stats and sample.ccs_stats.zmw_input > 0 %}
 	{# ── Instrument Stats ── #}
@@ -62,4 +74,5 @@
 		</tr>
 	</table>
 	{% endif %}
+	{% include 'igv_integration.html.jinja' %}
 </article>

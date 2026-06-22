@@ -25,6 +25,7 @@ from .config import (
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
+    LOF_ADDITIONAL_GENES,
     MIN_COVERAGE,
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
@@ -33,7 +34,9 @@ from .config import (
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
+from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
+from .lof_analysis import classify_bcor_variant, BCOR_MISSING_ANNOTATION_NOTES
 from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
@@ -216,7 +219,16 @@ class ReportGenerator:
 
     def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Extract edit info from expected edit file for a sample."""
-        edit_info: dict[str, Any] = {"has_expected_edit": False, "edit_id": "N/A", "edit_length": 0}
+        edit_info: dict[str, Any] = {
+            "has_expected_edit": False,
+            "edit_id": "N/A",
+            "edit_length": 0,
+            "edit_type": "",
+            "target_symbol": "",
+            "target_chr": "",
+            "target_start": "",
+            "target_end": "",
+        }
         expect_edit_file = sample_data.get("expect_edit")
         if expect_edit_file:
             expect_edit_path = self.pipeline_dir / expect_edit_file
@@ -231,6 +243,12 @@ class ReportGenerator:
                         edit_info["edit_id"] = first_edit.get("id", "N/A")
                         edit_data = first_edit.get("edit", {})
                         edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                        edit_info["edit_type"] = edit_data.get("type", "")
+                        target = first_edit.get("target", {})
+                        edit_info["target_symbol"] = target.get("symbol", "")
+                        edit_info["target_chr"] = target.get("chr", "")
+                        edit_info["target_start"] = target.get("start", "")
+                        edit_info["target_end"] = target.get("end", "")
                 except Exception as e:
                     self.logger.warning(f"Error reading expected edit file: {e}")
         return edit_info
@@ -256,7 +274,7 @@ class ReportGenerator:
 
         thresholds = THRESHOLDS[metric]
         if value >= thresholds["good"]:
-            return "val-good"
+            return ""
         elif value >= thresholds["caution"]:
             return "val-caution"
         else:
@@ -339,6 +357,7 @@ class ReportGenerator:
             "read_length_plot": "humanwgs_family.read_length_plot",
             "read_quality_plot": "humanwgs_family.read_quality_plot",
             "mosdepth_region_bed": "humanwgs_family.mosdepth_region_bed",
+            "small_variants_ranked": "humanwgs_family.small_variant_annotated_ranked_tsv",
             "small_variants_concerning": "humanwgs_family.small_variant_annotated_filtered_tsv",
             "structural_variants_concerning": "humanwgs_family.sv_annotated_concerning_tsv",
             "sv_annotated_ccg_ranked": "humanwgs_family.sv_annotated_ccg_ranked_tsv",
@@ -538,9 +557,47 @@ class ReportGenerator:
         idx = bisect.bisect_right(starts, pos) - 1
         return idx >= 0 and ends[idx] >= pos
 
+    def _load_parent_genotypes(self, vcf_path: str) -> dict:
+        """Build a lookup dict of parent genotypes from INFO fields of a parent-annotated VCF.
+
+        The VCF is expected to have INFO/parent_GT, INFO/parent_AD, INFO/parent_AC fields
+        (annotated by the pipeline from the parent sample's genotype).
+        Returns dict keyed by (CHROM, POS, REF, ALT).
+        """
+        if not file_exists(vcf_path):
+            return {}
+        try:
+            import subprocess as _sp
+            result = _sp.run(
+                ["bcftools", "query", "-f",
+                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\n",
+                 vcf_path],
+                capture_output=True, text=True, timeout=120,
+            )
+            genotypes = {}
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 4:
+                    continue
+                chrom, pos, ref, alt = parts[0], parts[1], parts[2], parts[3]
+                gt = parts[4] if len(parts) > 4 else ""
+                ad = parts[5] if len(parts) > 5 else ""
+                ac = parts[6] if len(parts) > 6 else ""
+                # bcftools emits "." for missing INFO fields
+                genotypes[(chrom, pos, ref, alt)] = {
+                    "parent_GT": gt if gt != "." else "",
+                    "parent_AD": ad if ad != "." else "",
+                    "parent_AC": ac if ac != "." else "",
+                }
+            return genotypes
+        except Exception as e:
+            self.logger.warning(f"Could not load parent genotypes from {vcf_path}: {e}")
+            return {}
+
     def _parse_small_variants(
         self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
         difficult_mapping_intervals: Optional[dict] = None,
+        parent_genotypes: Optional[dict] = None,
     ) -> list[dict[str, Any]]:
         """Parse small variants from TSV file.
 
@@ -611,6 +668,15 @@ class ReportGenerator:
                         "PolyPhen": row.get("PolyPhen", ""),
                         "VARIANT_CLASS": row.get("VARIANT_CLASS", ""),
                     }
+                    if parent_genotypes is not None:
+                        pg = parent_genotypes.get((chrom, pos, ref, alt), {})
+                        variant["parent_GT"] = pg.get("parent_GT", "")
+                        variant["parent_AD"] = pg.get("parent_AD", "")
+                        variant["parent_AC"] = pg.get("parent_AC", "")
+                    else:
+                        variant["parent_GT"] = ""
+                        variant["parent_AD"] = ""
+                        variant["parent_AC"] = ""
                     variants.append(variant)
         except Exception as e:
             self.logger.error(f"Error parsing small variants file {variant_file}: {e}")
@@ -1874,7 +1940,7 @@ class ReportGenerator:
             ax.set_xlim(x_min_mb, x_max_mb)
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("LoH (100k bins)", fontsize=9)
+            ax.set_title("LoH across chromosome (100k bins)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
@@ -1964,6 +2030,10 @@ class ReportGenerator:
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
+        igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
+        # Clear cache so subsequent reports recompute with full variant/region data
+        self._igv_cache.pop(str(sample_report_dir), None)
+
         context = self._base_context(sample_data, "read-qc")
         context.update({
             "page_title": "Read QC Report",
@@ -1983,6 +2053,10 @@ class ReportGenerator:
             "depth_data_path": depth_data_path,
             "depth_plots": [],
         })
+
+        igv_context = self._build_igv_context(igv_data)
+        igv_context["igv_roi"] = []
+        context.update(igv_context)
 
         return self._write_html_report(template, context, sample_report_dir / "read-qc.html")
 
@@ -2014,12 +2088,14 @@ class ReportGenerator:
                             "raw": snv_raw,
                             "quality_filtered": _int(row.get("quality_filtered_SNV_count")),
                             "parent_filtered": _int(row.get("parent_filtered_SNV_count")),
+                            "qual_filtered": _int(row.get("qual_filtered_small_variant_count")),
                             "concern_filtered": _int(row.get("concerning_SNV_count")),
                         },
                         "sv": {
                             "raw": sv_raw,
                             "quality_filtered": _int(row.get("quality_filtered_SV_count")),
                             "parent_filtered": _int(row.get("parent_filtered_SV_count")),
+                            "qual_filtered": _int(row.get("qual_filtered_SV_count")),
                             "concern_filtered": _int(row.get("concerning_SV_count")),
                         },
                     }
@@ -2043,30 +2119,34 @@ class ReportGenerator:
         snv_stats = variant_pipeline_stats["snv"] if variant_pipeline_stats else None
         sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
 
-        def _pipeline_tooltip(stats):
-            if not stats:
-                return None
-            parts = []
-            if stats.get("raw") is not None:
-                parts.append(f"Raw Variant Calls: {stats['raw']}")
-            if stats.get("quality_filtered") is not None:
-                parts.append(f"Quality-filtered: {stats['quality_filtered']}")
-            if stats.get("parent_filtered") is not None:
-                parts.append(f"Parent-filtered: {stats['parent_filtered']}")
-            if stats.get("concern_filtered") is not None:
-                parts.append(f"Concern-filtered: {stats['concern_filtered']}")
-            return "\n".join(parts) if parts else None
+        _snv_tooltip = (
+            "Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; \n"
+            "parent-filtered (truvari); GQ≥20; \n"
+            "VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded"
+        )
+        _sv_tooltip = (
+            "Filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; \n"
+            "parent-filtered (truvari); GQ≥20; \n"
+            "AnnotSV score≥0.30"
+        )
+
+        snv_report_count = len(sample_data.get("small_variants", []))
+        sv_report_count = len(sample_data.get("structural_variants", []))
+        if snv_stats:
+            snv_stats["report_count"] = snv_report_count
+        if sv_stats:
+            sv_stats["report_count"] = sv_report_count
 
         context = self._base_context(sample_data, "variants")
-        context["page_title"] = "Concerning Genomic Variants"
+        context["page_title"] = "Genomic Variants"
         context.update({
             "extra_info_rows": [
-                {"label": "Flagged Small Variants",
-                 "value": len(sample_data.get("small_variants", [])),
-                 "tooltip": _pipeline_tooltip(snv_stats)},
-                {"label": "Flagged Structural Variants",
-                 "value": len(sample_data.get("structural_variants", [])),
-                 "tooltip": _pipeline_tooltip(sv_stats)},
+                {"label": "Small Variants for Review",
+                 "value": snv_report_count,
+                 "tooltip": _snv_tooltip},
+                {"label": "Structural Variants for Review",
+                 "value": sv_report_count,
+                 "tooltip": _sv_tooltip},
             ],
             "snv_pipeline_stats": snv_stats,
             "sv_pipeline_stats": sv_stats,
@@ -2218,10 +2298,12 @@ class ReportGenerator:
         # Get CNV file paths (note: uses sv_copynum_bedgraph from pipeline)
         cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
         cnvpytor_plot = self._get_output("humanwgs_family.cnvpytor_manhattan_plot", sample_idx)
+        cnvpytor_pytor_file = self._get_output("humanwgs_family.cnvpytor_pytor_file", sample_idx)
         cnv_summary_json = self._get_output("humanwgs_family.sv_copynum_summary", sample_idx)
 
         sample_data["cnv_bedgraph"] = cnv_bedgraph
         sample_data["cnvpytor_manhattan_plot"] = cnvpytor_plot
+        sample_data["cnvpytor_pytor_file"] = cnvpytor_pytor_file
 
         # Parse CNV summary statistics from JSON
         cnv_summary = self._parse_cnv_summary(cnv_summary_json)
@@ -2278,15 +2360,39 @@ class ReportGenerator:
             self.logger.warning(f"Error parsing CNV summary {summary_json_path}: {e}")
             return default_summary
 
-    def _render_msa_html(self, path: str) -> str:
-        """Parse a CLUSTAL format MSA file and return highlighted HTML.
+    @staticmethod
+    def _expand_msa_seq_name(name: str) -> str:
+        """Expand abbreviated MAFFT/CLUSTAL sequence names to human-readable form.
 
-        Columns where the non-gap characters disagree are wrapped in
-        <span class="msa-diff">.  Leading/trailing columns where fewer than
-        two sequences have non-gap content are never highlighted.
+        Pipeline encodes names as {prefix}_{cat_short}{groupnum}{hap}{singleton}x{nreads}.
+        e.g. czML1152_h1Ax10 → czML1152_HDR 1A (10)
+             czML1175_w2x32  → czML1175_WT 2 (32)
+             czML1152_h3sx24 → czML1152_HDR 3s (24)
+        """
+        import re as _re
+        cat_map = {"h": "HDR", "w": "WT", "m": "mis", "p": "partial"}
+        m = _re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
+        if not m:
+            return name
+        prefix, cat_short, groupnum, hap, singleton, nreads = m.groups()
+        cat = cat_map.get(cat_short, cat_short)
+        suffix = hap + singleton
+        return f"{prefix}_{cat} {groupnum}{suffix} ({nreads})"
 
-        Handles duplicate sequence names (MAFFT truncates names) by parsing
-        block-by-block and tracking sequences by row index.
+    def _render_msa_html(
+        self,
+        path: str,
+        location: str | None = None,
+        left_ha_len: int | None = None,
+        child_prefix: str | None = None,
+    ) -> str:
+        """Parse a CLUSTAL format MSA and return an interactive HTML table.
+
+        Features:
+        - Expanded sequence labels (abbreviated pipeline names decoded)
+        - Single continuous sequence per row (no block wrapping)
+        - 2×2 table: names sidebar | single-scroll sequence panel / label | SVG overview
+        - SVG overview: interior gaps (blue), mismatches (red), gRNA triangle, ticks
         """
         try:
             with open(path) as f:
@@ -2295,11 +2401,8 @@ class ReportGenerator:
             self.logger.warning(f"Could not read MSA file {path}: {e}")
             return ""
 
-        # --- Split into blocks (separated by blank lines) ---
-        # Each block: N sequence lines + 1 conservation line
+        # --- Parse CLUSTAL blocks ---
         raw_lines = content.splitlines()
-
-        # Collect data blocks: list of lists of (name, seq_str) pairs
         blocks: list[list[tuple[str, str]]] = []
         current_block: list[tuple[str, str]] = []
 
@@ -2312,8 +2415,7 @@ class ReportGenerator:
                     current_block = []
                 continue
             if line[0] == " ":
-                # Conservation line — marks end of block content, skip it
-                continue
+                continue  # conservation line
             parts = line.split()
             if len(parts) < 2:
                 continue
@@ -2325,23 +2427,24 @@ class ReportGenerator:
         if not blocks:
             return ""
 
-        # Number of sequences = number of rows in first block
         n_seqs = len(blocks[0])
-        display_names: list[str] = []
-        # Build display names: deduplicate by appending index when name repeats
-        name_counts: dict[str, int] = {}
         raw_names = [blocks[0][i][0] for i in range(n_seqs)]
+
+        # Expand abbreviated names; deduplicate when MAFFT truncates to same string
+        name_counts: dict[str, int] = {}
         for name in raw_names:
             name_counts[name] = name_counts.get(name, 0) + 1
         seen: dict[str, int] = {}
+        display_names: list[str] = []
         for name in raw_names:
+            expanded = self._expand_msa_seq_name(name)
             if name_counts[name] > 1:
                 seen[name] = seen.get(name, 0) + 1
-                display_names.append(f"{name} [{seen[name]}]")
+                display_names.append(f"{expanded} [{seen[name]}]")
             else:
-                display_names.append(name)
+                display_names.append(expanded)
 
-        # Build full aligned sequences indexed by row
+        # Concatenate all blocks into full-length sequences
         seqs: list[list[str]] = [[] for _ in range(n_seqs)]
         for block in blocks:
             for i, (_, seq_str) in enumerate(block):
@@ -2349,52 +2452,167 @@ class ReportGenerator:
                     seqs[i].extend(list(seq_str))
 
         aln_len = max(len(s) for s in seqs)
-        # Pad to equal length
         for i in range(n_seqs):
             if len(seqs[i]) < aln_len:
                 seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
 
-        # --- Determine disagreement columns ---
-        # A column is a disagreement if ≥2 non-gap chars and not all identical
-        disagree: list[bool] = []
+        # --- Disagreement columns ---
+        disagree_seqs: list[set[int]] = []
         for col in range(aln_len):
-            non_gap = [seqs[i][col] for i in range(n_seqs) if seqs[i][col] != "-"]
-            disagree.append(len(non_gap) >= 2 and len(set(non_gap)) > 1)
+            non_gap_idx = [i for i in range(n_seqs) if seqs[i][col] != "-"]
+            non_gap_chars = [seqs[i][col] for i in non_gap_idx]
+            if len(non_gap_idx) < 2 or len(set(non_gap_chars)) == 1:
+                disagree_seqs.append(set())
+            else:
+                char_counts: dict[str, int] = {}
+                for c in non_gap_chars:
+                    char_counts[c] = char_counts.get(c, 0) + 1
+                majority_char = max(char_counts, key=lambda c: char_counts[c])
+                minority_indices = {i for i in non_gap_idx if seqs[i][col] != majority_char}
+                if len(minority_indices) == 1:
+                    disagree_seqs.append(minority_indices)
+                else:
+                    disagree_seqs.append(set(non_gap_idx))
 
-        # --- Render HTML ---
-        max_name_len = max(len(n) for n in display_names)
-        name_col_w = max_name_len + 2
-        block_size = 60
+        any_disagree = [bool(disagree_seqs[col]) for col in range(aln_len)]
 
-        parts_html: list[str] = ['<pre class="msa-pre">']
+        # --- HDR extent and gRNA column ---
+        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
+        hdr_start = hdr_end = None
+        hdr_non_gap_cols: list[int] = []
+        if hdr_idx is not None:
+            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
+            if hdr_non_gap_cols:
+                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
 
-        for block_start in range(0, aln_len, block_size):
-            block_end = min(block_start + block_size, aln_len)
-            for i, dname in enumerate(display_names):
-                line_html = html_module.escape(dname.ljust(name_col_w))
-                run_chars = ""
-                run_d: bool | None = None
-                for col in range(block_start, block_end):
-                    char = seqs[i][col]
-                    d = disagree[col]
-                    if run_d is None:
-                        run_d = d
-                        run_chars = char
-                    elif d == run_d:
-                        run_chars += char
-                    else:
-                        esc = html_module.escape(run_chars)
-                        line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
-                        run_chars = char
-                        run_d = d
-                if run_chars:
+        # gRNA cut column = first alignment column after left_ha_len non-gap HDR positions
+        grna_aln_col: int | None = None
+        if left_ha_len is not None and hdr_non_gap_cols:
+            idx = min(left_ha_len, len(hdr_non_gap_cols) - 1)
+            grna_aln_col = hdr_non_gap_cols[idx]
+
+        # Interior gap columns: within any sequence's first..last non-gap span but char is '-'
+        interior_gap_cols: set[int] = set()
+        for i in range(n_seqs):
+            ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
+            if len(ng) < 2:
+                continue
+            first, last = ng[0], ng[-1]
+            for col in range(first, last + 1):
+                if seqs[i][col] == "-":
+                    interior_gap_cols.add(col)
+
+        # --- HTML helper: render one sequence row with diff spans ---
+        def seq_spans(seq: list[str], row_idx: int) -> str:
+            html_parts: list[str] = []
+            run_chars = ""
+            run_d: bool | None = None
+            for col in range(aln_len):
+                char = seq[col]
+                d = row_idx in disagree_seqs[col]
+                if run_d is None:
+                    run_d = d
+                    run_chars = char
+                elif d == run_d:
+                    run_chars += char
+                else:
                     esc = html_module.escape(run_chars)
-                    line_html += f'<span class="msa-diff">{esc}</span>' if run_d else esc
-                parts_html.append(line_html)
-            parts_html.append("")  # blank line between blocks
+                    html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+                    run_chars = char
+                    run_d = d
+            if run_chars:
+                esc = html_module.escape(run_chars)
+                html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+            return "".join(html_parts)
 
-        parts_html.append("</pre>")
-        return "\n".join(parts_html)
+        # --- Build SVG overview ---
+        # viewBox x maps 1:1 to alignment columns; height 28 SVG units.
+        # Layers (bottom to top): background, interior gaps (blue), mismatches (red),
+        # tick lines, gRNA triangle.
+        vb_h = 28
+        bar_h = vb_h - 6   # height of colour bars; bottom 6 units = tick strip
+
+        def _svg_runs(predicate, fill: str) -> list[str]:
+            parts: list[str] = []
+            start = -1
+            for col in range(aln_len + 1):
+                active = col < aln_len and predicate(col)
+                if active and start < 0:
+                    start = col
+                elif not active and start >= 0:
+                    parts.append(
+                        f'<rect x="{start}" width="{col - start}"'
+                        f' height="{bar_h}" fill="{fill}"/>'
+                    )
+                    start = -1
+            return parts
+
+        svg_parts: list[str] = [
+            f'<svg class="msa-overview-svg" viewBox="0 0 {aln_len} {vb_h}"'
+            f' preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">',
+            f'<rect width="{aln_len}" height="{vb_h}" fill="#f0f0f0"/>',
+        ]
+        # Interior gap columns — faint blue
+        svg_parts += _svg_runs(lambda c: c in interior_gap_cols, "#deeefe")
+        # Mismatch columns — solid red
+        svg_parts += _svg_runs(lambda c: bool(disagree_seqs[c]), "#c0392b")
+        # Tick lines at every 100 alignment columns
+        for col in range(0, aln_len, 100):
+            svg_parts.append(
+                f'<line x1="{col}" y1="{bar_h}" x2="{col}" y2="{vb_h}"'
+                f' stroke="#555" stroke-width="1"/>'
+            )
+        # gRNA cut-site: downward-pointing triangle at top of bar
+        if grna_aln_col is not None:
+            hw = max(aln_len // 80, 4)  # half-width scales with alignment length
+            x = grna_aln_col
+            svg_parts.append(
+                f'<polygon points="{x - hw},0 {x + hw},0 {x},{bar_h * 0.45}"'
+                f' fill="black"/>'
+            )
+        svg_parts.append("</svg>")
+        svg_html = "".join(svg_parts)
+
+        # --- Assemble: 2×2 table  names | seqs-scroll / location | svg-overview ---
+        names_divs: list[str] = []
+        seqs_divs: list[str] = []
+        for i, dname in enumerate(display_names):
+            is_hdr = raw_names[i] == "HDR_expected"
+            is_child = (
+                not is_hdr
+                and child_prefix is not None
+                and raw_names[i].startswith(child_prefix + "_")
+            )
+            name_cls = (
+                "msa-name msa-hdr-name" if is_hdr
+                else "msa-name msa-child-name" if is_child
+                else "msa-name"
+            )
+            seq_cls = (
+                "msa-seq-row msa-hdr-row" if is_hdr
+                else "msa-seq-row msa-child-row" if is_child
+                else "msa-seq-row"
+            )
+            names_divs.append(f'<div class="{name_cls}">{html_module.escape(dname)}</div>')
+            seqs_divs.append(f'<div class="{seq_cls}">{seq_spans(seqs[i], i)}</div>')
+
+        location_html = (
+            f'<span class="msa-location">{html_module.escape(location)}</span>'
+            if location else ""
+        )
+
+        return (
+            '<table class="msa-viewer"><tbody>'
+            "<tr>"
+            f'<td class="msa-names-td">{"".join(names_divs)}</td>'
+            f'<td class="msa-seqs-td"><div class="msa-seqs-inner">{"".join(seqs_divs)}</div></td>'
+            "</tr>"
+            "<tr>"
+            f'<td class="msa-overview-label-td">{location_html}</td>'
+            f'<td class="msa-overview-td">{svg_html}</td>'
+            "</tr>"
+            "</tbody></table>"
+        )
 
     def generate_edit_validation_report(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, Any]:
         """Generate edit validation HTML report for a sample and return QC status."""
@@ -2502,6 +2720,7 @@ class ReportGenerator:
                 "off_target_hits": 0,
                 "off_target_variants": [],
                 "concerning_off_target_hits": 0,
+                "off_target_count_filtered": 0,
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
@@ -2533,8 +2752,21 @@ class ReportGenerator:
         context.update(self._build_igv_context(igv_data))
 
         # Consensus MSA alignment tile
+        msa_location = self._safe_get_output("humanwgs_family.predicted_cut_site", sample_idx)
+        msa_left_ha_len: int | None = None
+        edits_list = expect_edit_data.get("edits", [])
+        if edits_list:
+            left_ha = edits_list[0].get("edit", {}).get("left_ha", "")
+            if left_ha:
+                msa_left_ha_len = len(left_ha)
+        msa_child_prefix = sample_data["sample_id"].split("_")[0]
         context["msa_html"] = (
-            self._render_msa_html(sample_data["edit_msa_clustal"])
+            self._render_msa_html(
+                sample_data["edit_msa_clustal"],
+                location=msa_location,
+                left_ha_len=msa_left_ha_len,
+                child_prefix=msa_child_prefix,
+            )
             if sample_data.get("edit_msa_clustal") else ""
         )
 
@@ -2984,6 +3216,7 @@ class ReportGenerator:
         off_target_variants = []
         off_target_sites_checked = 0
         offtarget_sites = []
+        off_target_count_filtered = 0
 
         # Parse on-target site from GuideScan CSV if available
         ontarget_site = None
@@ -3006,8 +3239,8 @@ class ReportGenerator:
                     sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
-                off_target_variants, off_target_sites_checked, offtarget_sites = self._search_off_target_variants(
-                    sample_data
+                off_target_variants, off_target_sites_checked, offtarget_sites, off_target_count_filtered = (
+                    self._search_off_target_variants(sample_data)
                 )
 
         # Ensure offtarget_sites is always set in sample_data
@@ -3047,6 +3280,7 @@ class ReportGenerator:
             "off_target_hits": len(off_target_variants),
             "concerning_off_target_hits": concerning_off_target_count,
             "off_target_variants": off_target_variants,
+            "off_target_count_filtered": off_target_count_filtered,
             "offtarget_sites": offtarget_sites,
             "integration_stats": integration_stats,
         }
@@ -3279,18 +3513,20 @@ class ReportGenerator:
                 start = gene["start"]
                 end = gene["end"]
 
-                # Small variants (VAF >= 0.15)
+                # Small variants (VAF >= 0.15), then count-filter
                 raw_small = self._search_variants_in_region(
                     sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
                     _indexed_vcf=small_idx,
                 )
-                small_variants = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+                raw_small = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
+                small_variants, small_count_filtered = self._apply_count_filter(raw_small)
 
-                # SV variants
-                sv_variants = self._search_variants_in_region(
+                # SV variants, then count-filter
+                raw_sv = self._search_variants_in_region(
                     sample_data, "parent_filtered_sv_vcf", chrom, start, end,
                     _indexed_vcf=sv_idx,
                 )
+                sv_variants, sv_count_filtered = self._apply_count_filter(raw_sv)
 
                 # CNV overlaps for this gene
                 cnv_overlaps = [
@@ -3339,6 +3575,8 @@ class ReportGenerator:
                     "flag_deletion": gene["flag_deletion"],
                     "small_variants": small_variants,
                     "sv_variants": sv_variants,
+                    "small_count_filtered": small_count_filtered,
+                    "sv_count_filtered": sv_count_filtered,
                     "cnv_overlaps": cnv_overlaps,
                     "status": level_map[gene_level],
                     "status_class": status_class_map[gene_level],
@@ -3413,7 +3651,7 @@ class ReportGenerator:
         Searches parent-filtered small variant VCF for TP53 region variants and matches
         each against the pre-filtered database. SNVs use exact (pos, ref, alt) lookup;
         indels (del, dup, ins, delins) use genomic range overlap.
-        All DB entries already meet >= 3 LoF criteria with polymorphisms pre-excluded.
+        DB entries meet any experimental or computational LoF criterion with polymorphisms pre-excluded.
 
         Returns dict with flagged_variants list, has_findings bool, and db_available bool.
         """
@@ -3461,6 +3699,8 @@ class ReportGenerator:
             if db_match is None:
                 continue
 
+            exp_lof_val = db_match.get("exp_lof", "0") == "1"
+            comp_lof_val = db_match.get("comp_lof", "0") == "1"
             flagged_variants.append({
                 **variant,
                 "tp53_effect": db_match.get("Effect", ""),
@@ -3477,7 +3717,8 @@ class ReportGenerator:
                 "tp53_dne": db_match.get("DNEclass", ""),
                 "tp53_sf_class": db_match.get("StructureFunctionClass", ""),
                 "tp53_effect_group": db_match.get("EffectGroup3", ""),
-                "tp53_criteria_met": db_match.get("criteria_met", ""),
+                "tp53_exp_lof": exp_lof_val,
+                "tp53_comp_lof": comp_lof_val,
                 "tp53_cosmic_link": db_match.get("COSMIClink", ""),
                 "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
             })
@@ -3488,15 +3729,97 @@ class ReportGenerator:
             "db_available": db_available,
         }
 
-    def generate_p53_integrity_report(
+    def _check_additional_gene_lof(
+        self, sample_data: dict[str, Any], gene_config: dict
+    ) -> dict[str, Any]:
+        """Check for LoF variants in an additional gene of interest (e.g. BCOR).
+
+        Reads the annotated ranked TSV, filters to the target gene and gnomAD AF threshold,
+        then applies available LoF classification criteria. Missing annotation columns are
+        noted in the result for display in the report.
+        """
+        import csv as _csv
+        import gzip as _gzip
+
+        symbol = gene_config["symbol"]
+        gnomad_threshold = gene_config.get("gnomad_af_threshold", 0.0001)
+
+        ranked_tsv = sample_data.get("small_variants_ranked")
+        if not ranked_tsv or not file_exists(ranked_tsv):
+            return {
+                "symbol": symbol,
+                "flagged_variants": [],
+                "all_variants": [],
+                "has_findings": False,
+                "tsv_available": False,
+                "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
+                "gnomad_af_threshold": gnomad_threshold,
+                "gene_config": gene_config,
+            }
+
+        all_variants: list[dict] = []
+        try:
+            opener = _gzip.open if str(ranked_tsv).endswith(".gz") else open
+            with opener(ranked_tsv, "rt", newline="") as f:
+                reader = _csv.DictReader(f, delimiter="\t")
+                for row in reader:
+                    if row.get("SYMBOL", "").strip() != symbol:
+                        continue
+                    if row.get("PICK", "").strip() != "1":
+                        continue
+
+                    # gnomAD rarity prefilter
+                    try:
+                        af = float(row.get("gnomADg_AF", "") or "")
+                        if af >= gnomad_threshold:
+                            continue
+                    except (ValueError, TypeError):
+                        pass  # missing AF passes prefilter
+
+                    # VAF filter (parse from FORMAT/sample columns)
+                    fmt = row.get("FORMAT", "")
+                    samp = row.get("sample", "")
+                    _, _, vaf_str, _ = self._parse_variant_format(fmt, samp)
+                    try:
+                        if _vaf_float(vaf_str) < 0.15:
+                            continue
+                    except Exception:
+                        pass
+
+                    all_variants.append(row)
+        except Exception as e:
+            self.logger.error(f"Error reading ranked TSV for {symbol} LoF check: {e}")
+
+        flagged_variants = []
+        for v in all_variants:
+            classification = classify_bcor_variant(v)
+            if classification["exp_lof"] or classification["comp_lof"]:
+                flagged_variants.append({**v, **classification})
+
+        return {
+            "symbol": symbol,
+            "flagged_variants": flagged_variants,
+            "all_variants": all_variants,
+            "has_findings": len(flagged_variants) > 0,
+            "tsv_available": True,
+            "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
+            "gnomad_af_threshold": gnomad_threshold,
+            "gene_config": gene_config,
+        }
+
+    def generate_lof_report(
         self, sample_data: dict[str, Any], sample_report_dir: Path
     ) -> dict[str, Any]:
-        """Generate P53 integrity HTML report (pathway check + TP53 LoF analysis)."""
-        template = self.jinja_env.get_template("p53-integrity-template.html.jinja")
+        """Generate Loss of Function HTML report (TP53, BCOR, and p53 pathway genes)."""
+        template = self.jinja_env.get_template("lof-template.html.jinja")
 
         # Use pre-computed p53 data if available (from generate_sample_reports pre-IGV step)
         p53_data = sample_data.pop("_cached_p53_data", None) or self._check_p53_pathway(sample_data)
         tp53_lof_data = self._check_tp53_lof(sample_data)
+        additional_gene_lof = [
+            self._check_additional_gene_lof(sample_data, gene_config)
+            for gene_config in LOF_ADDITIONAL_GENES
+        ]
 
         # Ensure p53_pathway_variants are set (already done if pre-computed)
         if "p53_pathway_variants" not in sample_data:
@@ -3508,19 +3831,21 @@ class ReportGenerator:
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        context = self._base_context(sample_data, "p53")
-        context["page_title"] = "P53 Pathway Integrity"
+        context = self._base_context(sample_data, "lof")
+        context["page_title"] = "Loss of Function Analysis"
         context.update({
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
+            "additional_gene_lof": additional_gene_lof,
             **self._build_igv_context(igv_data),
         })
-        output_file = self._write_html_report(template, context, sample_report_dir / "p53-integrity.html")
+        output_file = self._write_html_report(template, context, sample_report_dir / "lof.html")
 
         return {
             "report_path": str(output_file),
             "p53_data": p53_data,
             "tp53_lof_data": tp53_lof_data,
+            "additional_gene_lof_data": additional_gene_lof,
         }
 
     def _search_off_target_variants(self, sample_data: dict[str, Any]) -> tuple:
@@ -3528,7 +3853,7 @@ class ReportGenerator:
         Search for variants in off-target regions using parent-filtered VCF files only.
 
         Uses offtarget_sites from sample_data (should be pre-populated by _parse_offtarget_bed).
-        - SVs are searched in the guide region
+        - SVs are included when either breakpoint (start or end) is within 100bp of the cut site (C2B distance)
         - Small variants are searched within 20bp of the cut site
 
         Args:
@@ -3625,18 +3950,18 @@ class ReportGenerator:
                                 var_end = var_pos + abs(int(info_kv["SVLEN"]))
                             except ValueError:
                                 pass
-                        best_site, best_dist = None, float("inf")
+                        best_site, best_c2b = None, float("inf")
                         for site in sites_by_chrom.get(var_chrom, []):
-                            # Interval overlap: SV [var_pos, var_end] overlaps guide [guide_start, guide_end]
-                            if var_pos <= site["guide_end"] and var_end >= site["guide_start"]:
-                                dist = abs(var_pos - site["cut_site"])
-                                if dist < best_dist:
-                                    best_dist, best_site = dist, site
+                            # C2B: cut-to-breakpoint distance; either start or end breakpoint within 100bp
+                            c2b = min(abs(var_pos - site["cut_site"]), abs(var_end - site["cut_site"]))
+                            if c2b <= 100 and c2b < best_c2b:
+                                best_c2b, best_site = c2b, site
                         if best_site:
                             best_site["sv_count"] += 1
                             parsed = self._parse_variant_lines([line])
                             for var in parsed:
                                 var["nearest_cut_site"] = best_site["cut_site"]
+                                var["ot_distance"] = best_c2b
                             all_variants.extend(parsed)
 
             finally:
@@ -3649,17 +3974,39 @@ class ReportGenerator:
         except Exception as e:
             self.logger.error(f"Error analyzing off-target sites: {e}")
 
-        # Calculate distance to nearest cut site for all variants
+        # Calculate distance to nearest cut site for small variants (SVs already have ot_distance set as C2B)
         for variant in all_variants:
-            if "nearest_cut_site" in variant:
+            if "ot_distance" not in variant and "nearest_cut_site" in variant:
                 var_pos = int(variant.get("pos", 0))
                 cut_site = variant["nearest_cut_site"]
                 variant["ot_distance"] = abs(var_pos - cut_site)
 
+        # Filter out variants called in too many family samples (likely common, not de novo).
+        # Re-tally per-site counts after filtering so the site table is consistent.
+        all_variants, count_filtered = self._apply_count_filter(all_variants)
+        if count_filtered:
+            # Reset and recount per-site after filtering
+            for site in offtarget_sites:
+                site["small_variant_count"] = 0
+                site["sv_count"] = 0
+            for variant in all_variants:
+                nearest_cut = variant.get("nearest_cut_site")
+                if nearest_cut is None:
+                    continue
+                var_chrom = variant.get("chrom", "")
+                is_sv = variant.get("type") in {"INS", "DEL", "DUP", "INV", "BND"}
+                for site in sites_by_chrom.get(var_chrom, []):
+                    if site["cut_site"] == nearest_cut:
+                        if is_sv:
+                            site["sv_count"] += 1
+                        else:
+                            site["small_variant_count"] += 1
+                        break
+
         # Mark variants that appear in concerning variant lists
         all_variants = self._mark_concerning_variants(all_variants, sample_data)
 
-        return all_variants, len(offtarget_sites), offtarget_sites
+        return all_variants, len(offtarget_sites), offtarget_sites, count_filtered
 
     def _mark_concerning_variants(
         self, variants: list[dict[str, Any]], sample_data: dict[str, Any]
@@ -3707,6 +4054,30 @@ class ReportGenerator:
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
+            # Parse INFO/COUNT, homalt, hetalt to determine family sample count.
+            # COUNT undercounts large SVs when truvari can't match them across all samples,
+            # so take max(COUNT, len(homalt) + len(hetalt)) as the effective count.
+            info_count = None
+            homalt_count = 0
+            hetalt_count = 0
+            for info_item in info.split(";"):
+                if info_item.startswith("COUNT="):
+                    try:
+                        info_count = int(info_item.split("=", 1)[1])
+                    except (ValueError, IndexError):
+                        pass
+                elif info_item.startswith("homalt="):
+                    val = info_item.split("=", 1)[1]
+                    homalt_count = len(val.split(",")) if val else 0
+                elif info_item.startswith("hetalt="):
+                    val = info_item.split("=", 1)[1]
+                    hetalt_count = len(val.split(",")) if val else 0
+            alt_count = homalt_count + hetalt_count
+            if info_count is not None and alt_count > info_count:
+                info_count = alt_count
+            elif info_count is None and alt_count > 0:
+                info_count = alt_count
+
             variants.append(
                 {
                     "chrom": chrom,
@@ -3718,10 +4089,29 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "count": info_count,
                     "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants
+
+    def _apply_count_filter(
+        self, variants: list[dict[str, Any]]
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Filter variants called in too many family samples (likely common, not de novo).
+
+        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 30% of total family sample count.
+        Returns (kept_variants, n_filtered).
+        """
+        sample_count = len(self.samples)
+        kept, n_filtered = [], 0
+        for v in variants:
+            c = v.get("count")
+            if c is not None and c > 4 and c > sample_count * 0.3:
+                n_filtered += 1
+            else:
+                kept.append(v)
+        return kept, n_filtered
 
     def generate_summary_report(
         self,
@@ -3734,11 +4124,25 @@ class ReportGenerator:
         """Generate summary HTML report for a sample."""
         template = self.jinja_env.get_template("summary-template.html.jinja")
 
+        cnvpytor_plot_path = ""
+        # Prefer the custom-generated plot (written by generate_cnv_report)
+        sample_id = sample_data["sample_id"]
+        custom_plot = sample_report_dir / "resources" / "plots" / f"{sample_id}.cnvpytor.manhattan.png"
+        if custom_plot.exists():
+            cnvpytor_plot_path = f"resources/plots/{sample_id}.cnvpytor.manhattan.png"
+        elif sample_data.get("cnvpytor_manhattan_plot"):
+            cnvpytor_plot_path = self._copy_plot_file(
+                sample_data["cnvpytor_manhattan_plot"],
+                sample_report_dir,
+                f"{sample_id}.cnvpytor.manhattan",
+            )
+
         context = self._base_context(sample_data, "summary")
         context.update({
             "qc_status": qc_status,
             "p53_report": p53_report_data,
             "loh_data": loh_data,
+            "cnvpytor_manhattan_plot": cnvpytor_plot_path,
         })
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
@@ -3861,13 +4265,40 @@ class ReportGenerator:
         """Generate CNV HTML report for a sample."""
         template = self.jinja_env.get_template("cnv-report-template.html.jinja")
 
-        # Copy CNVpytor manhattan plot
+        # Generate custom CNVpytor manhattan plot from pytor file
+        sample_id = sample_data["sample_id"]
         cnvpytor_manhattan = ""
-        if sample_data.get("cnvpytor_manhattan_plot"):
+        pytor_file = sample_data.get("cnvpytor_pytor_file")
+        if pytor_file and file_exists(pytor_file):
+            # Parse edit target for annotation line
+            edit_chrom = None
+            edit_pos = None
+            expect_edit_path = sample_data.get("expect_edit")
+            if expect_edit_path and file_exists(expect_edit_path):
+                try:
+                    with open(expect_edit_path) as f:
+                        edit_json = json.load(f)
+                    first_target = edit_json.get("edits", [{}])[0].get("target", {})
+                    edit_chrom = first_target.get("chr")
+                    edit_pos = first_target.get("start")
+                except Exception as e:
+                    self.logger.warning(f"Could not parse expected edit for manhattan annotation: {e}")
+
+            difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
+            cnvpytor_manhattan = CNVpytorManhattanPlot(pytor_file).generate(
+                sample_id=sample_id,
+                output_dir=sample_report_dir,
+                sex=sample_data.get("sex", "FEMALE"),
+                edit_chrom=edit_chrom,
+                edit_pos=edit_pos,
+                difficult_intervals=difficult_intervals or None,
+            )
+        elif sample_data.get("cnvpytor_manhattan_plot"):
+            # Fall back to copying the upstream-generated plot
             cnvpytor_manhattan = self._copy_plot_file(
                 sample_data["cnvpytor_manhattan_plot"],
                 sample_report_dir,
-                f"{sample_data['sample_id']}.cnvpytor.manhattan",
+                f"{sample_id}.cnvpytor.manhattan",
             )
 
         cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
@@ -4014,10 +4445,13 @@ class ReportGenerator:
                     f"(abs: {os.path.abspath(LOWMAP_SEGDUP_BED)!r})"
                 )
                 difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
+                parent_vcf = sample_data.get("parent_filtered_small_variant_vcf")
+                parent_genotypes = self._load_parent_genotypes(parent_vcf) if parent_vcf else {}
                 sample_data["small_variants"] = self._parse_small_variants(
                     sample_data.get("small_variants_concerning"),
                     mosdepth_bed=mosdepth_bed,
                     difficult_mapping_intervals=difficult_mapping_intervals,
+                    parent_genotypes=parent_genotypes,
                 )
                 ccg_data = self._parse_ccg_ranked_variants(
                     sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
@@ -4042,7 +4476,7 @@ class ReportGenerator:
                     sample_data["cnv_bedgraph"] = cnv_bedgraph
                     sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph)
 
-                # P53 pathway variants (needed for p53 gene regions in IGV)
+                # LoF gene pathway variants (needed for p53 gene regions in IGV)
                 p53_data = self._check_p53_pathway(sample_data)
                 p53_pathway_variants = []
                 for gene_result in p53_data["gene_results"]:
@@ -4086,7 +4520,7 @@ class ReportGenerator:
                             edit_validation_result = result
                             self.logger.info(f"Generated: {result['report_path']}")
                     elif report_config.get("returns_p53_data"):
-                        # P53 integrity report returns dict with report_path and p53 data
+                        # LoF report returns dict with report_path and p53/lof data
                         if result.get("report_path"):
                             generated_reports.append(result["report_path"])
                             p53_report_result = result

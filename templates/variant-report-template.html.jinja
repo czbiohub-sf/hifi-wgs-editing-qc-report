@@ -20,6 +20,10 @@
 			border-top: 2px solid #bbb;
 		}
 
+		.filter-stats-table { border-collapse: collapse; margin: 0.5em 0; font-size: 0.9em; }
+		.filter-stats-table th, .filter-stats-table td { border: 1px solid #ccc; padding: 4px 8px; }
+		.filter-stats-table th { background: #f0f0f0; text-align: left; }
+		.filter-stats-table td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
 		/* Details/summary styling for SV accordion */
 		.sv-accordion {
 			width: 100%;
@@ -79,13 +83,25 @@
 			<label for=tab-snv>Small Variants</label>
 			<div id=tab-content-snv class=tab-content>
 				<details><summary>Show analysis detail</summary>
-					<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase.
-					Small variants are annotated by Ensembl VEP, and Slivar (for allele frequencies, gene consequence, ClinVar scores, and Phrank scores).	Variants are filtered for quality (PASS), AF &le; max_af, nhomalt &le; max_nhomalt, AC &le; max_ac, GQ &ge; 20, AB &ge; 0.20, DP &ge; 6.
-					Normalized variants are filtered against variants shared by the parent sample if available.
-					Variants are then ranked according to Ensembl VEP <a href="https://grch37.ensembl.org/info/genome/variation/prediction/predicted_data.html" target="_blank">IMPACT rating</a> and HIGH or MODERATE variants are shown below as possibly concerning rare variants.</p>
+					<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase. Variants are annotated by Ensembl VEP and Slivar. HIGH or MODERATE impact rare variants are shown for review.</p>
+					{% if snv_pipeline_stats %}
+					<table class="filter-stats-table">
+					<thead><tr><th>Step<th>Description<th>Count</tr></thead>
+					<tbody>
+					<tr><td>Caller Output<td>DeepVariant calls <50bp, VAF&ge;0.1, GLnexus joint calling, HiPhase<td>{{ snv_pipeline_stats.raw if snv_pipeline_stats.raw is not none else '—' }}</tr>
+					<tr><td>Basic+Tertiary Filter<td>FILTER=PASS, bcftools norm; Slivar AC/AF/nhomalt thresholds<td>{{ snv_pipeline_stats.quality_filtered if snv_pipeline_stats.quality_filtered is not none else '—' }}</tr>
+					{% if snv_pipeline_stats.parent_filtered is not none %}
+					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ snv_pipeline_stats.parent_filtered }}</tr>
+					{% endif %}
+					<tr><td>Quality Filter<td>GQ&ge;20, FILTER="PASS"/"."<td>{{ snv_pipeline_stats.qual_filtered if snv_pipeline_stats.qual_filtered is not none else '—' }}</tr>
+					<tr><td>Consequence Filter<td>VEP IMPACT&ge;MODERATE, gnomAD MAX_AF&lt;0.001<td>{{ snv_pipeline_stats.concern_filtered if snv_pipeline_stats.concern_filtered is not none else '—' }}</tr>
+					<tr><td>Variants for Review<td>Excluding SIFT tolerated / PolyPhen benign<td>{{ snv_pipeline_stats.report_count if snv_pipeline_stats.report_count is not none else '—' }}</tr>
+					</tbody>
+					</table>
+					{% endif %}
 				</details>
 				<p><em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen (in addition to those with "LOW" or "MODIFIER" VEP IMPACT). This filtering is limited by variant database completeness and may not reflect all benign variants.</em>
-				Variants in difficult-to-map reference regions (GIAB low-mappability or segmental duplications) are shaded <span style="background-color:#fff3cd;padding:0 3px;">yellow</span> and may have reduced reliability.</p>
+				Variants in difficult-to-map reference regions (GIAB low-mappability or segmental duplications) are shaded <span style="background-color:#eee;opacity:0.7;padding:0 3px;">gray</span> and may have reduced reliability.</p>
 				<table id="snv-table">
 				<thead>
 					<tr>
@@ -110,10 +126,13 @@
 					<th>PolyPhen<button class=tipbtn>ⓘ</button><p role=tooltip>PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses</p>
 					<th>Variant class<button class=tipbtn>ⓘ</button><p role=tooltip>Sequence Ontology variant class (e.g., SNV, insertion, deletion). From Ensembl VEP</p>
 					<th>GQ<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Quality: Phred-scaled confidence in the genotype call. Values below 20 indicate lower confidence</p>
+					<th>Parent GT<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype of the parent sample at this position. Non-reference calls may indicate a shared germline variant.</p>
+					<th>Parent AD<button class=tipbtn>ⓘ</button><p role=tooltip>Allelic depths (ref,alt) of the parent sample at this position</p>
+					<th>Parent AC<button class=tipbtn>ⓘ</button><p role=tooltip>Alternate allele count in the parent sample</p>
 					</tr>
 					<tbody>
 					{% for variant in sample.small_variants %}
-					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}" data-gq="{{ variant.gq | default('') }}">
+					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}" data-gq="{{ variant.gq | default('') }}" data-vaf="{{ variant.vaf | default('') }}" data-parent-gt="{{ variant.parent_GT | default('') }}">
 						{% if has_igv %}
 						<td>
 						<button class="igv-view-btn" onclick="openIGV('{{ variant.CHROM }}', {{ variant.POS|int - 500 }}, {{ variant.POS|int + 500 }}, 'Small Variant: {{ variant.CHROM }}:{{ variant.POS }}')">&#x1F441;&#xFE0E;</button>
@@ -162,10 +181,13 @@
 						<td>{{ variant.PolyPhen | default('') }}
 						<td>{{ variant.VARIANT_CLASS | default('') }}
 					<td>{{ variant.gq | default('') }}
+					<td>{{ variant.parent_GT | default('') }}
+					<td>{{ variant.parent_AD | default('') }}
+					<td>{{ variant.parent_AC | default('') }}
 					</tr>
 					{% else %}
 					<tr>
-						<td colspan="19">No concerning small variants found
+						<td colspan="22">No small variants for review
 					</tr>
 					{% endfor %}
 					</tbody>
@@ -177,9 +199,24 @@
 			<label for=tab-sv>Structural Variants</label>
 			<div id=tab-content-sv class=tab-content>
 				<details><summary>Show analysis detail</summary>
-					<p>Structural variants (&ge;50bp) were called by Sawfish on HiFi reads aligned to GRCh38 using pbmm2, with a joint calling step.	Very large structural variants (&ge;1000bp) are also called by PAV using contigs assembled with hifiasm.	These variant sources are merged and phased with Hiphase.
-					Structural variants are quality filtered with svpack (PASS only, length &ge;50bp), zygosity-tagged, and high-frequency population SVs are filtered out.
-					Normalized variants are filtered against variants shared by the parent sample if available.	Variants are then annotated for concern using AnnotSV and their overlapping genes are annotated using Compendium of Cancer Genes information.</p>
+					<p>Structural variants (&ge;50bp) were called by Sawfish (joint) and PAV (&ge;1000bp, assembly-based), merged and phased with HiPhase. Annotated by AnnotSV with CCG gene overlap.</p>
+					{% if sv_pipeline_stats %}
+					<table class="filter-stats-table">
+					<thead><tr><th>Step<th>Description<th>Count</tr></thead>
+					<tbody>
+					<tr><td>Caller Output<td>Sawfish+PAV calls, merged and phased<td>{{ sv_pipeline_stats.raw if sv_pipeline_stats.raw is not none else '—' }}</tr>
+					<tr><td>Basic+Tertiary Filter<td>svpack FILTER=PASS, length&ge;50bp; high-frequency population SVs removed<td>{{ sv_pipeline_stats.quality_filtered if sv_pipeline_stats.quality_filtered is not none else '—' }}</tr>
+					{% if sv_pipeline_stats.parent_filtered is not none %}
+					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ sv_pipeline_stats.parent_filtered }}</tr>
+					{% endif %}
+					{% if sv_pipeline_stats.qual_filtered is not none %}
+					<tr><td>Quality Filter<td>GQ&ge;20, FILTER="PASS"/"."<td>{{ sv_pipeline_stats.qual_filtered }}</tr>
+					{% endif %}
+					<tr><td>Consequence Filter<td>AnnotSV score&ge;0.30<td>{{ sv_pipeline_stats.concern_filtered if sv_pipeline_stats.concern_filtered is not none else '—' }}</tr>
+					<tr><td>Variants for Review<td>Shown in table below<td>{{ sv_pipeline_stats.report_count if sv_pipeline_stats.report_count is not none else '—' }}</tr>
+					</tbody>
+					</table>
+					{% endif %}
 				</details>
 				<p>Variants are ranked according to <a href="https://www.lbgi.fr/AnnotSV/ranking" target="_blank">AnnotSV score</a> and variants with score &ge; 0.30 are shown.</p>
 				<table>
@@ -267,7 +304,7 @@
 					{% endif %}
 					{% else %}
 					<tr>
-						<td colspan2=11>No concerning structural variants found
+						<td colspan2=11>No structural variants for review
 					</tr>
 					</tbody>
 					{% endfor %}

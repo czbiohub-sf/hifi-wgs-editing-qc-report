@@ -8,7 +8,7 @@
 		{% if edit_info and edit_info.has_expected_edit %}
 		<li><a href="edit-validation.html" {% if active_page == 'edit-validation' %}class="active"{% endif %}>Edit Validation</a></li>
 		{% endif %}
-		<li><a href="p53-integrity.html" {% if active_page == 'p53' %}class="active"{% endif %}>P53 Pathway</a></li>
+		<li><a href="lof.html" {% if active_page == 'lof' %}class="active"{% endif %}>LoF Analysis</a></li>
 		<li><a href="variant-report.html" {% if active_page == 'variants' %}class="active"{% endif %}>Variants</a></li>
 		<li><a href="cnv-report.html" {% if active_page == 'cnv' %}class="active"{% endif %}>CNVs</a></li>
 	</ul>
@@ -45,8 +45,8 @@
 		<td>{{ edit_info.edit_id }}</td>
 	</tr>
 	<tr>
-		<th>Expected Edit Length</th>
-		<td>{{ edit_info.edit_length }} bp</td>
+		<th>Expected Edit</th>
+		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} @ {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}</td>
 	</tr>
 	{% endif %}
 	<tr>

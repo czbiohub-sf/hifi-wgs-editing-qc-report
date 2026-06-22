@@ -101,13 +101,15 @@ Each sample generates a report directory:
 ```
 <sample_id>_report/
 ├── summary.html              # Overview and QC status
-├── read-qc.html             # Sequencing quality metrics
-├── edit-validation.html     # CRISPR edit validation (if applicable)
-├── variant-report.html      # Concerning variants
-├── cnv-report.html          # Copy number analysis
+├── read-qc.html              # Sequencing quality metrics
+├── edit-validation.html      # CRISPR edit validation (on-target, off-target, LOH, knock-knock)
+├── variant-report.html       # Concerning small variants and SVs
+├── cnv-report.html           # Copy number analysis
+├── lof.html                  # Loss of Function analysis (TP53, BCOR, p53 pathway genes)
 ├── resources/
-│   └── plots/               # Embedded plots (PNG)
-└── data/                    # Supporting data files
+│   ├── plots/                # Embedded plots (PNG/SVG)
+│   └── knock_knock_outcomes/ # Knock-knock outcome diagrams (if available)
+└── data/                     # Supporting data files
     ├── variant/
     ├── cnv/
     ├── edit_qc/

@@ -72,36 +72,82 @@ other input parameters meant for the WGS pipeline can be ignored for report gene
 Map of analysis outputs produced by the pipeline.
 
 important outputs
-| NAME                                                    | DESCRIPTION                                                          |
-|---------------------------------------------------------|----------------------------------------------------------------------|
-| `humanwgs_family.stat_num_reads`                        | total read count                                                     |
-| `humanwgs_family.stat_mean_depth`                       | average read depth                                                   |
-| `humanwgs_family.stat_mapped_percent`                   | percent of reads mapped to reference                                 |
-| `humanwgs_family.stat_read_length_median`               | median read length                                                   |
-| `humanwgs_family.stat_read_quality_mean`                | mean read quality                                                    |
-| `humanwgs_family.stat_sv_INS_count`                     | count of INS structural variants                                     |
-| `humanwgs_family.stat_sv_DEL_count`                     | count of DEL structural variants                                     |
-| `humanwgs_family.mosdepth_region_bed`                   | read depth BED files for GRCh38                                      |
-| `humanwgs_family.read_length_plot`                      | PNG read length histogram                                            |
-| `humanwgs_family.read_quality_plot`                     | PNG read quality histogram                                           |
-| `humanwgs_family.sv_annotated_concerning_tsv`           | high-impact possibly concerning novel SVs                            |
-| `humanwgs_family.small_variant_annotated_filtered_tsv`  | high-impact possibly concerning small variants                       |
-| `humanwgs_family.truvari_sv_consistency_tsv`            | SV variant consistency (overlap) between samples                     |
-| `humanwgs_family.truvari_small_variant_consistency_tsv` | small variant consistency between samples                            |
-| `humanwgs_family.cnvpytor_manhattan_plot`               | Copy Number rainfall plot                                            |
-| `humanwgs_family.cpg_combined_bed`                      | CpG frequence annotated bed regions (non-phased)                     |
-| `humanwgs_family.edit_consensus_genbank`                | CRISPR edit site consensus sequence annotation                       |
-| `humanwgs_family.parent_consensus_genbank`              | CRISPR edit site consensus sequence annotation in parent             |
-| `humanwgs_family.edit_qc_wide_faithful_tsv`             | Read-level CRISPR part integration table                             |
-| `humanwgs_family.offtarget_bed`                         | Guidescan2-predicted CRISPR off-target regions +/- 20bp              |
-| `humanwgs_family.parent_filtered_small_variant_vcf`     | normalized Small variants after removing shared parent variants      |
-| `humanwgs_family.parent_filtered_sv_vcf`                | normalized structural variants after removing shared parent variants |
-| `humanwgs_family.small_variant_annotated_filtered_tsv`  | small variants annotated and filtered to rare/concerning only        |
-| `humanwgs_family.sv_annotated_concerning_tsv`           | SV annotated and filtered to rare/concerning only                    |
-| `humanwgs_family.sv_annotated_ccg_ranked_tsv`           | SV annotated with Compendium of Cancer Genes information             |
-| `humanwgs_family.snv_distribution_plot`                 | SNV type counts plot                                                 |
-| `humanwgs_family.stats_file`                            | Post-upstream basic stats table                                      |
-| `humanwgs_family.sv_copynum_bedgraph`                   | Sawfish copy number calls by region                                  |
+| NAME                                                         | DESCRIPTION                                                                    |
+|--------------------------------------------------------------|--------------------------------------------------------------------------------|
+| `humanwgs_family.stat_read_count`                            | total read count                                                               |
+| `humanwgs_family.stat_depth_mean`                            | average read depth                                                             |
+| `humanwgs_family.stat_mapped_read_percent`                   | percent of reads mapped to reference                                           |
+| `humanwgs_family.stat_read_length_median`                    | median read length                                                             |
+| `humanwgs_family.stat_read_length_mean`                      | mean read length                                                               |
+| `humanwgs_family.stat_read_length_n50`                       | read length N50                                                                |
+| `humanwgs_family.stat_read_quality_mean`                     | mean read quality                                                              |
+| `humanwgs_family.stat_read_quality_median`                   | median read quality                                                            |
+| `humanwgs_family.stat_sv_INS_count`                          | count of INS structural variants                                               |
+| `humanwgs_family.stat_sv_DEL_count`                          | count of DEL structural variants                                               |
+| `humanwgs_family.stat_sv_DUP_count`                          | count of DUP structural variants                                               |
+| `humanwgs_family.stat_sv_INV_count`                          | count of INV structural variants                                               |
+| `humanwgs_family.stat_sv_BND_count`                          | count of BND structural variants                                               |
+| `humanwgs_family.stat_small_variant_SNV_count`               | count of small variant SNVs                                                    |
+| `humanwgs_family.stat_small_variant_INDEL_count`             | count of small variant INDELs                                                  |
+| `humanwgs_family.stat_small_variant_TSTV_ratio`              | SNV transition/transversion ratio                                              |
+| `humanwgs_family.stat_small_variant_HETHOM_ratio`            | het/hom ratio for small variants                                               |
+| `humanwgs_family.stat_concerning_SNV_count`                  | count of concerning small variants after filtering                             |
+| `humanwgs_family.stat_concerning_SV_count`                   | count of concerning SVs after filtering                                        |
+| `humanwgs_family.stat_parent_filtered_SNV_count`             | count of small variants remaining after parent filtering                       |
+| `humanwgs_family.stat_parent_filtered_SV_count`              | count of SVs remaining after parent filtering                                  |
+| `humanwgs_family.stat_phase_block_ng50`                      | phase block NG50                                                               |
+| `humanwgs_family.stat_phased_basepairs`                      | total phased base pairs                                                        |
+| `humanwgs_family.inferred_sex`                               | sex inferred from sequencing data                                              |
+| `humanwgs_family.predicted_cut_site`                         | predicted CRISPR cut site position                                             |
+| `humanwgs_family.predicted_cut_strand`                       | strand of predicted CRISPR cut site                                            |
+| `humanwgs_family.mosdepth_region_bed`                        | read depth BED files for GRCh38                                                |
+| `humanwgs_family.mosdepth_summary`                           | mosdepth coverage summary                                                      |
+| `humanwgs_family.mosdepth_depth_distribution_plot`           | depth distribution plot                                                        |
+| `humanwgs_family.read_length_plot`                           | PNG read length histogram                                                      |
+| `humanwgs_family.read_quality_plot`                          | PNG read quality histogram                                                     |
+| `humanwgs_family.snv_distribution_plot`                      | SNV type counts plot                                                           |
+| `humanwgs_family.indel_distribution_plot`                    | indel size distribution plot                                                   |
+| `humanwgs_family.mapq_distribution_plot`                     | mapping quality distribution plot                                              |
+| `humanwgs_family.sv_annotated_concerning_tsv`                | SV annotated and filtered to rare/concerning only                              |
+| `humanwgs_family.sv_annotated_ccg_ranked_tsv`                | SV annotated with Compendium of Cancer Genes information                       |
+| `humanwgs_family.sv_annotated_ranked_tsv`                    | all SVs annotated and ranked                                                   |
+| `humanwgs_family.small_variant_annotated_filtered_tsv`       | small variants annotated and filtered to rare/concerning only                  |
+| `humanwgs_family.small_variant_annotated_ranked_tsv`         | all small variants annotated and ranked                                        |
+| `humanwgs_family.truvari_sv_consistency_tsv`                 | SV variant consistency (overlap) between samples                               |
+| `humanwgs_family.truvari_small_variant_consistency_tsv`      | small variant consistency between samples                                      |
+| `humanwgs_family.truvari_sv_consistency_report_txt`          | SV truvari consistency report text                                             |
+| `humanwgs_family.truvari_small_variant_consistency_report_txt` | small variant truvari consistency report text                                |
+| `humanwgs_family.cnvpytor_manhattan_plot`                    | Copy Number rainfall plot                                                      |
+| `humanwgs_family.cnvpytor_calls_tsv`                         | CNVpytor CNV calls table                                                       |
+| `humanwgs_family.sv_copynum_bedgraph`                        | Sawfish copy number calls by region (bedgraph)                                 |
+| `humanwgs_family.sv_copynum_summary`                         | Sawfish copy number call summary                                               |
+| `humanwgs_family.cpg_combined_bed`                           | CpG frequency annotated bed regions (non-phased)                               |
+| `humanwgs_family.cpg_hap1_bed`                               | CpG frequency bed regions for haplotype 1                                      |
+| `humanwgs_family.cpg_hap2_bed`                               | CpG frequency bed regions for haplotype 2                                      |
+| `humanwgs_family.edit_consensus_genbank`                     | CRISPR edit site consensus sequence annotation                                 |
+| `humanwgs_family.parent_consensus_genbank`                   | CRISPR edit site consensus sequence annotation in parent                       |
+| `humanwgs_family.edit_consensus_msa_clustal`                 | multiple sequence alignment of edit haplotype consensus (Clustal format)       |
+| `humanwgs_family.edit_consensus_summary`                     | edit consensus summary                                                         |
+| `humanwgs_family.parent_consensus_summary`                   | parent consensus summary                                                       |
+| `humanwgs_family.edit_qc_wide_faithful_tsv`                  | read-level CRISPR part integration table (legacy/fallback)                     |
+| `humanwgs_family.edit_qc_categories_tsv`                     | per-read CRISPR integration categorization: HDR/WT/misintegration/inconclusive |
+| `humanwgs_family.parent_edit_qc_categories_tsv`              | per-read CRISPR integration categorization for parent sample                   |
+| `humanwgs_family.knock_knock_outcome_counts_csv`             | knock-knock edit outcome counts per category                                   |
+| `humanwgs_family.knock_knock_outcome_list_txt`               | knock-knock per-read outcome list                                              |
+| `humanwgs_family.knock_knock_edit_lengths_png`               | knock-knock edit lengths distribution plot                                     |
+| `humanwgs_family.knock_knock_outcome_png_tarball`            | tarball of per-category first-example read PNGs                                |
+| `humanwgs_family.knock_knock_outcome_diagrams_html_tarball`  | tarball of per-category outcome diagram HTML files                             |
+| `humanwgs_family.loh_summary`                                | Loss of Heterozygosity summary TSV                                             |
+| `humanwgs_family.loh_chrom_bedgraph`                         | LOH per-chromosome bedgraph                                                    |
+| `humanwgs_family.loh_het_intact_upstream_pct`                | percent heterozygous sites intact upstream of edit                             |
+| `humanwgs_family.loh_het_intact_upstream_ratio`              | ratio of intact het sites upstream of edit (used for LOH pass/fail)            |
+| `humanwgs_family.loh_het_intact_downstream_pct`              | percent heterozygous sites intact downstream of edit                           |
+| `humanwgs_family.loh_het_intact_downstream_ratio`            | ratio of intact het sites downstream of edit (used for LOH pass/fail)          |
+| `humanwgs_family.offtarget_bed`                              | Guidescan2-predicted CRISPR off-target regions +/- 20bp                        |
+| `humanwgs_family.parent_filtered_small_variant_vcf`          | normalized small variants after removing shared parent variants                |
+| `humanwgs_family.parent_filtered_sv_vcf`                     | normalized structural variants after removing shared parent variants           |
+| `humanwgs_family.stats_file`                                 | post-upstream basic stats table                                                |
+| `humanwgs_family.merged_haplotagged_bam`                     | haplotagged BAM (all samples merged)                                           |
 
 Use other outputs where needed to construct reports.
 
@@ -127,42 +173,52 @@ Example usage:
 Basic HTML files with minimal, standards-compliant HTML and light styling, designed to be portable,
 human-readable, and printable, are used as templates for report output.
 
+
 The report directory structure is as in the following example:
 ```
+<sample_id>_report/
 ├── summary.html
 ├── edit-validation.html
 ├── read-qc.html
 ├── variant-report.html
-├── resources
-│   └── plots
-│      ├── czML1096_read_length.png
-│      ├── czML1096.read_quality.png
-│      └──  czML1096.cnvpytor.manhattan.100000.global.0000.png
-└── data
-    ├── cnv
-    │   └── czML1096.czb_kolf.joint.GRCh38.structural_variants.copynum.bedgraph
-    ├── cpg
-    │   ├── czML1096.GRCh38.cpg_pileup.combined.bed.gz
-    │   └── czML1096.GRCh38.cpg_pileup.combined.bed.gz.tbi
-    ├── edit_qc
-    │   ├── czML1096_edit_annotations.gbk
-    │   └── czML1096_edit_parts_summary_wide_faithful.tsv
-    ├── offtarget
-    │   └── czML1096-offtarget.bed
-    └── variant
-        ├── czML1096.parent_filtered.small_variant.concerning.tsv
-        ├── czML1096.parent_filtered.sv.annotsv_CCG.ranked.tsv
-        ├── czML1096.parent_filtered.sv.annotsv.ranked_concerning.tsv
-        ├── small_variant
-        │   ├── czML1096.parent_filtered.small_variant.vcf.gz
-        │   └── czML1096.parent_filtered.small_variant.vcf.gz.tbi
-        └── sv
-            ├── czML1096.parent_filtered.sv.vcf.gz
-            └── czML1096.parent_filtered.sv.vcf.gz.tbi
+├── cnv-report.html
+├── lof.html
+├── resources/
+│   ├── plots/
+│   │   ├── <sample_id>_read_length.png
+│   │   ├── <sample_id>.read_quality.png
+│   │   ├── <sample_id>.cnvpytor.manhattan.*.png
+│   │   └── <sample_id>_loh_rainfall.svg  (if LOH data available)
+│   └── knock_knock_outcomes/  (if knock-knock data available)
+│       └── <category>/
+│           ├── first_examples.png
+│           └── diagrams.html
+└── data/
+    ├── cnv/
+    │   └── <sample_id>.*.structural_variants.copynum.bedgraph
+    ├── cpg/
+    │   ├── <sample_id>.GRCh38.cpg_pileup.combined.bed.gz
+    │   └── <sample_id>.GRCh38.cpg_pileup.combined.bed.gz.tbi
+    ├── edit_qc/
+    │   ├── <sample_id>_edit_annotations.gbk
+    │   ├── <parent_id>_edit_annotations.gbk  (parent, if available)
+    │   └── <sample_id>_edit_parts_summary_wide_faithful.tsv
+    ├── offtarget/
+    │   └── <sample_id>-offtarget.bed
+    └── variant/
+        ├── <sample_id>.parent_filtered.small_variant.concerning.tsv
+        ├── <sample_id>.parent_filtered.sv.annotsv_CCG.ranked.tsv
+        ├── <sample_id>.parent_filtered.sv.annotsv.ranked_concerning.tsv
+        ├── small_variant/
+        │   ├── <sample_id>.parent_filtered.small_variant.vcf.gz
+        │   └── <sample_id>.parent_filtered.small_variant.vcf.gz.tbi
+        └── sv/
+            ├── <sample_id>.parent_filtered.sv.vcf.gz
+            └── <sample_id>.parent_filtered.sv.vcf.gz.tbi
 ```
 
 
-The follow HTML reports are generated for each sample.
+The following HTML reports are generated for each sample.
 
 ### summary.html
 
@@ -177,6 +233,10 @@ Includes:
    - according to edit-validation.html report
  - off-target QC "NONE FOUND"/"POSSIBLE OFF-TARGET ACTIVITY"
    - according to edit-validation.html report
+ - LOH status (upstream/downstream): "INTACT"/"POSSIBLE LOH"
+   - from loh_het_intact_upstream_ratio and loh_het_intact_downstream_ratio
+ - LoF status: "NO CONCERNS"/"CONCERNS FOUND"
+   - from lof.html report
  - table of included report files (Description | Relative Path)
 
  This summary file will serve as the cover page for a compiled report PDF.
@@ -187,7 +247,7 @@ Includes:
 This report file summarizes sequencing read quality.
 Fill in values in `templates/read-qc-template.html` using values from the stats file.
 
-Some values, e.g. `READLEN`, have a desired range (check `template.sh`) and a highlight color to
+Some values, e.g. `READLEN`, have a desired range and a highlight color to
 apply based on this range by applying a CSS class to the element.
 
 | CLASS       | DEFINITION                                                                                                      |
@@ -198,7 +258,7 @@ apply based on this range by applying a CSS class to the element.
 
 #### section: read-count
 
-Filled in with statistics from `outputs.json`
+Filled in with statistics from `outputs.json` stat_ keys.
 
 #### section: read-length-plot
 
@@ -207,6 +267,11 @@ Copy the PNG plot from `outputs.json` to a resources subfolder and embed it here
 #### section: read-quality-plot
 
 Copy the PNG plot from `outputs.json` to a resources subfolder and embed it here.
+
+#### section: depth view (IGV)
+
+IGV browser link opening the haplotagged BAM at the edit locus.  Includes a button for a
+ROI-less "full depth" view (no region of interest restriction) for general coverage inspection.
 
 #### section: instrument-stats
 
@@ -225,25 +290,41 @@ TODO: add a note that calculated depth is dependent on reference mappability.
 Reports on-target and off-target CRISPR edit validation.
 
 #### On-Target Validation
-Uses `edit_qc_wide_faithful_tsv` tables to count number of reads suggesting good CRISPR edit integration.
 
-**Read-Level Integration Analysis**: Faithful integration is assessed by checking single-copy insertion 
-and the correct arrangement of the 5′/3′ homology arms flanking the payload.
+Primary source: `edit_qc_categories_tsv` — pipeline-generated per-read categorization TSV.
 
-Good integration requires a read:
+Columns: `read_name`, `category`, `evidence`, `sub_haplotype`, `group_id`, `group_size`,
+`read_length`, `left_flank_bp`, `right_flank_bp`
+
+Categories: `HDR`, `WT`, `misintegration`, `inconclusive`
+
+The report shows counts of HDR / WT / misintegration / inconclusive reads and the percentage of
+informative reads that are faithful HDR integrations.
+
+Fallback (when `edit_qc_categories_tsv` is unavailable): uses `edit_qc_wide_faithful_tsv` with
+in-report logic:
 1) have exactly <part>_num_hits == 1 or 0 for HDR_template, left_HA, payload, right_HA
-2) if empty (0) <part>\_num_hits, destination hit coordinates of other parts MUST be within <part>_len bases of the end of the read.
-  e.g. left_HA hit coordinates "0-750:12778-13528:+" with target_len "13598" means the left_HA starts at the end of the read, and we allow no hit for payload and right_HA. which have length > (13598-13528)
+2) if empty (0) <part>_num_hits, destination hit coordinates of other parts MUST be within
+   <part>_len bases of the end of the read.
 3) have >= 0.980 <part>_cov for any parts found.
 4) if both left_HA and right_HA are present, payload MUST be present
 
-Reads that violate any of the conditions are reads that suggest misintegration. A table reports the 
-number of reads supporting successful integration vs number of reads that do not support successful integration.
+**Knock-Knock Outcome Visualization**: If `knock_knock_outcome_list_txt` is present, displays
+outcome category counts, edit lengths plot, and per-category example read diagrams extracted from
+the knock-knock tarball outputs.
+
+**MSA Visualization**: If `edit_consensus_msa_clustal` is present, renders the multiple sequence
+alignment with highlighted mismatch columns in a scrollable `<pre>` block.
 
 **Consensus Sequence Annotations**: Links to haplotype consensus sequence annotated genbank files.
-A caution note reminds that consensus annotation requires consistent cell outcomes, and that the 
-annotation maps may not reflect cell outcomes if the read-level analysis indicates inconsistent 
-integration or misintegration.
+A caution note reminds that consensus annotation requires consistent cell outcomes.
+
+#### LOH Analysis
+
+Uses `loh_summary` and `loh_chrom_bedgraph` to assess Loss of Heterozygosity near the edit site.
+
+A rainfall/density plot of het-site retention is generated for the edit chromosome.
+Pass/fail thresholds use `loh_het_intact_upstream_ratio` and `loh_het_intact_downstream_ratio`.
 
 #### Off-Target Validation
 Reports putative off-target mutations found in GuideScan2-predicted off-target sites.
@@ -263,6 +344,25 @@ Reports putative off-target mutations found in GuideScan2-predicted off-target s
    - "OT Distance" column shows distance from variant to nearest cut site
    - Adjusted guide region BED file included as IGV track for visualization
 
+### lof.html
+
+Loss of Function analysis report, tabbed by gene.
+
+#### TP53 tab
+Checks TP53 against a precomputed database of known LoF mutations
+(`tp53_flaggable.csv.gz`, generated by `prepare_tp53_db.py`).  Variants with VAF >= 0.15
+matching the database are classified as experimentally-validated LoF (any of 4 categorical
+or 3 quantitative wet-lab criteria) or computationally-predicted LoF (any of 7 in-silico
+criteria).  Validated polymorphisms are excluded.
+
+Also contains the **p53 Pathway Gene Check**: tile summary and variant/CNV details for
+TP53, MDM2, MDM4, ATM, CDKN2A, and CHEK2, drawn from parent-filtered VCFs.
+
+#### Additional gene tabs (e.g. BCOR)
+Per-gene LoF classification using available VEP annotations from the annotated ranked TSV,
+with a gnomAD AF rarity prefilter.  Missing annotation columns are noted.
+Configured via `LOF_ADDITIONAL_GENES` in `wgs_qc_report/config.py`.
+
 ### cnv-report.html
 
 Copy Number Variation report with multiple sections:
@@ -271,11 +371,11 @@ Copy Number Variation report with multiple sections:
 Table showing total CNV calls, deletions, duplications, and total base pairs affected.
 
 #### CNVpytor Manhattan Plot
-Normalized read depth analysis plot generated by CNVpytor. Shows genome-wide copy number with diploid 
+Normalized read depth analysis plot generated by CNVpytor. Shows genome-wide copy number with diploid
 baseline assumption (CN=2 except for sex chromosomes).
 
 #### CNV Calls Table
-Tabular display of all copy number variant calls from Sawfish, filtered to main chromosomes (chr1-22, 
+Tabular display of all copy number variant calls from Sawfish, filtered to main chromosomes (chr1-22,
 chrX, chrY) and non-diploid regions only (CN ≠ 2).
 
 Columns:
@@ -285,7 +385,7 @@ Columns:
 - Red (val-bad): CNV calls affecting ≥15% of chromosome length (potential karyotypic abnormality)
 - Yellow (val-caution): CNVs with <50% overlap with parent CNVs (potentially novel/de novo)
 
-**Parent Selection**: When comparing to parent CNVs, the system prefers same-sex parent 
+**Parent Selection**: When comparing to parent CNVs, the system prefers same-sex parent
 (father for males, mother for females) for more relevant comparison, especially for sex chromosomes.
 
 **Parent Coverage**: Maximum overlap percentage with parent CNV calls on the same chromosome, indicating
@@ -296,11 +396,11 @@ whether the CNV is likely inherited or de novo.
 Reports rare and potentially concerning variants (both small variants and structural variants).
 
 #### Summary Statistics
-Table showing counts for both variant types and the number of variants omitted by parent filtering 
-(calculated by subtracting parent-filtered counts from truvari consensus summary input numbers).
+Table showing counts for both variant types and the number of variants omitted by parent filtering
+(calculated by subtracting parent-filtered counts from truvari consistency summary input numbers).
 
 #### Concerning Variants Tables
-Displays entries from `humanwgs_family.sv_annotated_concerning_tsv` and 
+Displays entries from `humanwgs_family.sv_annotated_concerning_tsv` and
 `humanwgs_family.small_variant_annotated_filtered_tsv`.
 
 Includes variant annotations such as:
@@ -313,6 +413,15 @@ Includes variant annotations such as:
 
 Links to relevant NCBI Variation Viewer for detailed variant visualization.
 
-**Parent Filtering**: Variants consistently present in parent samples are filtered out to focus on 
-potentially novel or de novo variants. Parent selection follows same logic as CNV report (prefers 
+**Small variant filter chain**: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm;
+parent-filtered (truvari); GQ≥20.
+
+**SV filter chain**: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari); GQ≥20.
+
+The summary statistics table shows counts at each filter stage plus `report_count` (variants shown in
+this report). Small variant table includes `parent_GT`, `parent_AD`, `parent_AC` columns loaded from
+INFO fields of the parent-filtered VCF.
+
+**Parent Filtering**: Variants consistently present in parent samples are filtered out to focus on
+potentially novel or de novo variants. Parent selection follows same logic as CNV report (prefers
 same-sex parent).
