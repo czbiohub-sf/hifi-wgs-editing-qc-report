@@ -26,34 +26,52 @@
 		<p>Copy number calls from Sawfish ({{ "doi.org/10.1093/bioinformatics/btaf136" | urlize }}) ver. 2.1.1 on HiFi reads aligned to GRCh38 using pbmm2.
 		CN calibration assumes a diploid baseline (CN=2, except sex chromosomes). Larger regions of CN variation may indicate karyotypic abnormality.
 		CNV detection is coverage- and mappability-limited, e.g. regions lacking alignable reference manifest as apparent deletions (CN=0).</p>
+		<p><strong>Evidence badges:</strong>
+		<span class="badge badge-dp">DP</span> Sawfish depth call (always present; source of all rows; ~3 kb resolution).
+		<span class="badge badge-bp">BP</span> Sawfish breakpoint junction call (precise coordinates; hover for details).
+		<span class="badge badge-cnv">CNV</span> CNVpytor concordant call (100 kb bins).</p>
 	</details>
 	<p><strong>Calls affecting ≥15% of chromosome length are highlighted in <span class="val-bad">red</span>.
-	CNVs with &lt;50% overlap with parent CNVs are highlighted in <span class="val-caution">yellow</span>.
-	Difficult-mapping region CNVs are highlighted in <span style="background-color:#eee;opacity:0.7;padding:0 3px;">gray</span> by default and hidden until shown.</strong></p>
+	Novel calls (not in parent) overlapping genes are highlighted in <span class="val-caution">yellow</span>.
+	Difficult-mapping region CNVs are highlighted in <span style="background-color:#eee;opacity:0.7;padding:0 3px;">gray</span>.
+	Inherited CNVs are hidden by default.</strong></p>
+
+	<style>
+		.badge { display:inline-block; padding:1px 5px; border-radius:3px; font-size:0.78em; font-weight:bold; margin:0 1px; }
+		.badge-dp  { background:#888; color:#fff; }
+		.badge-bp  { background:#1a7abf; color:#fff; }
+		.badge-cnv { background:#6a5acd; color:#fff; }
+		.bp-coords { font-size:0.82em; color:#555; display:block; }
+		.status-novel     { font-weight:bold; color:#333; }
+		.status-inherited { color:#888; }
+	</style>
 
 	{% if cnv_calls %}
 	<table class="sticky-headers" id="cnv-table">
 		<thead>
 		<tr>
 			{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-			<th>Chromosome</th>
+			<th>Chr</th>
 			<th>Start</th>
 			<th>End</th>
 			<th>Size (bp)</th>
-			<th>Copy Number</th>
+			<th>CN</th>
+			<th>Status</th>
+			<th>Evidence<button class=tipbtn>&#x24D8;</button><p role=tooltip>DP = Sawfish depth call (always present). BP = Sawfish breakpoint junction call (precise coordinates). CNV = CNVpytor concordant call (100 kb bins).</p></th>
+			<th>Genes<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-coding genes overlapping this CNV from Sawfish/AnnotSV BCSQ annotation</p></th>
 			<th>% of Chr<button class=tipbtn>&#x24D8;</button><p role=tooltip>Percentage of chromosome length affected by this CNV call</p></th>
 			{% if parent_sample_id %}
-			<th>Parent CN<button class=tipbtn>&#x24D8;</button><p role=tooltip>Copy number of the most overlapping parent CNV call, if any</p></th>
-			<th>% Parent Overlap<button class=tipbtn>&#x24D8;</button><p role=tooltip>Overlap of this CNV with the best-matching parent CNV call</p></th>
+			<th>Parent CN<button class=tipbtn>&#x24D8;</button><p role=tooltip>Copy number of the most overlapping same-direction parent CNV, if any</p></th>
 			{% endif %}
 		</tr>
 		</thead>
 		<tbody>
 		{% for call in cnv_calls %}
-		<tr data-parent-match="{{ 'true' if call.parent_match else 'false' }}"
+		{% set bp = call.bp_evidence %}
+		<tr data-inherited="{{ 'true' if call.inherited else 'false' }}"
 		    data-difficult-mapping="{{ 'true' if call.difficult_mapping else 'false' }}"
 		    {% if call.pct_of_chrom >= 15.0 %}class="val-bad"
-		    {% elif call.parent_coverage is defined and call.parent_coverage < 50.0 %}class="val-caution"
+		    {% elif not call.inherited and call.genes %}class="val-caution"
 		    {% endif %}>
 			{% if has_igv %}
 			<td>
@@ -64,14 +82,35 @@
 			</td>
 			{% endif %}
 			<td>{{ call.chrom }}</td>
-			<td>{{ call.start }}</td>
-			<td>{{ call.end }}</td>
-			<td>{{ call.size }}</td>
+			<td>{{ "{:,}".format(call.start) }}</td>
+			<td>{{ "{:,}".format(call.end) }}</td>
+			<td>{{ "{:,}".format(call.size) }}</td>
 			<td>{{ call.copy_number }}</td>
+			<td>
+				{% if call.inherited %}
+					<span class="status-inherited">Inherited</span>
+				{% else %}
+					<span class="status-novel">Novel</span>
+				{% endif %}
+			</td>
+			<td>
+				<span class="badge badge-dp" title="Sawfish depth call (bedgraph)">DP</span>
+				{% if bp %}
+					<span class="badge badge-bp" title="Breakpoint: {{ bp.chrom }}:{{ bp.start }}-{{ bp.end }}  GQ={{ bp.gq }}{% if bp.svclaim %}  SVCLAIM={{ bp.svclaim }}{% endif %}">BP</span>
+					<span class="bp-coords">{{ "{:,}".format(bp.start) }}–{{ "{:,}".format(bp.end) }}</span>
+				{% endif %}
+				{% if call.cnvpytor_match %}
+					<span class="badge badge-cnv" title="CNVpytor concordant call">CNV</span>
+				{% endif %}
+			</td>
+			<td>{% if call.genes %}
+				{%- set shown = call.genes[:6] -%}
+				{%- set hidden = call.genes[6:] -%}
+				<span title="{{ call.genes | join(', ') }}">{{ shown | join(", ") }}{% if hidden %}, <em>+{{ hidden | length }} more</em>{% endif %}</span>
+			{% endif %}</td>
 			<td>{{ "%.2f" | format(call.pct_of_chrom) }}%</td>
 			{% if parent_sample_id %}
 			<td>{{ call.parent_copy_number if call.parent_copy_number is not none else "" }}</td>
-			<td>{{ "%.1f" | format(call.parent_coverage) if call.parent_coverage is defined else "" }}%</td>
 			{% endif %}
 		</tr>
 		{% endfor %}

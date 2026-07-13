@@ -21,6 +21,7 @@ import polars as pl
 
 from . import __version__
 from .config import (
+    ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
@@ -34,9 +35,10 @@ from .config import (
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
+from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .igv_builder import merge_overlapping_regions
-from .lof_analysis import classify_bcor_variant, BCOR_MISSING_ANNOTATION_NOTES
+from .lof_analysis import classify_bcor_variant
 from .profiler import NullPhaseTimer, PhaseTimer
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
@@ -364,6 +366,10 @@ class ReportGenerator:
             "parent_filtered_small_variant_vcf": "humanwgs_family.parent_filtered_small_variant_vcf",
             "parent_filtered_sv_vcf": "humanwgs_family.parent_filtered_sv_vcf",
             "cnv_bedgraph": "humanwgs_family.sv_copynum_bedgraph",
+            "phased_sv_vcf": "humanwgs_family.phased_sv_vcf",
+            "tertiary_sv_filtered_vcf": "humanwgs_family.tertiary_sv_filtered_vcf",
+            "cnvpytor_calls_tsv": "humanwgs_family.cnvpytor_calls_tsv",
+            "sv_annotated_tsv": "humanwgs_family.sv_annotated_tsv",
         }
         for key, output_key in file_keys.items():
             data[key] = self._safe_get_output(output_key, sample_idx)
@@ -561,7 +567,8 @@ class ReportGenerator:
         """Build a lookup dict of parent genotypes from INFO fields of a parent-annotated VCF.
 
         The VCF is expected to have INFO/parent_GT, INFO/parent_AD, INFO/parent_AC fields
-        (annotated by the pipeline from the parent sample's genotype).
+        (annotated by the pipeline from the parent sample's genotype), plus INFO/COUNT
+        (number of family/cohort samples carrying the variant).
         Returns dict keyed by (CHROM, POS, REF, ALT).
         """
         if not file_exists(vcf_path):
@@ -570,7 +577,7 @@ class ReportGenerator:
             import subprocess as _sp
             result = _sp.run(
                 ["bcftools", "query", "-f",
-                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\n",
+                 "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\t%INFO/COUNT\n",
                  vcf_path],
                 capture_output=True, text=True, timeout=120,
             )
@@ -583,15 +590,71 @@ class ReportGenerator:
                 gt = parts[4] if len(parts) > 4 else ""
                 ad = parts[5] if len(parts) > 5 else ""
                 ac = parts[6] if len(parts) > 6 else ""
+                count = parts[7] if len(parts) > 7 else ""
                 # bcftools emits "." for missing INFO fields
                 genotypes[(chrom, pos, ref, alt)] = {
                     "parent_GT": gt if gt != "." else "",
                     "parent_AD": ad if ad != "." else "",
                     "parent_AC": ac if ac != "." else "",
+                    # Other family/cohort samples carrying the variant (COUNT excludes self).
+                    "family_other_count": self._count_to_other(count),
                 }
             return genotypes
         except Exception as e:
             self.logger.warning(f"Could not load parent genotypes from {vcf_path}: {e}")
+            return {}
+
+    @staticmethod
+    def _count_to_other(count_str: str) -> Optional[int]:
+        """Convert an INFO/COUNT string (samples in family with the variant, incl. self)
+        into the number of OTHER samples carrying it. Returns None if unparseable."""
+        try:
+            c = int(count_str)
+        except (TypeError, ValueError):
+            return None
+        return max(c - 1, 0)
+
+    def _load_sv_family_counts(self, vcf_path: str) -> dict:
+        """Build a lookup of family recurrence for SVs from a parent-filtered SV VCF.
+
+        SV INFO/COUNT can undercount large SVs when truvari cannot match them across all
+        samples, so take max(COUNT, len(homalt)+len(hetalt)) as the effective family count.
+        Returns dict keyed by (CHROM-without-chr-prefix, POS) -> number of other samples.
+        """
+        if not file_exists(vcf_path):
+            return {}
+        try:
+            import subprocess as _sp
+            result = _sp.run(
+                ["bcftools", "query", "-f",
+                 "%CHROM\t%POS\t%INFO/COUNT\t%INFO/homalt\t%INFO/hetalt\n",
+                 vcf_path],
+                capture_output=True, text=True, timeout=120,
+            )
+            counts = {}
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 2:
+                    continue
+                chrom, pos = parts[0], parts[1]
+                count = parts[2] if len(parts) > 2 else ""
+                homalt = parts[3] if len(parts) > 3 else ""
+                hetalt = parts[4] if len(parts) > 4 else ""
+
+                def _carrier_len(val: str) -> int:
+                    return len(val.split(",")) if val and val != "." else 0
+
+                alt_count = _carrier_len(homalt) + _carrier_len(hetalt)
+                try:
+                    c = int(count)
+                except (TypeError, ValueError):
+                    c = 0
+                effective = max(c, alt_count)
+                key = (chrom[3:] if chrom.startswith("chr") else chrom, pos)
+                counts[key] = max(effective - 1, 0) if effective else None
+            return counts
+        except Exception as e:
+            self.logger.warning(f"Could not load SV family counts from {vcf_path}: {e}")
             return {}
 
     def _parse_small_variants(
@@ -673,10 +736,12 @@ class ReportGenerator:
                         variant["parent_GT"] = pg.get("parent_GT", "")
                         variant["parent_AD"] = pg.get("parent_AD", "")
                         variant["parent_AC"] = pg.get("parent_AC", "")
+                        variant["family_other_count"] = pg.get("family_other_count")
                     else:
                         variant["parent_GT"] = ""
                         variant["parent_AD"] = ""
                         variant["parent_AC"] = ""
+                        variant["family_other_count"] = None
                     variants.append(variant)
         except Exception as e:
             self.logger.error(f"Error parsing small variants file {variant_file}: {e}")
@@ -1079,6 +1144,13 @@ class ReportGenerator:
 
         # Default to father if sex unknown or doesn't match
         return father_id
+
+    def _find_parent_sample_index(self, parent_sample_id: str) -> Optional[int]:
+        """Return the 0-based index of parent_sample_id in self.samples, or None."""
+        for idx, sample in enumerate(self.samples):
+            if sample["sample_id"] == parent_sample_id:
+                return idx
+        return None
 
     def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
         """Determine if parent quality warning should be shown.
@@ -1825,6 +1897,21 @@ class ReportGenerator:
             "downstream_pct": pct_display(fields.get("downstream_het_intact_pct")),
         }
 
+    def _list_loh_bedgraph_chroms(self, bedgraph_path: str, exclude: Optional[str] = None) -> list[str]:
+        """Return the distinct chromosomes present in a LoH bedgraph, in file order."""
+        chroms: list[str] = []
+        seen: set[str] = set()
+        try:
+            with open(bedgraph_path) as fh:
+                for line in fh:
+                    chrom = line.split("\t", 1)[0]
+                    if chrom and chrom != exclude and chrom not in seen:
+                        seen.add(chrom)
+                        chroms.append(chrom)
+        except Exception as e:
+            self.logger.debug(f"Could not list LoH bedgraph chromosomes: {e}")
+        return chroms
+
     def _generate_loh_rainfall_plot(
         self,
         bedgraph_path: str,
@@ -1938,22 +2025,194 @@ class ReportGenerator:
             ax.set_ylabel("% het intact")
             ax.set_ylim(0, 115)
             ax.set_xlim(x_min_mb, x_max_mb)
+
+            # Shade the ±100kb local zoom window so readers can relate it to the local plot
+            if cut_pos is not None:
+                zoom_lo = (cut_pos - 100_000) / 1e6
+                zoom_hi = (cut_pos + 100_000) / 1e6
+                ax.axvspan(zoom_lo, zoom_hi, color="#1565C0", alpha=0.10, linewidth=0, zorder=1)
+
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("LoH across chromosome (100k bins)", fontsize=14)
+            ax.set_title("% of intact parent-heterozygous SNV\n(100kbp bins across chromosome)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
 
             plot_dir = sample_report_dir / "resources" / "plots"
             plot_dir.mkdir(parents=True, exist_ok=True)
-            out_path = plot_dir / f"{sample_report_dir.name.removesuffix('_report')}_loh_rainfall.svg"
+            sample_stem = sample_report_dir.name.removesuffix('_report')
+            out_path = plot_dir / f"{sample_stem}_loh_rainfall_{chrom}.svg"
             fig.savefig(out_path, format="svg", bbox_inches="tight")
             plt.close(fig)
 
             return f"resources/plots/{out_path.name}"
         except Exception as e:
             self.logger.error(f"Error generating LoH rainfall plot: {e}")
+            return None
+
+    def _generate_loh_local_plot(
+        self,
+        joint_vcf: str,
+        joint_vcf_index: Optional[str],
+        chrom: str,
+        cut_pos: int,
+        sample_idx: int,
+        parent_idx: int,
+        loh_data: dict,
+        sample_report_dir: Path,
+        window_bp: int = 100_000,
+        cut_strand: str = "+",
+    ) -> Optional[str]:
+        """
+        Generate a local LoH plot spanning the pipeline's upstream/downstream counting regions.
+        Queries the joint small-variant VCF for parent-het SNPs; y = raw VAF, marker color = depth.
+        Falls back to ±window_bp if the pipeline regions are unavailable or unparseable.
+        Returns the relative path to the saved SVG, or None on failure.
+        """
+        try:
+            import subprocess
+
+            def _parse_region_coords(region_str: str) -> Optional[tuple[int, int]]:
+                """Parse 'chrom:start-end' → (start, end) ints, or None."""
+                try:
+                    _, coords = region_str.split(":", 1)
+                    s, e = coords.replace(",", "").split("-", 1)
+                    return int(s), int(e)
+                except Exception:
+                    return None
+
+            up_region = loh_data.get("upstream_region", "N/A")
+            dn_region = loh_data.get("downstream_region", "N/A")
+            up_coords = _parse_region_coords(up_region) if up_region != "N/A" else None
+            dn_coords = _parse_region_coords(dn_region) if dn_region != "N/A" else None
+
+            if up_coords and dn_coords:
+                x_lo = min(up_coords[0], dn_coords[0])
+                x_hi = max(up_coords[1], dn_coords[1])
+            else:
+                x_lo = max(1, cut_pos - window_bp)
+                x_hi = cut_pos + window_bp
+
+            region = f"{chrom}:{x_lo}-{x_hi}"
+            vcf_arg = joint_vcf
+            if joint_vcf_index and file_exists(joint_vcf_index):
+                vcf_arg = f"{joint_vcf}##idx##{joint_vcf_index}"
+
+            # GT, AD (ref,alt allele depths), DP per sample
+            result = subprocess.run(
+                ["bcftools", "query", "-r", region,
+                 "-f", "%POS[\t%GT\t%AD\t%DP]\n", vcf_arg],
+                capture_output=True, text=True, check=True,
+            )
+
+            def _is_het(gt: str) -> bool:
+                alleles = gt.replace("|", "/").split("/")
+                return len(set(alleles)) > 1 and "." not in alleles
+
+            def _vaf_from_ad(ad: str) -> Optional[float]:
+                try:
+                    counts = [int(x) for x in ad.split(",") if x not in (".", "")]
+                    if len(counts) < 2 or sum(counts) == 0:
+                        return None
+                    return counts[1] / sum(counts)
+                except (ValueError, TypeError):
+                    return None
+
+            snp_positions: list[int] = []
+            snp_vaf: list[float] = []
+            snp_depth: list[float] = []
+
+            fields_per_sample = 3   # GT, AD, DP
+            for line in result.stdout.splitlines():
+                parts = line.strip().split("\t")
+                if len(parts) < 1 + (max(sample_idx, parent_idx) + 1) * fields_per_sample:
+                    continue
+                pos = int(parts[0])
+                p_gt = parts[1 + parent_idx * fields_per_sample]
+                if not _is_het(p_gt):
+                    continue
+
+                s_ad     = parts[2 + sample_idx * fields_per_sample]
+                s_dp_raw = parts[3 + sample_idx * fields_per_sample]
+
+                vaf = _vaf_from_ad(s_ad)
+                if vaf is None:
+                    continue
+
+                try:
+                    depth_val = float(s_dp_raw) if s_dp_raw not in (".", "") else float("nan")
+                except ValueError:
+                    depth_val = float("nan")
+
+                snp_positions.append(pos)
+                snp_vaf.append(vaf)
+                snp_depth.append(depth_val)
+
+            if not snp_positions:
+                self.logger.warning(f"No parent-het SNPs found in local LoH window {region}")
+                return None
+
+            import numpy as np
+            pos_arr   = np.array(snp_positions, dtype=float)
+            vaf_arr   = np.array(snp_vaf,       dtype=float)
+            depth_arr = np.array(snp_depth,      dtype=float)
+
+            valid_depth = depth_arr[~np.isnan(depth_arr)]
+            depth_max = float(valid_depth.max()) if len(valid_depth) else 1.0
+
+            depth_cmap = plt.cm.get_cmap("plasma")
+            depth_norm = plt.Normalize(vmin=0, vmax=depth_max)
+
+            fig, ax = plt.subplots(figsize=(7, 2.2), dpi=150)
+
+            ax.axvline(cut_pos, color="#C62828", linewidth=1.0, linestyle="--", zorder=5)
+            ax.axhline(0.5, color="#888888", linewidth=0.6, linestyle=":", zorder=1)
+
+            sc = ax.scatter(pos_arr, vaf_arr, c=depth_arr, cmap=depth_cmap, norm=depth_norm,
+                            s=6, linewidths=0, zorder=3)
+            cbar = fig.colorbar(sc, ax=ax, orientation="vertical", pad=0.02, shrink=0.85)
+            cbar.set_label("Depth", fontsize=7)
+            cbar.ax.tick_params(labelsize=6)
+
+            ax.set_xlim(x_lo, x_hi)
+            ax.set_ylim(-0.02, 1.02)
+            ax.set_ylabel("VAF", fontsize=8)
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
+            ax.spines["top"].set_visible(False)
+            ax.spines["right"].set_visible(False)
+            ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
+            plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
+            ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
+            ax.set_title("VAF of parent-heterozygous SNVs\n(±100kbp local neighborhood)", fontsize=11, pad=3)
+
+            _lk = [("upstream_het_intact", "?"), ("upstream_het_total", "?"), ("upstream_pct", ""),
+                   ("downstream_het_intact", "?"), ("downstream_het_total", "?"), ("downstream_pct", "")]
+            up_n, up_tot, up_pct, dn_n, dn_tot, dn_pct = (loh_data.get(k, d) for k, d in _lk)
+            if cut_strand == "+":
+                left_label  = f"← upstream  {up_n}/{up_tot} ({up_pct}%)"
+                right_label = f"downstream →  {dn_n}/{dn_tot} ({dn_pct}%)"
+            else:
+                left_label  = f"← downstream  {dn_n}/{dn_tot} ({dn_pct}%)"
+                right_label = f"upstream →  {up_n}/{up_tot} ({up_pct}%)"
+            label_x_off = (x_hi - x_lo) * 0.02
+            ax.text(cut_pos - label_x_off, 0.02, left_label,
+                    transform=ax.get_xaxis_transform(),
+                    va="bottom", ha="right", fontsize=7, color="#444444")
+            ax.text(cut_pos + label_x_off, 0.02, right_label,
+                    transform=ax.get_xaxis_transform(),
+                    va="bottom", ha="left", fontsize=7, color="#444444")
+
+            plot_dir = sample_report_dir / "resources" / "plots"
+            plot_dir.mkdir(parents=True, exist_ok=True)
+            sample_stem = sample_report_dir.name.removesuffix("_report")
+            out_path = plot_dir / f"{sample_stem}_loh_local.svg"
+            fig.savefig(out_path, format="svg", bbox_inches="tight")
+            plt.close(fig)
+
+            return f"resources/plots/{out_path.name}"
+        except Exception as e:
+            self.logger.error(f"Error generating local LoH plot: {e}")
             return None
 
     def _copy_data_files(self, sample_data: dict[str, Any], sample_report_dir: Path) -> dict[str, str]:
@@ -2040,13 +2299,13 @@ class ReportGenerator:
             "extra_info_rows": [
                 {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
                 {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
-                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range: 15000\u201318000"},
+                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range (PacBio HiFi): 9000\u201318000"},
                 {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
                  "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
                 {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
                  "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
                 {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
-                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 30+"},
+                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 22+"},
             ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
@@ -2318,6 +2577,7 @@ class ReportGenerator:
             "deletions": 0,
             "duplications": 0,
             "total_bp": 0,
+            "total_autosome_bp": 0,
         }
 
         if not file_exists(summary_json_path):
@@ -2331,10 +2591,14 @@ class ReportGenerator:
             deletions = 0
             duplications = 0
             total_bp = 0
+            # Total length affected excluding the noisier sex chromosomes
+            total_autosome_bp = 0
 
             # Iterate through chromosomes and count CNV regions
             chromosomes = data.get("chromosomes", {})
-            for _chrom, chrom_data in chromosomes.items():
+            for chrom, chrom_data in chromosomes.items():
+                norm_chrom = chrom[3:] if chrom.lower().startswith("chr") else chrom
+                is_sex_chrom = norm_chrom.upper() in ("X", "Y")
                 bases_per_cn = chrom_data.get("bases_per_copy_number", {})
 
                 # Count deletions (CN < 2) and duplications (CN > 2)
@@ -2343,6 +2607,8 @@ class ReportGenerator:
                     if cn != 2 and bp_count > 0:  # Non-diploid regions
                         total_calls += 1
                         total_bp += bp_count
+                        if not is_sex_chrom:
+                            total_autosome_bp += bp_count
 
                         if cn < 2:
                             deletions += 1
@@ -2354,6 +2620,7 @@ class ReportGenerator:
                 "deletions": deletions,
                 "duplications": duplications,
                 "total_bp": total_bp,
+                "total_autosome_bp": total_autosome_bp,
             }
 
         except Exception as e:
@@ -2437,12 +2704,15 @@ class ReportGenerator:
         seen: dict[str, int] = {}
         display_names: list[str] = []
         for name in raw_names:
-            expanded = self._expand_msa_seq_name(name)
-            if name_counts[name] > 1:
-                seen[name] = seen.get(name, 0) + 1
-                display_names.append(f"{expanded} [{seen[name]}]")
+            if name == "HDR_expected":
+                display_names.append("expected outcome")
             else:
-                display_names.append(expanded)
+                expanded = self._expand_msa_seq_name(name)
+                if name_counts[name] > 1:
+                    seen[name] = seen.get(name, 0) + 1
+                    display_names.append(f"{expanded} [{seen[name]}]")
+                else:
+                    display_names.append(expanded)
 
         # Concatenate all blocks into full-length sequences
         seqs: list[list[str]] = [[] for _ in range(n_seqs)]
@@ -2455,6 +2725,46 @@ class ReportGenerator:
         for i in range(n_seqs):
             if len(seqs[i]) < aln_len:
                 seqs[i].extend(["-"] * (aln_len - len(seqs[i])))
+
+        # --- HDR extent ---
+        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
+        hdr_start = hdr_end = None
+        hdr_non_gap_cols: list[int] = []
+        if hdr_idx is not None:
+            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
+            if hdr_non_gap_cols:
+                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
+
+        # --- Trim flanking context if no mismatches or non-HDR interior gaps in 100bp window ---
+        trim_start, trim_end = 0, aln_len - 1
+        if hdr_idx is not None and hdr_start is not None and hdr_end is not None:
+            non_hdr = [i for i in range(n_seqs) if i != hdr_idx]
+            # Pre-compute interior gap cols for non-HDR sequences (on full alignment)
+            non_hdr_int_gaps: set[int] = set()
+            for i in non_hdr:
+                ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
+                if len(ng) >= 2:
+                    first, last = ng[0], ng[-1]
+                    for col in range(first, last + 1):
+                        if seqs[i][col] == "-":
+                            non_hdr_int_gaps.add(col)
+            check_cols = (
+                list(range(max(0, hdr_start - 100), hdr_start)) +
+                list(range(hdr_end + 1, min(aln_len, hdr_end + 101)))
+            )
+            has_flank_issue = any(
+                c in non_hdr_int_gaps or
+                len({seqs[i][c] for i in non_hdr if seqs[i][c] != "-"}) > 1
+                for c in check_cols
+            )
+            if not has_flank_issue:
+                trim_start, trim_end = hdr_start, hdr_end
+
+        if trim_start > 0 or trim_end < aln_len - 1:
+            seqs = [s[trim_start:trim_end + 1] for s in seqs]
+            hdr_non_gap_cols = [c - trim_start for c in hdr_non_gap_cols
+                                if trim_start <= c <= trim_end]
+            aln_len = trim_end - trim_start + 1
 
         # --- Disagreement columns ---
         disagree_seqs: list[set[int]] = []
@@ -2474,25 +2784,14 @@ class ReportGenerator:
                 else:
                     disagree_seqs.append(set(non_gap_idx))
 
-        any_disagree = [bool(disagree_seqs[col]) for col in range(aln_len)]
-
-        # --- HDR extent and gRNA column ---
-        hdr_idx = next((i for i, n in enumerate(raw_names) if n == "HDR_expected"), None)
-        hdr_start = hdr_end = None
-        hdr_non_gap_cols: list[int] = []
-        if hdr_idx is not None:
-            hdr_non_gap_cols = [col for col in range(aln_len) if seqs[hdr_idx][col] != "-"]
-            if hdr_non_gap_cols:
-                hdr_start, hdr_end = hdr_non_gap_cols[0], hdr_non_gap_cols[-1]
-
         # gRNA cut column = first alignment column after left_ha_len non-gap HDR positions
         grna_aln_col: int | None = None
         if left_ha_len is not None and hdr_non_gap_cols:
             idx = min(left_ha_len, len(hdr_non_gap_cols) - 1)
             grna_aln_col = hdr_non_gap_cols[idx]
 
-        # Interior gap columns: within any sequence's first..last non-gap span but char is '-'
-        interior_gap_cols: set[int] = set()
+        # Interior gap columns per sequence: within first..last non-gap span but char is '-'
+        interior_gap_by_seq: list[set[int]] = [set() for _ in range(n_seqs)]
         for i in range(n_seqs):
             ng = [c for c in range(aln_len) if seqs[i][c] != "-"]
             if len(ng) < 2:
@@ -2500,29 +2799,36 @@ class ReportGenerator:
             first, last = ng[0], ng[-1]
             for col in range(first, last + 1):
                 if seqs[i][col] == "-":
-                    interior_gap_cols.add(col)
+                    interior_gap_by_seq[i].add(col)
+        interior_gap_cols: set[int] = set().union(*interior_gap_by_seq) if n_seqs > 0 else set()
 
-        # --- HTML helper: render one sequence row with diff spans ---
+        # --- HTML helper: render one sequence row with diff/gap spans ---
         def seq_spans(seq: list[str], row_idx: int) -> str:
             html_parts: list[str] = []
             run_chars = ""
-            run_d: bool | None = None
+            run_cls: str | None = None
+
+            def flush() -> None:
+                nonlocal run_chars, run_cls
+                if run_chars:
+                    esc = html_module.escape(run_chars)
+                    if run_cls:
+                        html_parts.append(f'<span class="{run_cls}">{esc}</span>')
+                    else:
+                        html_parts.append(esc)
+                    run_chars = ""
+                    run_cls = None
+
             for col in range(aln_len):
                 char = seq[col]
-                d = row_idx in disagree_seqs[col]
-                if run_d is None:
-                    run_d = d
-                    run_chars = char
-                elif d == run_d:
-                    run_chars += char
-                else:
-                    esc = html_module.escape(run_chars)
-                    html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
-                    run_chars = char
-                    run_d = d
-            if run_chars:
-                esc = html_module.escape(run_chars)
-                html_parts.append(f'<span class="msa-diff">{esc}</span>' if run_d else esc)
+                is_diff = row_idx in disagree_seqs[col]
+                is_gap = col in interior_gap_by_seq[row_idx]
+                cls = "msa-diff" if is_diff else ("msa-int-gap" if is_gap else None)
+                if cls != run_cls:
+                    flush()
+                    run_cls = cls
+                run_chars += char
+            flush()
             return "".join(html_parts)
 
         # --- Build SVG overview ---
@@ -2552,9 +2858,9 @@ class ReportGenerator:
             f' preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">',
             f'<rect width="{aln_len}" height="{vb_h}" fill="#f0f0f0"/>',
         ]
-        # Interior gap columns — faint blue
+        # Interior gap columns — blue
         svg_parts += _svg_runs(lambda c: c in interior_gap_cols, "#deeefe")
-        # Mismatch columns — solid red
+        # Mismatch columns — solid red (drawn on top of gaps)
         svg_parts += _svg_runs(lambda c: bool(disagree_seqs[c]), "#c0392b")
         # Tick lines at every 100 alignment columns
         for col in range(0, aln_len, 100):
@@ -2720,7 +3026,6 @@ class ReportGenerator:
                 "off_target_hits": 0,
                 "off_target_variants": [],
                 "concerning_off_target_hits": 0,
-                "off_target_count_filtered": 0,
                 "integration_stats": {},
                 "edit_genbank_path": edit_genbank,
                 "parent_genbank_path": parent_genbank,
@@ -2739,6 +3044,7 @@ class ReportGenerator:
             loh_bedgraph = self._get_output("humanwgs_family.loh_chrom_bedgraph", sample_idx)
             edit_chrom = first_edit_target.get("chr")
             edit_cut_pos = first_edit_target.get("start")
+            edit_cut_strand = self._safe_get_output("humanwgs_family.predicted_cut_strand", sample_idx) or "+"
             if loh_bedgraph and file_exists(loh_bedgraph) and edit_chrom:
                 rainfall_rel = self._generate_loh_rainfall_plot(
                     loh_bedgraph, edit_chrom, edit_cut_pos, sample_report_dir,
@@ -2746,6 +3052,36 @@ class ReportGenerator:
                 )
                 if loh_data and rainfall_rel:
                     loh_data["rainfall_plot"] = rainfall_rel
+
+                other_chroms = self._list_loh_bedgraph_chroms(loh_bedgraph, exclude=edit_chrom)
+                all_chrom_plots = []
+                for other_chrom in other_chroms:
+                    other_rel = self._generate_loh_rainfall_plot(
+                        loh_bedgraph, other_chrom, None, sample_report_dir,
+                        mosdepth_bed=sample_data.get("mosdepth_region_bed", ""),
+                    )
+                    if other_rel:
+                        all_chrom_plots.append({"chrom": other_chrom, "plot": other_rel})
+                if all_chrom_plots:
+                    loh_data["all_chrom_plots"] = all_chrom_plots
+
+            # Generate per-SNP local LoH plot from joint VCF if available
+            joint_vcf = self._get_output("humanwgs_family.joint_small_variants_vcf", -1)
+            joint_vcf_idx = self._get_output("humanwgs_family.joint_small_variants_vcf_index", -1)
+            parent_sample_id = self._find_parent_sample_id(sample_data)
+            parent_idx_for_loh = (
+                self._find_parent_sample_index(parent_sample_id)
+                if parent_sample_id else None
+            )
+            if (joint_vcf and file_exists(joint_vcf) and edit_chrom and edit_cut_pos is not None
+                    and parent_idx_for_loh is not None):
+                local_rel = self._generate_loh_local_plot(
+                    joint_vcf, joint_vcf_idx, edit_chrom, edit_cut_pos,
+                    sample_idx, parent_idx_for_loh, loh_data, sample_report_dir,
+                    cut_strand=edit_cut_strand,
+                )
+                if local_rel:
+                    loh_data["local_plot"] = local_rel
         context["loh_data"] = loh_data
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
@@ -2791,7 +3127,7 @@ class ReportGenerator:
         Analyze read-level CRISPR integration from edit_qc_wide_faithful TSV.
 
         Categorizes reads into:
-        1. Faithful integration: left_HA + payload + right_HA with HDR template
+        1. Faithful integration: left_HA + payload + right_HA with HDR donor template
         2. Failed integration: left_HA + right_HA + WT_template (no payload)
         3. Misintegration: partial/multiple occurrences of parts
         4. Insufficient evidence: parts too close to read ends
@@ -3216,7 +3552,6 @@ class ReportGenerator:
         off_target_variants = []
         off_target_sites_checked = 0
         offtarget_sites = []
-        off_target_count_filtered = 0
 
         # Parse on-target site from GuideScan CSV if available
         ontarget_site = None
@@ -3239,7 +3574,7 @@ class ReportGenerator:
                     sample_data["offtarget_sites_bed"] = f"data/offtarget/{sample_data['sample_id']}-offtarget-sites.bed"
 
                 # Search for variants in off-target regions (parent-filtered only)
-                off_target_variants, off_target_sites_checked, offtarget_sites, off_target_count_filtered = (
+                off_target_variants, off_target_sites_checked, offtarget_sites = (
                     self._search_off_target_variants(sample_data)
                 )
 
@@ -3280,7 +3615,6 @@ class ReportGenerator:
             "off_target_hits": len(off_target_variants),
             "concerning_off_target_hits": concerning_off_target_count,
             "off_target_variants": off_target_variants,
-            "off_target_count_filtered": off_target_count_filtered,
             "offtarget_sites": offtarget_sites,
             "integration_stats": integration_stats,
         }
@@ -3481,106 +3815,102 @@ class ReportGenerator:
             self.logger.error(f"Error writing adjusted off-target BED file: {e}")
 
     def _check_p53_pathway(self, sample_data: dict[str, Any]) -> dict[str, Any]:
-        """Check P53 pathway gene integrity using parent-filtered VCFs and CNV bedgraph.
+        """Check P53 pathway gene integrity using variant report data and CNV calls.
+
+        Variants shown are the same subset already displayed in variant-report.html,
+        filtered to those overlapping each pathway gene.
 
         Returns a dict with overall status, per-gene results, and a has_findings flag.
         """
-        cnv_bedgraph = sample_data.get("cnv_bedgraph")
-        all_cnv_calls = self._parse_cnv_calls(cnv_bedgraph) if cnv_bedgraph else []
+        all_cnv_calls = sample_data.get("cnv_calls") or []
+
+        # Use the same already-loaded, already-filtered data as the variant report.
+        all_small = sample_data.get("small_variants", [])
+        all_sv = sample_data.get("structural_variants", [])
 
         # Status levels: 0=PASS, 1=CAUTION, 2=FAIL
         overall_level = 0
 
         gene_results = []
 
-        # Index each VCF once, then query all genes (avoids 12 index creations)
-        from contextlib import ExitStack
+        for gene in P53_PATHWAY_GENES:
+            symbol = gene["symbol"]
+            chrom = gene["chrom"]
+            start = gene["start"]
+            end = gene["end"]
 
-        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
-        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+            # Small variants: filter by SYMBOL, normalize field names for template
+            small_variants = [
+                {
+                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_small if v.get("SYMBOL") == symbol
+            ]
 
-        with ExitStack() as stack:
-            small_idx = None
-            if file_exists(small_vcf):
-                small_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(small_vcf))
-            sv_idx = None
-            if file_exists(sv_vcf):
-                sv_idx = stack.enter_context(BcftoolsHelper.indexed_vcf(sv_vcf))
+            # SVs: filter by gene name (AnnotSV Gene_name field, "/" delimited)
+            sv_variants = [
+                {
+                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
+                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_sv if symbol in v.get("Gene_name", "").split("/")
+            ]
 
-            for gene in P53_PATHWAY_GENES:
-                symbol = gene["symbol"]
-                chrom = gene["chrom"]
-                start = gene["start"]
-                end = gene["end"]
+            # CNV overlaps for this gene (Sawfish bedgraph, already parsed)
+            cnv_overlaps = [
+                c for c in all_cnv_calls
+                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
+            ]
 
-                # Small variants (VAF >= 0.15), then count-filter
-                raw_small = self._search_variants_in_region(
-                    sample_data, "parent_filtered_small_variant_vcf", chrom, start, end,
-                    _indexed_vcf=small_idx,
-                )
-                raw_small = [v for v in raw_small if _vaf_float(v.get("vaf")) >= 0.15]
-                small_variants, small_count_filtered = self._apply_count_filter(raw_small)
+            gene_level = 0  # per-gene status level
 
-                # SV variants, then count-filter
-                raw_sv = self._search_variants_in_region(
-                    sample_data, "parent_filtered_sv_vcf", chrom, start, end,
-                    _indexed_vcf=sv_idx,
-                )
-                sv_variants, sv_count_filtered = self._apply_count_filter(raw_sv)
+            # Evaluate FAIL conditions
+            if symbol == "TP53":
+                for c in cnv_overlaps:
+                    if c["copy_number"] == 0:
+                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
+                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
+            if symbol in ("MDM2", "MDM4"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] > 8:
+                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
+                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: gain
+            if symbol in ("ATM", "CDKN2A", "CHEK2"):
+                for c in cnv_overlaps:
+                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
+                        gene_level = max(gene_level, 1)  # CAUTION: deletion
 
-                # CNV overlaps for this gene
-                cnv_overlaps = [
-                    c for c in all_cnv_calls
-                    if c["chrom"] == chrom and c["start"] < end and c["end"] > start
-                ]
+            # CAUTION conditions for small variants / SVs apply to all genes
+            if small_variants:
+                gene_level = max(gene_level, 1)
+            if sv_variants:
+                gene_level = max(gene_level, 1)
 
-                gene_level = 0  # per-gene status level
+            overall_level = max(overall_level, gene_level)
 
-                # Evaluate FAIL conditions
-                if symbol == "TP53":
-                    for c in cnv_overlaps:
-                        if c["copy_number"] == 0:
-                            gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
-                        elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
-                if symbol in ("MDM2", "MDM4"):
-                    for c in cnv_overlaps:
-                        if c["copy_number"] > 8:
-                            gene_level = max(gene_level, 2)  # FAIL: high-level amplification
-                        elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: gain
-                if symbol in ("ATM", "CDKN2A", "CHEK2"):
-                    for c in cnv_overlaps:
-                        if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                            gene_level = max(gene_level, 1)  # CAUTION: deletion
+            level_map = {0: "pass", 1: "caution", 2: "fail"}
+            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
 
-                # CAUTION conditions for small variants / SVs apply to all genes
-                if small_variants:
-                    gene_level = max(gene_level, 1)
-                if sv_variants:
-                    gene_level = max(gene_level, 1)
-
-                overall_level = max(overall_level, gene_level)
-
-                level_map = {0: "pass", 1: "caution", 2: "fail"}
-                status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-                gene_results.append({
-                    "symbol": symbol,
-                    "chrom": chrom,
-                    "start": start,
-                    "end": end,
-                    "role": gene["role"],
-                    "flag_amplification": gene["flag_amplification"],
-                    "flag_deletion": gene["flag_deletion"],
-                    "small_variants": small_variants,
-                    "sv_variants": sv_variants,
-                    "small_count_filtered": small_count_filtered,
-                    "sv_count_filtered": sv_count_filtered,
-                    "cnv_overlaps": cnv_overlaps,
-                    "status": level_map[gene_level],
-                    "status_class": status_class_map[gene_level],
-                })
+            gene_results.append({
+                "symbol": symbol,
+                "chrom": chrom,
+                "start": start,
+                "end": end,
+                "role": gene["role"],
+                "flag_amplification": gene["flag_amplification"],
+                "flag_deletion": gene["flag_deletion"],
+                "small_variants": small_variants,
+                "sv_variants": sv_variants,
+                "cnv_overlaps": cnv_overlaps,
+                "status": level_map[gene_level],
+                "status_class": status_class_map[gene_level],
+            })
 
         status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
         status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
@@ -3596,8 +3926,9 @@ class ReportGenerator:
     def _load_tp53_db(self) -> dict[str, Any]:
         """Load precomputed TP53 flaggable mutations from tp53_flaggable.csv.gz.
 
-        Generated by prepare_tp53_db.py: entries passing >= 3 LoF criteria, with
-        validated polymorphisms pre-excluded. Includes a criteria_met column.
+        Generated by prepare_tp53_db.py: entries passing >= 1 experimental or
+        computational LoF criterion, with validated polymorphisms pre-excluded.
+        Includes a criteria_met column.
 
         Returns dict with keys:
           'available': bool — True if DB was found and loaded
@@ -3752,7 +4083,6 @@ class ReportGenerator:
                 "all_variants": [],
                 "has_findings": False,
                 "tsv_available": False,
-                "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
                 "gnomad_af_threshold": gnomad_threshold,
                 "gene_config": gene_config,
             }
@@ -3796,15 +4126,65 @@ class ReportGenerator:
             if classification["exp_lof"] or classification["comp_lof"]:
                 flagged_variants.append({**v, **classification})
 
+        # Pathway gene integrity (uses the same variant/CNV data as the variant report)
+        pathway_gene_results = []
+        all_small = sample_data.get("small_variants", [])
+        all_sv = sample_data.get("structural_variants", [])
+        all_cnv = sample_data.get("cnv_calls") or []
+        level_map = {0: "pass", 1: "caution", 2: "fail"}
+        status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+
+        for pg in gene_config.get("functional_partner_genes", []):
+            pg_symbol = pg["symbol"]
+            pg_chrom = pg["chrom"]
+            pg_start = pg["start"]
+            pg_end = pg["end"]
+
+            pg_small = [
+                {
+                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_small if v.get("SYMBOL") == pg_symbol
+            ]
+            pg_sv = [
+                {
+                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
+                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
+                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+                }
+                for v in all_sv if pg_symbol in v.get("Gene_name", "").split("/")
+            ]
+            pg_cnv = [
+                c for c in all_cnv
+                if c["chrom"] == pg_chrom and c["start"] < pg_end and c["end"] > pg_start
+            ]
+
+            pg_level = 1 if (pg_small or pg_sv or pg_cnv) else 0
+            pathway_gene_results.append({
+                "symbol": pg_symbol,
+                "chrom": pg_chrom,
+                "start": pg_start,
+                "end": pg_end,
+                "role": pg.get("note", ""),
+                "small_variants": pg_small,
+                "sv_variants": pg_sv,
+                "cnv_overlaps": pg_cnv,
+                "status": level_map[pg_level],
+                "status_class": status_class_map[pg_level],
+            })
+
         return {
             "symbol": symbol,
             "flagged_variants": flagged_variants,
             "all_variants": all_variants,
             "has_findings": len(flagged_variants) > 0,
             "tsv_available": True,
-            "missing_annotations": BCOR_MISSING_ANNOTATION_NOTES,
             "gnomad_af_threshold": gnomad_threshold,
             "gene_config": gene_config,
+            "pathway_gene_results": pathway_gene_results,
         }
 
     def generate_lof_report(
@@ -3981,32 +4361,10 @@ class ReportGenerator:
                 cut_site = variant["nearest_cut_site"]
                 variant["ot_distance"] = abs(var_pos - cut_site)
 
-        # Filter out variants called in too many family samples (likely common, not de novo).
-        # Re-tally per-site counts after filtering so the site table is consistent.
-        all_variants, count_filtered = self._apply_count_filter(all_variants)
-        if count_filtered:
-            # Reset and recount per-site after filtering
-            for site in offtarget_sites:
-                site["small_variant_count"] = 0
-                site["sv_count"] = 0
-            for variant in all_variants:
-                nearest_cut = variant.get("nearest_cut_site")
-                if nearest_cut is None:
-                    continue
-                var_chrom = variant.get("chrom", "")
-                is_sv = variant.get("type") in {"INS", "DEL", "DUP", "INV", "BND"}
-                for site in sites_by_chrom.get(var_chrom, []):
-                    if site["cut_site"] == nearest_cut:
-                        if is_sv:
-                            site["sv_count"] += 1
-                        else:
-                            site["small_variant_count"] += 1
-                        break
-
         # Mark variants that appear in concerning variant lists
         all_variants = self._mark_concerning_variants(all_variants, sample_data)
 
-        return all_variants, len(offtarget_sites), offtarget_sites, count_filtered
+        return all_variants, len(offtarget_sites), offtarget_sites
 
     def _mark_concerning_variants(
         self, variants: list[dict[str, Any]], sample_data: dict[str, Any]
@@ -4050,7 +4408,7 @@ class ReportGenerator:
 
             chrom, pos, _, ref, alt, _, _, info, format_field, sample_field = fields[:10]
 
-            genotype, depth, vaf, _gq = self._parse_variant_format(format_field, sample_field)
+            genotype, depth, vaf, gq = self._parse_variant_format(format_field, sample_field)
 
             length, var_type = self._calculate_variant_length_and_type(ref, alt, info)
 
@@ -4089,29 +4447,16 @@ class ReportGenerator:
                     "genotype": genotype,
                     "depth": depth,
                     "vaf": vaf,
+                    "gq": gq,
                     "count": info_count,
+                    # Number of OTHER family/cohort samples carrying this variant (excludes
+                    # this sample). A proxy for sibling recurrence: per-sample carrier identity
+                    # is unavailable for small variants, so the family-wide COUNT is used.
+                    "family_other_count": max((info_count or 1) - 1, 0),
                     "is_concerning": False,  # Will be set by _mark_concerning_variants
                 }
             )
         return variants
-
-    def _apply_count_filter(
-        self, variants: list[dict[str, Any]]
-    ) -> tuple[list[dict[str, Any]], int]:
-        """Filter variants called in too many family samples (likely common, not de novo).
-
-        Removes variants where INFO/COUNT > 4 AND INFO/COUNT > 30% of total family sample count.
-        Returns (kept_variants, n_filtered).
-        """
-        sample_count = len(self.samples)
-        kept, n_filtered = [], 0
-        for v in variants:
-            c = v.get("count")
-            if c is not None and c > 4 and c > sample_count * 0.3:
-                n_filtered += 1
-            else:
-                kept.append(v)
-        return kept, n_filtered
 
     def generate_summary_report(
         self,
@@ -4303,37 +4648,45 @@ class ReportGenerator:
 
         cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
 
-        # Find parent and calculate overlap coverage
+        # Find parent
         parent_sample_id = self._find_parent_sample_id(sample_data)
-        parent_cnv_calls = []
-
+        parent_cnv_calls: list[dict[str, Any]] = []
         if parent_sample_id:
-            # Find parent sample index
             parent_idx = None
             for idx, sample in enumerate(self.samples):
                 if sample["sample_id"] == parent_sample_id:
                     parent_idx = idx
                     break
-
             if parent_idx is not None:
-                # Get parent CNV bedgraph
                 parent_cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
                 if parent_cnv_bedgraph:
                     parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
 
-        # Calculate parent coverage and copy number for each CNV call
+        # Parse annotation sources
+        phased_sv_vcf = sample_data.get("phased_sv_vcf")
+        tertiary_vcf = self._rewrite_path(self._safe_get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)) or None
+        cnvpytor_tsv = sample_data.get("cnvpytor_calls_tsv")
+
+        phased_svs = parse_phased_sv_vcf(phased_sv_vcf) if phased_sv_vcf else []
+        tertiary_genes = parse_tertiary_sv_vcf_genes(tertiary_vcf) if tertiary_vcf else []
+        cnvpytor_calls_parsed = parse_cnvpytor_calls(cnvpytor_tsv) if cnvpytor_tsv else []
+        annotsv_tsv = sample_data.get("sv_annotated_tsv")
+        annotsv_genes = parse_annotsv_genes(annotsv_tsv) if annotsv_tsv else []
+
+        # GFF3 gene index — parsed once and cached on the instance
+        if not hasattr(self, "_gff3_gene_index"):
+            self._gff3_gene_index = parse_gff3_protein_coding_genes(ENSEMBL_GFF3)
+
+        # Annotate: adds bp_evidence, genes, cnvpytor_match, inherited, parent_coverage
+        cnv_calls = annotate_cnv_calls(
+            cnv_calls, phased_svs, tertiary_genes, cnvpytor_calls_parsed, parent_cnv_calls,
+            annotsv_records=annotsv_genes,
+            gff3_gene_index=self._gff3_gene_index,
+        )
+
+        # Add difficult-mapping flag
         difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
-            parent_coverage, parent_cn = self._calculate_overlap_coverage(call, parent_cnv_calls)
-            call["parent_coverage"] = parent_coverage
-            call["parent_copy_number"] = parent_cn
-            # Parent match: same CN and >80% overlap with a parent CNV
-            call["parent_match"] = (
-                parent_cn is not None
-                and parent_cn == call["copy_number"]
-                and parent_coverage >= 80.0
-            )
-            # Difficult mapping: check midpoint of CNV region
             midpoint = (call["start"] + call["end"]) // 2
             call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
 
@@ -4348,7 +4701,7 @@ class ReportGenerator:
                 {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
                 {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
                 {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
-                {"label": "Total Length Affected", "value": f"{cnv_summary.get('total_bp', 0):,} bp"},
+                {"label": "Total Autosome Length Affected", "value": f"{cnv_summary.get('total_autosome_bp', 0):,} bp"},
             ]
 
         context = self._base_context(sample_data, "cnv")
@@ -4461,10 +4814,18 @@ class ReportGenerator:
                     sample_idx=sample_idx,
                     mosdepth_bed=mosdepth_bed,
                 )
+                sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+                sv_family_counts = self._load_sv_family_counts(sv_vcf) if sv_vcf else {}
                 for variant in sample_data["structural_variants"]:
                     annotsv_id = variant.get("AnnotSV_ID", "")
                     if annotsv_id in ccg_data:
                         variant["ccg_details"] = ccg_data[annotsv_id]
+                    sv_chrom = variant.get("SV_chrom", "")
+                    sv_key = (
+                        sv_chrom[3:] if sv_chrom.startswith("chr") else sv_chrom,
+                        str(variant.get("SV_start", "")),
+                    )
+                    variant["family_other_count"] = sv_family_counts.get(sv_key)
                 sample_data.update(self._calculate_parent_filtering_stats(sample_data))
 
             # Pre-populate data needed for complete IGV notable regions so

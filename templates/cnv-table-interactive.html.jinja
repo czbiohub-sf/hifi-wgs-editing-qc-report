@@ -1,5 +1,5 @@
 {# Interactive controls for the CNV calls table: sortable columns, row filters, column show/hide.
-   Requires: <table id="cnv-table"> with data-parent-match="true|false" and
+   Requires: <table id="cnv-table"> with data-inherited="true|false" and
    data-difficult-mapping="true|false" on each <tr> in <tbody>.
    Progressively enhanced — table remains fully readable without JS. #}
 {% include 'table-interactive-shared.html.jinja' %}
@@ -11,13 +11,13 @@
 </style>
 <script>
 (function () {
-	var showParentMatch = false, showDifficult = false;
+	var showInherited = false, showDifficult = false;
 	initInteractiveTable('cnv-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
-			'Show >80% parent match',
-			'Show CNVs where the parent has the same copy number with \u226580% overlap (likely inherited)',
-			showParentMatch,
-			function (v) { showParentMatch = v; }
+			'Show inherited CNVs',
+			'Show CNVs where the parent has a same-direction CNV with ≥50% overlap (likely inherited from parent cell line)',
+			showInherited,
+			function (v) { showInherited = v; }
 		));
 		ctrl.appendChild(addFilter(
 			'Show difficult regions',
@@ -26,9 +26,9 @@
 			function (v) { showDifficult = v; }
 		));
 		return function (row) {
-			var isParentMatch = row.getAttribute('data-parent-match') === 'true';
-			var isDifficult   = row.getAttribute('data-difficult-mapping') === 'true';
-			return (!isParentMatch || showParentMatch) && (!isDifficult || showDifficult);
+			var isInherited = row.getAttribute('data-inherited') === 'true';
+			var isDifficult = row.getAttribute('data-difficult-mapping') === 'true';
+			return (!isInherited || showInherited) && (!isDifficult || showDifficult);
 		};
 	});
 }());

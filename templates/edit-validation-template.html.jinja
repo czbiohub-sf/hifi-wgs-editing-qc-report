@@ -44,7 +44,6 @@
 			text-align: left;
 		}
 		.msa-hdr-name {
-			font-weight: bold;
 			background: #ddeeff;
 		}
 		.msa-child-name {
@@ -74,8 +73,17 @@
 			background: #ffe066;
 			border-radius: 2px;
 		}
+		.msa-int-gap {
+			background: #f0f6ff;
+			border-radius: 2px;
+		}
 		.msa-diff-legend {
 			background: #ffe066;
+			border-radius: 2px;
+			padding: 0 3px;
+		}
+		.msa-gap-legend {
+			background: #deeefe;
 			border-radius: 2px;
 			padding: 0 3px;
 		}
@@ -182,8 +190,8 @@
 			</table>
 			<details style="margin-top:8px"><summary>Category definitions</summary>
 			<ul>
-				<li><strong>Faithful Edit:</strong> HDR template match; single copy homology arms and payload present in correct order (≥97.5% coverage)</li>
-				<li><strong>No Edit:</strong> WT template match; evidence of single left and right homology arms but no payload</li>
+				<li><strong>Faithful Edit:</strong> HDR donor template match; single copy homology arms and payload present in correct order (≥97.5% coverage)</li>
+				<li><strong>No Edit:</strong> WT sequence match; evidence of single left and right homology arms but no payload</li>
 				<li><strong>Misintegration:</strong> Partial, multiple, missing, or misarrangement of homology arms and payload</li>
 				<li><strong>Inconclusive:</strong> Read only partially covers edit sequence, cannot infer outcome</li>
 			</ul>
@@ -194,9 +202,20 @@
 		{% if loh_data %}
 		<div class="tile" id="tile-loh-check">
 			<h3 id="loh-check">Loss-of-Heterozygosity Check</h3>
+			<details><summary>Show analysis detail</summary>
+				<p>LOH is assessed by tracking heterozygous SNV sites inherited from the parent cell line and checking whether they are retained in the edited line.</p>
+				<p><strong>Local VAF plot (±100kb)</strong>: Each point is an individual parent-heterozygous SNV site near the edit locus, plotted by its allele frequency in the edited line. A value of 0.5 indicates balanced heterozygosity; deviation toward 0 or 1 indicates allele loss at that site.</p>
+				<p><strong>Chromosome rainfall plot</strong>: Each point shows the fraction of parent het SNVs retained ("% het intact") in a 100 kbp bin across the edit chromosome. 100% means all parent het sites in that bin were confirmed in the edited line; drops indicate bins where parent het SNVs could not be matched, consistent with LOH in that region.</p>
+				<p>Pass/fail calls use ±100kb upstream and downstream windows flanking the edit site. Thresholds: ratio ≥ 0.5 = INTACT; ratio &lt; 0.5 = POSSIBLE LOH.</p>
+			</details>
+			{% if loh_data.local_plot %}
+			<div style="margin-bottom: 4px;">
+				<img src="{{ loh_data.local_plot }}" alt="LoH local ±100kb plot" style="max-width: 100%; width: 700px;">
+			</div>
+			{% else %}
 			<table>
 				<tr>
-					<th>(100kb neighborhood)</th>
+					<th>(±100kb neighborhood)</th>
 					<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}</p></th>
 					<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}</p></th>
 				</tr>
@@ -211,10 +230,21 @@
 					<td>{{ loh_data.downstream_pct }}%</td>
 				</tr>
 			</table>
+			{% endif %}
 			{% if loh_data.rainfall_plot %}
-			<div style="margin-top: 12px;">
+			<div>
 				<img src="{{ loh_data.rainfall_plot }}" alt="LoH rainfall plot" style="max-width: 100%; width: 700px;">
 			</div>
+			{% endif %}
+			{% if loh_data.all_chrom_plots %}
+			<details>
+				<summary>Show all chromosomes</summary>
+				{% for entry in loh_data.all_chrom_plots %}
+				<div>
+					<img src="{{ entry.plot }}" alt="LoH rainfall plot ({{ entry.chrom }})" style="max-width: 100%; width: 700px;">
+				</div>
+				{% endfor %}
+			</details>
 			{% endif %}
 		</div>{# /tile-loh-check #}
 		{% endif %}
@@ -267,7 +297,12 @@
 		<div class="tile-grid">
 		<div class="tile tile-wide" id="tile-consensus-msa">
 			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Highlighted</span> positions indicate disagreement between non-gap sequences. The overview strip below shows mismatch positions in <span style="color:#c0392b">red</span> and indels in <span style="background-color:#deeefe">blue.</span></p>
+			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class="msa-diff-legend">Yellow</span> positions indicate disagreement between sequences; <span class="msa-gap-legend">blue</span> positions indicate internal gaps (indels) within a sequence. The overview strip shows the same: mismatches in <span style="color:#c0392b">red</span>, indels in <span class="msa-gap-legend">blue</span>.</p>
+			<details><summary>Show analysis detail</summary>
+				<p>Each row is one consensus allele assembled from the edit-locus reads, labeled <code>{sample}_{category} {group}{haplotype} ({reads})</code> — e.g. <code>HDR 1A</code>. The <code>expected outcome</code> row is the designed HDR template (left HA + payload + right HA). <span class="msa-child-name" style="padding:0 3px">Highlighted</span> rows are the edited sample; the remaining shaded rows are the parent cell line — in normal conditions the parent appears as <strong>WT</strong>, and for a knock-in edit it carries a gap across the inserted payload region, since the parent lacks the insertion.</p>
+				<p><strong>Category</strong> classifies the allele's edit-part architecture: <strong>HDR</strong> (left HA + payload + right HA in donor order), <strong>WT</strong> (left HA + right HA, no payload), <strong>mis</strong> (misintegration: parts in the wrong order, count, or direction — e.g. payload inserted backwards or multi-insertion). Partial signatures (an incomplete observation of the site) are omitted.</p>
+				<p><strong>Group number</strong> groups reads by their part-hit signature — which parts are present, their sequence direction, and the gap sizes between them — so two alleles with different architectures get different numbers (e.g. <code>mis 1</code> and <code>mis 2</code> are two distinct misintegration events). The <strong>haplotype letter</strong> (A, B, …) splits a single architecture further by alleles at variable SNV/indel columns, so <code>HDR 1A</code> and <code>HDR 1B</code> are the same integration but differ at one or more variant positions (e.g. the two edited chromosomes); a group with one haplotype carries no letter. The trailing number is the count of reads supporting that consensus.</p>
+			</details>
 			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
@@ -280,10 +315,10 @@
 	  <div class="tile" id="tile-off-target-summary">
 		<h3>Off-Target Activity Summary</h3>
 		<details><summary>Show analysis detail</summary>
-			<p>Off-target sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
+			<p>Off-target binding sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
 			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
-			Variants called in more than 30% of family samples (and in more than 4 samples) are further excluded as likely common background variants.
-			<em>De novo variants in proximity to off-target sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
+			The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry each variant (a proxy for sibling recurrence); high recurrence suggests common background rather than editing-attributable activity.
+			<em>De novo variants in proximity to predicted off-target binding sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em></p>
 		</details>
 		{% if off_target_activity %}
 		<p class="result-bad">POSSIBLE OFF-TARGET ACTIVITY SUGGESTED</p>
@@ -292,7 +327,7 @@
 		{% endif %}
 		<table class="info-table">
 			<tr>
-				<th>Guide</th>
+				<th>Guide protospacer sequence</th>
 				<td>{{ guide_sequence }}</td>
 			</tr>
 			<tr>
@@ -304,21 +339,15 @@
 				<td>{{ off_target_hits }}</td>
 			</tr>
 			<tr>
-				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B), and small variants within 20bp of predicted cut site.</p></th>
+				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</p></th>
 				<td>{{ concerning_off_target_hits }}</td>
 			</tr>
-			{% if off_target_count_filtered %}
-			<tr>
-				<th>Family variants omitted<button class=tipbtn>ⓘ</button><p role=tooltip>Variants called in &gt;30% of family samples and &gt;4 samples were excluded as likely common background variants, not de novo.</p></th>
-				<td class="val-caution">{{ off_target_count_filtered }}</td>
-			</tr>
-			{% endif %}
 		</table>
 	  </div>{# /tile-off-target-summary #}
 	  </div>{# /tile-grid #}
 
 	  {% if offtarget_sites %}
-	  <h2 id="off-target-sites">Off-Target Sites Analyzed</h2>
+	  <h2 id="off-target-sites">Predicted Off-Target Binding Sites</h2>
 	  <table class="sticky-headers" id="ot-sites-table">
 		  <thead><tr>
 			  <th>#</th>
@@ -335,7 +364,8 @@
 			  <td>{{ loop.index }}</td>
 			  {% if has_igv %}
 			  <td>
-				  <button class="igv-view-btn" onclick="openIGV('{{ site.chrom }}', {{ site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Off-Target Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
+				  <button class="igv-view-btn" onclick="openIGV('{{ site.chrom }}', {{
+				  site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Predicted Off-Target Binding Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
 			  </td>
 			  {% endif %}
 			  <td>{{ site.chrom }}</td>
@@ -363,6 +393,7 @@
 			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p></th>
 			  <th>Depth</th>
 			  <th>VAF</th>
+			  <th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 			  <th>C2B Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Cut-to-breakpoint distance: distance from the predicted CRISPR cut site to the nearest variant breakpoint (bp)</p></th>
 		  </tr>
 		  {% for variant in off_target_variants %}
@@ -383,6 +414,7 @@
 			  <td>{{ variant.genotype }}</td>
 			  <td>{{ variant.depth }}</td>
 			  <td>{{ variant.vaf }}</td>
+			  <td>{{ variant.family_other_count }}</td>
 			  <td>{{ variant.ot_distance if variant.ot_distance is defined else 'N/A' }}</td>
 		  </tr>
 		  {% endfor %}

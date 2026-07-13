@@ -10,7 +10,7 @@
 			<h3>Read QC</h3>
 			<table class="info-table">
 				<tr>
-					<th>Sequencing Depth</th>
+					<th>Mean Depth</th>
 					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}x</td>
 				</tr>
 				<tr>
@@ -56,7 +56,7 @@
 					</tr>
 				</table>
 				{% if ot.inconclusive > 0 %}
-				<p class="text-note">{{ ot.inconclusive }} inconclusive reads excluded.</p>
+				<p class="text-note">{{ ot.inconclusive }} inconclusive<button class=tipbtn>ⓘ</button><span role=tooltip>Read only partially covers edit sequence, cannot infer outcome</span> reads excluded.</p>
 				{% endif %}
 				{% endif %}
 			{% else %}
@@ -70,11 +70,22 @@
 			{% set oft = qc_status.off_target %}
 			{% if oft is mapping %}
 				{% if oft.sites_checked == 0 %}
-				<p>No off-target sites checked.</p>
+				<p>No off-target binding sites checked.</p>
 				{% else %}
-				<p><strong>{{ oft.sites_checked }}</strong> sites checked</p>
-				<p>{{ oft.total_variants }} variant(s) found</p>
-				<p><strong>{{ oft.concerning_count }}</strong> de novo variants for review</p>
+				<table class="info-table">
+					<tr>
+						<td>{{ oft.sites_checked }}</td>
+						<td>predicted off-target binding (OTB) sites</td>
+					</tr>
+					<tr>
+						<td>{{ oft.total_variants }}</td>
+						<td>de novo variants in proximity to OTB<button class=tipbtn>ⓘ</button><span role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</span></td>
+					</tr>
+					<tr>
+						<td>{{ oft.concerning_count }}</td>
+						<td>de novo variants for review<button class=tipbtn>ⓘ</button><span role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</span></td>
+					</tr>
+				</table>
 				{% endif %}
 			{% else %}
 			<p>{{ oft }}</p>
@@ -84,7 +95,8 @@
 
 		{% if loh_data %}
 			<div class="tile">
-			<h3>Loss-of-Heterozygosity</h3>
+			<h3>Loss of Heterozygosity</h3>
+			<p>±100kb local neighborhood around edit site</p>
 			<table class="info-table">
 				<tr>
 					<th>Upstream het intact</th>
@@ -108,10 +120,10 @@
 				{% if gene_lof.has_findings %}{% set ns.any_lof = true %}{% endif %}
 			{% endfor %}
 			<div class="tile">
-			<h3>LoF Analysis</h3>
+			<h3>Loss of Function (LoF) Analysis</h3>
 			<table class="info-table">
 				<tr>
-					<th>TP53 LoF for Review</th>
+					<th>TP53 LoF variants for Review</th>
 					{% if not lof.db_available %}
 					<td>Database unavailable</td>
 					{% else %}
@@ -121,7 +133,7 @@
 				</tr>
 				{% for gene_lof in p53_report.additional_gene_lof_data | default([]) %}
 				<tr>
-					<th>{{ gene_lof.symbol }} LoF for Review</th>
+					<th>{{ gene_lof.symbol }} LoF variants for Review</th>
 					{% if not gene_lof.tsv_available %}
 					<td>Data unavailable</td>
 					{% else %}

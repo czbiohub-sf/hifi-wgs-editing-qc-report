@@ -158,9 +158,8 @@
 					<p><strong>Scope &amp; Limitations</strong></p>
 					<ul>
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
-						<li>Variants are taken from the parent-filtered VCF without annotation filtering. Review any findings manually in IGV.</li>
-						<li>Small variants are filtered to VAF &ge; 0.15.</li>
-						<li>Variants called in &gt;30% of family samples (and &gt;4 samples) are excluded as likely common background.</li>
+						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene. Review any findings manually in IGV.</li>
+						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant (a proxy for sibling recurrence); high recurrence suggests common background rather than a unique de novo event.</li>
 					</ul>
 				</details>
 
@@ -176,15 +175,15 @@
 						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
 						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15); common background variants excluded by family frequency filter.</p></th>
-							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}{% if gene.small_count_filtered %} <span class="val-caution" title="{{ gene.small_count_filtered }} excluded by family frequency filter">(+{{ gene.small_count_filtered }} excl.)</span>{% endif %}</td>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15).</p></th>
+							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
 						</tr>
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants; common background variants excluded by family frequency filter.</p></th>
-							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}{% if gene.sv_count_filtered %} <span class="val-caution" title="{{ gene.sv_count_filtered }} excluded by family frequency filter">(+{{ gene.sv_count_filtered }} excl.)</span>{% endif %}</td>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants.</p></th>
+							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
-							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (non-diploid only)</p></th>
+							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
 							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
 						</tr>
 					</table>
@@ -206,11 +205,11 @@
 
 					{% if has_small %}
 					<details open>
-						<summary>Small Variants ({{ gene.small_variants | length }}{% if gene.small_count_filtered %}, {{ gene.small_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.small_variants %}
@@ -224,6 +223,7 @@
 								<td>{{ v.genotype }}</td>
 								<td>{{ v.depth }}</td>
 								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
 							</tr>
 							{% endfor %}
 							</tbody>
@@ -233,11 +233,11 @@
 
 					{% if has_sv %}
 					<details open>
-						<summary>Structural Variants ({{ gene.sv_variants | length }}{% if gene.sv_count_filtered %}, {{ gene.sv_count_filtered }} excluded by frequency filter{% endif %})</summary>
+						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th>
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
 							</tr></thead>
 							<tbody>
 							{% for v in gene.sv_variants %}
@@ -251,6 +251,7 @@
 								<td>{{ v.genotype }}</td>
 								<td>{{ v.depth }}</td>
 								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
 							</tr>
 							{% endfor %}
 							</tbody>
@@ -295,16 +296,6 @@
 
 				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
 
-				{% if gene_lof.missing_annotations | length > 0 %}
-				<div class="warning-box">
-					<strong>&#x26A0; Annotation gaps &mdash; {{ gene_lof.symbol }} classification is partial:</strong>
-					<ul>
-					{% for item in gene_lof.missing_annotations %}
-						<li>{{ item }}</li>
-					{% endfor %}
-					</ul>
-				</div>
-				{% endif %}
 
 				{% if not gene_lof.tsv_available %}
 				<div class="warning-box">
@@ -324,40 +315,60 @@
 				{% set gene_exp = gene_lof.flagged_variants | selectattr('exp_lof') | list %}
 				{% set gene_comp = gene_lof.flagged_variants | rejectattr('exp_lof') | selectattr('comp_lof') | list %}
 
+				{# Shared macro for exp/comp variant rows #}
+				{% macro gene_lof_row(v, row_class, criteria_list) %}
+				<tr class="{{ row_class }}">
+					{% if has_igv %}
+					<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
+					{% endif %}
+					<td>{{ v.CHROM }}</td>
+					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
+					<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
+					<td>{{ v.HGVSp | default('') }}</td>
+					<td>{{ v.Consequence | default('') }}</td>
+					<td>{{ v.ClinVar_CLNSIG | default('') }}</td>
+					<td>{{ v.SIFT | default('') }}</td>
+					<td>{{ v.PolyPhen | default('') }}</td>
+					<td>{{ v.REVEL_score | default('') }}</td>
+					<td>{{ v.BayesDel_noAF_score | default('') }}</td>
+					<td>{{ v.AlphaMissense_score | default('') }}</td>
+					<td>{{ v.CADD_phred | default('') }}</td>
+					<td>{{ v.gnomADg_AF | default('') }}</td>
+					<td>{{ v.sample | default('') }}</td>
+					<td>{{ criteria_list | join('; ') }}</td>
+				</tr>
+				{% endmacro %}
+
+				{# Shared header for both exp/comp tables #}
+				{% macro gene_lof_thead() %}
+				<thead><tr>
+					{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+					<th>Chrom</th>
+					<th>Pos</th>
+					<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
+					<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
+					<th>Consequence</th>
+					<th>ClinVar<button class=tipbtn>&#x24D8;</button><p role=tooltip>ClinVar clinical significance</p></th>
+					<th>SIFT</th>
+					<th>PolyPhen</th>
+					<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>REVEL pathogenicity score (&ge; 0.5 = pathogenic)</p></th>
+					<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>BayesDel_noAF deleteriousness score (&ge; 0.16 = deleterious)</p></th>
+					<th>AlphaMissense<button class=tipbtn>&#x24D8;</button><p role=tooltip>AlphaMissense pathogenicity score (&ge; 0.564 = likely pathogenic)</p></th>
+					<th>CADD<button class=tipbtn>&#x24D8;</button><p role=tooltip>CADD phred score (&ge; 25 = predicted deleterious)</p></th>
+					<th>gnomAD AF</th>
+					<th>VAF</th>
+					<th>Criteria Fired</th>
+				</tr></thead>
+				{% endmacro %}
+
 				{% if gene_exp | length > 0 %}
 				<h4>Experimentally-Validated Loss of Function ({{ gene_exp | length }})</h4>
 				<div class="tbl-wrap">
 				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-exp-table">
-					<thead><tr>
-						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-						<th>Chrom</th>
-						<th>Pos</th>
-						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
-						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
-						<th>Consequence</th>
-						<th>SIFT</th>
-						<th>PolyPhen</th>
-						<th>gnomAD AF</th>
-						<th>VAF</th>
-						<th>Criteria Fired</th>
-					</tr></thead>
+					{{ gene_lof_thead() }}
 					<tbody>
 					{% for v in gene_exp %}
-					<tr class="val-bad">
-						{% if has_igv %}
-						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
-						{% endif %}
-						<td>{{ v.CHROM }}</td>
-						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
-						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
-						<td>{{ v.HGVSp | default('') }}</td>
-						<td>{{ v.Consequence | default('') }}</td>
-						<td>{{ v.SIFT | default('') }}</td>
-						<td>{{ v.PolyPhen | default('') }}</td>
-						<td>{{ v.gnomADg_AF | default('') }}</td>
-						<td>{{ v.sample | default('') }}</td>
-						<td>{{ v.exp_criteria_fired | join('; ') }}</td>
-					</tr>
+					{{ gene_lof_row(v, 'val-bad', v.exp_criteria_fired) }}
 					{% endfor %}
 					</tbody>
 				</table>
@@ -368,36 +379,10 @@
 				<h4>Computationally-Predicted Loss of Function ({{ gene_comp | length }})</h4>
 				<div class="tbl-wrap">
 				<table class="sticky-headers" id="lof-{{ gene_lof.symbol | lower }}-comp-table">
-					<thead><tr>
-						{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
-						<th>Chrom</th>
-						<th>Pos</th>
-						<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>REF &gt; ALT</p></th>
-						<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change</p></th>
-						<th>Consequence</th>
-						<th>SIFT</th>
-						<th>PolyPhen</th>
-						<th>gnomAD AF</th>
-						<th>VAF</th>
-						<th>Criteria Fired</th>
-					</tr></thead>
+					{{ gene_lof_thead() }}
 					<tbody>
 					{% for v in gene_comp %}
-					<tr class="val-caution">
-						{% if has_igv %}
-						<td><button class="igv-view-btn" onclick="openIGV('{{ v.CHROM }}', {{ v.POS|int - 500 }}, {{ v.POS|int + 500 }}, '{{ gene_lof.symbol }} LoF: {{ v.CHROM }}:{{ v.POS }}')">&#x1F441;&#xFE0E;</button></td>
-						{% endif %}
-						<td>{{ v.CHROM }}</td>
-						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ v.CHROM | replace('chr', '') }}&from={{ v.POS }}&to={{ v.POS }}&mk={{ v.POS }}:{{ v.POS }}|{{ v.REF }}>{{ v.ALT }}" target="_blank">{{ v.POS }}</a></td>
-						<td>{% if v.REF and v.ALT %}{{ v.REF }}&gt;{{ v.ALT }}{% else %}{{ v.HGVSc | default('') }}{% endif %}</td>
-						<td>{{ v.HGVSp | default('') }}</td>
-						<td>{{ v.Consequence | default('') }}</td>
-						<td>{{ v.SIFT | default('') }}</td>
-						<td>{{ v.PolyPhen | default('') }}</td>
-						<td>{{ v.gnomADg_AF | default('') }}</td>
-						<td>{{ v.sample | default('') }}</td>
-						<td>{{ v.comp_criteria_fired | join('; ') }}</td>
-					</tr>
+					{{ gene_lof_row(v, 'val-caution', v.comp_criteria_fired) }}
 					{% endfor %}
 					</tbody>
 				</table>
@@ -407,11 +392,137 @@
 				{% endif %}{# /flagged_variants #}
 				{% endif %}{# /tsv_available #}
 
-				{# Pathway gene tiles for this additional gene (empty for BCOR currently) #}
-				{% if gene_lof.gene_config.pathway_genes | default([]) | length > 0 %}
-				<h3>{{ gene_lof.symbol }} Pathway Gene Integrity</h3>
-				{# placeholder: pathway_genes support not yet implemented in data pipeline #}
+				{% if gene_lof.pathway_gene_results | default([]) | length > 0 %}
+				<h3>{{ gene_lof.symbol }} Functional Partner Gene Integrity</h3>
+				<details><summary>Show analysis detail</summary>
+					<ul>
+						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.</li>
+						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene.</li>
+						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant.</li>
+					</ul>
+				</details>
+
+				<div class="tile-grid">
+				{% for gene in gene_lof.pathway_gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% set gene_has_findings = has_small or has_sv or has_cnv %}
+				<div class="tile">
+					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a></h3>
+					<table class="info-table">
+						<tr><th>Role</th><td>{{ gene.role }}</td></tr>
+						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
+						<tr>
+							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered small variants (VAF &ge; 0.15).</p></th>
+							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+						</tr>
+						<tr>
+							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Parent-filtered structural variants.</p></th>
+							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+						</tr>
+						<tr>
+							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
+							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+						</tr>
+					</table>
+					{% if gene_has_findings %}
+					<a class="tile-link" href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
+					{% endif %}
+				</div>
+				{% endfor %}
+				</div>{# /tile-grid #}
+
+				{# Detailed findings for pathway genes with variants #}
+				{% for gene in gene_lof.pathway_gene_results %}
+				{% set has_small = gene.small_variants | length > 0 %}
+				{% set has_sv = gene.sv_variants | length > 0 %}
+				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
+				{% if has_small or has_sv or has_cnv %}
+				<div class="gene-section" id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
+					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Findings</h4>
+
+					{% if has_small %}
+					<details open>
+						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Change</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.small_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 500 }}, {{ v.pos|int + 500 }}, '{{ gene_lof.symbol }} pathway SNV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_sv %}
+					<details open>
+						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
+						<table>
+							<thead><tr>
+								{% if has_igv %}<th class="igv-view-col">View</th>{% endif %}
+								<th>Chrom</th><th>Pos</th><th>Ref&gt;Alt / Type</th><th>Genotype</th><th>Depth</th><th>VAF</th><th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).</p></th>
+							</tr></thead>
+							<tbody>
+							{% for v in gene.sv_variants %}
+							<tr>
+								{% if has_igv %}
+								<td><button class="igv-view-btn" onclick="openIGV('{{ v.chrom }}', {{ v.pos|int - 1000 }}, {{ v.pos|int + 1000 }}, '{{ gene_lof.symbol }} pathway SV: {{ gene.symbol }} {{ v.chrom }}:{{ v.pos }}')">&#x1F441;&#xFE0E;</button></td>
+								{% endif %}
+								<td>{{ v.chrom }}</td>
+								<td>{{ v.pos }}</td>
+								<td>{{ v.ref }}&gt;{{ v.alt }}</td>
+								<td>{{ v.genotype }}</td>
+								<td>{{ v.depth }}</td>
+								<td>{{ v.vaf }}</td>
+								<td>{{ v.family_other_count }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+
+					{% if has_cnv %}
+					<details open>
+						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
+						<table>
+							<thead><tr>
+								<th>Chrom</th><th>Start</th><th>End</th><th>Size (bp)</th><th>Copy Number</th>
+							</tr></thead>
+							<tbody>
+							{% for c in gene.cnv_overlaps %}
+							<tr>
+								<td>{{ c.chrom }}</td>
+								<td>{{ c.start }}</td>
+								<td>{{ c.end }}</td>
+								<td>{{ c.size }}</td>
+								<td>{{ c.copy_number }}</td>
+							</tr>
+							{% endfor %}
+							</tbody>
+						</table>
+					</details>
+					{% endif %}
+				</div>{# /gene-section #}
 				{% endif %}
+				{% endfor %}
+				{% endif %}{# /pathway_gene_results #}
 
 			</div>{# /tab-content-gene #}
 		</li>

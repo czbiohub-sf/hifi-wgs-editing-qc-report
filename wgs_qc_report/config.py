@@ -200,7 +200,8 @@ IGV_JS_CDN = f"https://cdn.jsdelivr.net/npm/igv@{IGV_JS_VERSION}/dist/igv.min.js
 IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB segmental duplication reference (optional)
 # Download using: ./download_giab_segdup.sh
 # Then set path: IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"
-LOWMAP_SEGDUP_BED = "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"  # GIAB low-map + segdup regions for difficult mapping annotation
+LOWMAP_SEGDUP_BED = "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"
+ENSEMBL_GFF3 = "reference_data/ensembl.GRCh38.101.reformatted.gff3.gz"  # Ensembl GRCh38 gene annotations (protein-coding gene fallback for CNV gene overlap)  # GIAB low-map + segdup regions for difficult mapping annotation
 IGV_LOWMAP_SEGDUP_URL = (
     "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"  # URL for Low Map + SegDup reference
 )
@@ -224,6 +225,22 @@ P53_PATHWAY_GENES = [
      "role": "upstream regulator of TP53", "flag_amplification": False, "flag_deletion": True},
     {"symbol": "CHEK2",  "chrom": "chr22", "start": 28687738,  "end": 28742422,
      "role": "upstream activator of TP53", "flag_amplification": False, "flag_deletion": True},
+    {"symbol": "PPM1D",  "chrom": "chr17", "start": 60600183,  "end": 60666280,
+     "role": "negative regulator of TP53 signaling", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "CDKN1A", "chrom": "chr6",  "start": 36676460,  "end": 36687337,
+     "role": "downstream TP53 cell-cycle arrest effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "GADD45A","chrom": "chr1",  "start": 67685201,  "end": 67688334,
+     "role": "downstream TP53 DNA-damage/checkpoint effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "DDB2",   "chrom": "chr11", "start": 47214465,  "end": 47239217,
+     "role": "downstream TP53 DNA-repair effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "RRM2B",  "chrom": "chr8",  "start": 102204502, "end": 102238961,
+     "role": "downstream TP53 DNA-repair / nucleotide-supply effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "BBC3",   "chrom": "chr19", "start": 47220822,  "end": 47232766,
+     "role": "downstream TP53 pro-apoptotic effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "PMAIP1", "chrom": "chr18", "start": 59899996,  "end": 59904305,
+     "role": "downstream TP53 pro-apoptotic effector", "flag_amplification": False, "flag_deletion": False},
+    {"symbol": "BAX",    "chrom": "chr19", "start": 48954815,  "end": 48961798,
+     "role": "downstream TP53 pro-apoptotic effector", "flag_amplification": False, "flag_deletion": False},
 ]
 
 P53_AMP_CN_THRESHOLD = 4   # CN > threshold → flag amplification for MDM2/MDM4
@@ -235,11 +252,42 @@ LOF_ADDITIONAL_GENES = [
     {
         "symbol": "BCOR",
         "chrom": "chrX",
-        "start": 39725673,
-        "end": 39843489,
+        "start": 40049815,
+        "end": 40177329,
         "gnomad_af_threshold": 0.0001,
         "note": "LoF-intolerant (pLI≈1.0, LOEUF≈0.18); rarity prefilter gnomAD v4 genome AF < 0.0001",
-        "pathway_genes": [],  # genes whose variant/CNV summary tiles appear within this gene's tab
+        "functional_partner_genes": [
+            {"symbol": "BCOR",   "chrom": "chrX",  "start": 40049815,  "end": 40177329,
+             "note": "PRC1.1 scaffold / BCL6 corepressor"},
+            {"symbol": "PCGF1",  "chrom": "chr2",  "start": 74505043,  "end": 74507695,
+             "note": "core PRC1.1 subunit; direct BCOR partner"},
+            {"symbol": "KDM2B",  "chrom": "chr12", "start": 121408461, "end": 121582279,
+             "note": "PRC1.1 CpG-island targeting factor"},
+            {"symbol": "SKP1",   "chrom": "chr5",  "start": 134148935, "end": 134176964,
+             "note": "KDM2B/FBXL10 F-box partner in the KDM2B-SKP1 chromatin-tethering arm of PRC1.1"},
+            {"symbol": "RNF2",   "chrom": "chr1",  "start": 185045526, "end": 185102603,
+             "note": "catalytic PRC1.1 H2AK119ub1 ligase (RING1B)"},
+            {"symbol": "RING1",  "chrom": "chr6",  "start": 33208500,  "end": 33212722,
+             "note": "catalytic PRC1.1 H2AK119ub1 ligase (alias: RING1A)"},
+            {"symbol": "RYBP",   "chrom": "chr3",  "start": 72371825,  "end": 72446621,
+             "note": "PRC1.1 accessory ubiquitylation factor"},
+            {"symbol": "YAF2",   "chrom": "chr12", "start": 42157104,  "end": 42238349,
+             "note": "PRC1.1 accessory factor (RYBP paralog)"},
+            {"symbol": "USP7",   "chrom": "chr16", "start": 8892097,   "end": 8975328,
+             "note": "PRC1.1-associated deubiquitinase / stability factor"},
+            {"symbol": "TRIM27", "chrom": "chr6",  "start": 28903002,  "end": 28923988,
+             "note": "PRC1.1-associated TRIM E3/accessory factor; supports USP7 incorporation into PRC1.1"},
+            {"symbol": "BCL6",   "chrom": "chr3",  "start": 187721377, "end": 187745725,
+             "note": "DNA-binding recruiter of BCOR to repressed targets"},
+            {"symbol": "NCOR2",  "chrom": "chr12", "start": 124324415, "end": 124567589,
+             "note": "SMRT corepressor partner in BCL6-BCOR repression"},
+            {"symbol": "HDAC1",  "chrom": "chr1",  "start": 32292083,  "end": 32333635,
+             "note": "histone deacetylase corepressor in BCOR/BCL6 repression"},
+            {"symbol": "HDAC3",  "chrom": "chr5",  "start": 141620876, "end": 141636849,
+             "note": "histone deacetylase corepressor in BCOR/BCL6 repression"},
+            {"symbol": "HDAC5",  "chrom": "chr17", "start": 44076746,  "end": 44123702,
+             "note": "BCOR-interacting class II HDAC reported in BCL6/BCOR corepressor studies"},
+        ],
     },
 ]
 

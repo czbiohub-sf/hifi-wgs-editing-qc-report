@@ -10,6 +10,7 @@
 		{% if read_length_plot_path %}
 		<div class="tile">
 			<h3>Read Length Distribution</h3>
+			<p>(if multiple movies are combined in input, stacked distribution is shown)</p>
 			<img src="{{ read_length_plot_path }}" alt="Read Length Distribution"/>
 		</div>
 		{% endif %}
@@ -18,6 +19,7 @@
 		{% if read_quality_plot_path %}
 		<div class="tile">
 			<h3>Read Quality Distribution</h3>
+			<p>(if multiple movies are combined in input, stacked distribution is shown)</p>
 			<img src="{{ read_quality_plot_path }}" alt="Read Quality Distribution"/>
 		</div>
 		{% endif %}
@@ -61,15 +63,15 @@
 			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
 		</tr>
 		<tr>
-			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 95+%</p></th>
+			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 95+%</p></th>
 			<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
 		</tr>
 		<tr>
-			<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 6+</p></th>
+			<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 6+</p></th>
 			<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
 		</tr>
 		<tr>
-			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range: 15000+ bp</p></th>
+			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 10000+ bp</p></th>
 			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
 		</tr>
 	</table>
