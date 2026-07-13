@@ -1,0 +1,76 @@
+Bootstrap: docker
+From: mambaorg/micromamba:1.5.10
+
+# Apptainer/Singularity definition for CZB HiFi WGS CRISPR Edit QC Report Generation.
+#
+# This mirrors the Dockerfile but is intentionally more complete: the report code
+# shells out to bcftools, bedtools, bgzip, tabix, cnvpytor and truvari. Only bcftools
+# and tabix are available via apt/pip, so the binary tools are installed via
+# bioconda (from environment.yml) and the pinned Python libraries via requirements.txt.
+#
+# Build:
+#   apptainer build hifi-wgs-qc-report.sif hifi-wgs-qc-report.def
+# Run:
+#   apptainer exec hifi-wgs-qc-report.sif generate_reports.py /path/to/pipeline_dir -o out/
+
+%labels
+    description "Container for CZB HiFi WGS CRISPR Edit QC Report Generation"
+    version 0.2.1
+
+%files
+    requirements.txt /app/requirements.txt
+    pyproject.toml   /app/pyproject.toml
+    generate_reports.py /app/generate_reports.py
+    wgs_qc_report/   /app/wgs_qc_report/
+    templates/       /app/templates/
+
+%post
+    set -eux
+
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    export CONDA_OVERRIDE_CUDA=""
+
+    # Binary/bioinformatics tools + Python interpreter via bioconda/conda-forge.
+    # Kept in sync with environment.yml.
+    micromamba install -y -n base -c conda-forge -c bioconda \
+        python=3.11 \
+        pip \
+        ca-certificates \
+        openssl \
+        certifi \
+        bioconda::bcftools \
+        bioconda::bedtools \
+        bioconda::htslib \
+        bioconda::truvari \
+        bioconda::cnvpytor
+    micromamba clean --all --yes
+
+    # Python report dependencies (pinned) + editable install of the package.
+    # htslib (above) provides bgzip and tabix.
+    PIP=/opt/conda/bin/pip
+    "$PIP" install --no-cache-dir -r /app/requirements.txt
+
+    cd /app
+    "$PIP" install --no-cache-dir -e .
+
+    # Verify installation
+    /opt/conda/bin/python -c "from wgs_qc_report import __version__; print(f'Installed wgs-qc-report v{__version__}')"
+    /opt/conda/bin/python /app/generate_reports.py --version
+
+%environment
+    export MAMBA_ROOT_PREFIX=/opt/conda
+    export PATH=/opt/conda/bin:$PATH
+    export LC_ALL=C.UTF-8
+    export LANG=C.UTF-8
+
+%runscript
+    exec python /app/generate_reports.py "$@"
+
+%help
+    HiFi WGS CRISPR Edit QC Report generator.
+
+    Usage:
+        apptainer run hifi-wgs-qc-report.sif /path/to/pipeline_dir -o output_reports/
+        apptainer exec hifi-wgs-qc-report.sif generate_reports.py --help
+
+    Bundled CLI tools: bcftools, bedtools, bgzip, tabix, cnvpytor, truvari.

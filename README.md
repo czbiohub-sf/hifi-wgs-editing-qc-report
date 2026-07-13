@@ -10,16 +10,19 @@ Generates HTML reports for HiFi WGS CRISPR Edit QC pipeline results.
 python generate_reports.py /path/to/pipeline_dir -o output_reports/
 ```
 
-### With Docker/Singularity
+### With Docker/Singularity/Apptainer
 
 ```bash
-# Build container
+# Build container (Docker)
 docker build -t hifi-wgs-qc-report:0.2.1 .
 
-# Or build Singularity from Docker
+# Build Singularity/Apptainer from the Docker image
 singularity build hifi-wgs-qc-report.sif docker-daemon://hifi-wgs-qc-report:0.2.1
 
-# Run with Singularity
+# Or build directly from the Apptainer definition (no Docker daemon needed)
+apptainer build hifi-wgs-qc-report.sif hifi-wgs-qc-report.def
+
+# Run
 singularity exec hifi-wgs-qc-report.sif python generate_reports.py /path/to/pipeline_dir
 ```
 
@@ -54,10 +57,11 @@ wgs-qc-report/
 │   ├── utils.py                # VCF utilities & helpers
 │   └── core.py                 # ReportGenerator class
 ├── templates/                  # Jinja2 HTML templates
-├── Dockerfile                  # Container definition
+├── Dockerfile                  # Docker container definition
+├── hifi-wgs-qc-report.def      # Apptainer/Singularity container definition
 ├── pyproject.toml              # Package metadata
 ├── requirements.txt            # Python dependencies
-└── environment.yml             # Conda environment (alternative)
+└── environment.yml             # Conda environment (bioinformatics CLI tools)
 ```
 
 ## Usage
@@ -137,9 +141,14 @@ To bump version:
 - pyarrow
 - dna-features-viewer
 
-### System Dependencies
+### System Dependencies (CLI tools)
+
+Installed via bioconda in the container (see `environment.yml`):
 - bcftools
-- tabix
+- bedtools
+- htslib (provides `bgzip` and `tabix`)
+- truvari
+- cnvpytor
 
 ## Development
 
@@ -175,7 +184,12 @@ singularity exec container.sif python generate_reports.py <args>
 
 ### Missing Dependencies
 
-Ensure bcftools is installed:
+Ensure the required CLI tools are on `PATH`:
 ```bash
 bcftools --version
+bedtools --version
+bgzip --version
+tabix --version
+truvari version
+cnvpytor -h
 ```
