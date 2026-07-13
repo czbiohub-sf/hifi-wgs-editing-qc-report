@@ -18,14 +18,19 @@ From: mambaorg/micromamba:1.5.10
     version 0.2.1
 
 %files
-    requirements.txt /app/requirements.txt
-    pyproject.toml   /app/pyproject.toml
-    generate_reports.py /app/generate_reports.py
-    wgs_qc_report/   /app/wgs_qc_report/
-    templates/       /app/templates/
+    # NOTE: Apptainer %files copies each source INTO the destination directory
+    # (like `cp -r src dst/`), unlike Docker's `COPY dir/ dest/` which copies the
+    # directory *contents*. So directories must target /app (not /app/<name>/),
+    # otherwise e.g. wgs_qc_report/ lands at /app/wgs_qc_report/wgs_qc_report and
+    # the top-level package resolves as an empty namespace ("unknown location").
+    requirements.txt    /app/
+    pyproject.toml      /app/
+    generate_reports.py /app/
+    wgs_qc_report/      /app/
+    templates/          /app/
     # Root-level files resolved at runtime via Path(__file__).parent.parent
-    merge_adjacent_bed.sh /app/merge_adjacent_bed.sh
-    human.hg38.genome     /app/human.hg38.genome
+    merge_adjacent_bed.sh /app/
+    human.hg38.genome     /app/
 
 %post
     set -eux
