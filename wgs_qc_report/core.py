@@ -129,6 +129,36 @@ class ReportGenerator:
             f.write(html_content)
         return str(output_path)
 
+    def _load_expected_edit_data(self, sample_data: dict[str, Any]) -> Optional[dict]:
+        """Load and cache the expected-edit JSON for a sample.
+
+        The expected-edit JSON is referenced by multiple report sections
+        (edit info summary, edit site locations, edit validation report).
+        Parse it once per file path and cache the result on the instance,
+        mirroring the `_gff3_gene_index` caching pattern used elsewhere.
+        """
+        expect_edit_file = sample_data.get("expect_edit")
+        if not expect_edit_file:
+            return None
+
+        if not hasattr(self, "_expected_edit_cache"):
+            self._expected_edit_cache = {}
+
+        if expect_edit_file in self._expected_edit_cache:
+            return self._expected_edit_cache[expect_edit_file]
+
+        expect_edit_path = self.pipeline_dir / expect_edit_file
+        data = None
+        if expect_edit_path.exists():
+            try:
+                with open(expect_edit_path) as f:
+                    data = json.load(f)
+            except Exception as e:
+                self.logger.warning(f"Error reading expected edit file: {e}")
+
+        self._expected_edit_cache[expect_edit_file] = data
+        return data
+
     def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Extract edit info from expected edit file for a sample."""
         edit_info: dict[str, Any] = {
@@ -141,28 +171,21 @@ class ReportGenerator:
             "target_start": "",
             "target_end": "",
         }
-        expect_edit_file = sample_data.get("expect_edit")
-        if expect_edit_file:
-            expect_edit_path = self.pipeline_dir / expect_edit_file
-            if expect_edit_path.exists():
-                try:
-                    with open(expect_edit_path) as f:
-                        expect_edit_data = json.load(f)
-                    edits = expect_edit_data.get("edits", [])
-                    if edits:
-                        first_edit = edits[0]
-                        edit_info["has_expected_edit"] = True
-                        edit_info["edit_id"] = first_edit.get("id", "N/A")
-                        edit_data = first_edit.get("edit", {})
-                        edit_info["edit_length"] = len(edit_data.get("payload", ""))
-                        edit_info["edit_type"] = edit_data.get("type", "")
-                        target = first_edit.get("target", {})
-                        edit_info["target_symbol"] = target.get("symbol", "")
-                        edit_info["target_chr"] = target.get("chr", "")
-                        edit_info["target_start"] = target.get("start", "")
-                        edit_info["target_end"] = target.get("end", "")
-                except Exception as e:
-                    self.logger.warning(f"Error reading expected edit file: {e}")
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if expect_edit_data:
+            edits = expect_edit_data.get("edits", [])
+            if edits:
+                first_edit = edits[0]
+                edit_info["has_expected_edit"] = True
+                edit_info["edit_id"] = first_edit.get("id", "N/A")
+                edit_data = first_edit.get("edit", {})
+                edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                edit_info["edit_type"] = edit_data.get("type", "")
+                target = first_edit.get("target", {})
+                edit_info["target_symbol"] = target.get("symbol", "")
+                edit_info["target_chr"] = target.get("chr", "")
+                edit_info["target_start"] = target.get("start", "")
+                edit_info["target_end"] = target.get("end", "")
         return edit_info
 
     def _base_context(self, sample_data: dict[str, Any], active_page: str) -> dict[str, Any]:
@@ -1113,18 +1136,11 @@ class ReportGenerator:
         Returns:
             List of edit site dictionaries with chrom, start, end, edit_id fields
         """
-        expect_edit_file = sample_data.get("expect_edit")
-        if not expect_edit_file:
-            return []
-
-        expect_edit_path = self.pipeline_dir / expect_edit_file
-        if not expect_edit_path.exists():
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if not expect_edit_data:
             return []
 
         try:
-            with open(expect_edit_path) as f:
-                expect_edit_data = json.load(f)
-
             edits = expect_edit_data.get("edits", [])
             if not edits:
                 return []
@@ -2843,14 +2859,11 @@ class ReportGenerator:
             self.logger.warning(f"No expect_edit file for sample {sample_data['sample_id']}")
             return {"report_path": None, "qc_status": qc_status}
 
-        # Load expected edit data
-        expect_edit_path = self.pipeline_dir / expect_edit_file
-        if not expect_edit_path.exists():
-            self.logger.warning(f"Expected edit file not found: {expect_edit_path}")
+        # Load expected edit data (parsed once per file and cached)
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if expect_edit_data is None:
+            self.logger.warning(f"Expected edit file not found or unreadable: {expect_edit_file}")
             return {"report_path": None, "qc_status": qc_status}
-
-        with open(expect_edit_path) as f:
-            expect_edit_data = json.load(f)
 
         sample_idx = sample_data.get("sample_idx", 0)
 
@@ -4062,11 +4075,9 @@ class ReportGenerator:
             # Parse edit target for annotation line
             edit_chrom = None
             edit_pos = None
-            expect_edit_path = sample_data.get("expect_edit")
-            if expect_edit_path and file_exists(expect_edit_path):
+            edit_json = self._load_expected_edit_data(sample_data)
+            if edit_json:
                 try:
-                    with open(expect_edit_path) as f:
-                        edit_json = json.load(f)
                     first_target = edit_json.get("edits", [{}])[0].get("target", {})
                     edit_chrom = first_target.get("chr")
                     edit_pos = first_target.get("start")
