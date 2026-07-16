@@ -38,103 +38,12 @@ from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpyto
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .edit_integration_analysis import categorize_integration
 from .igv_builder import merge_overlapping_regions
-from .lof_analysis import classify_bcor_variant
+from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
-from .tp53_criteria import classify_tp53_detail
+from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
-
-
-def _vaf_float(vaf_str) -> float:
-    """Parse VAF string to float, returning 0.0 on failure."""
-    try:
-        return float(vaf_str)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _parse_g_description(g_desc: str) -> Optional[dict]:
-    """Parse g_description_GRCh38 for any HGVS variant type.
-
-    Returns dict with 'start', 'end', 'type', and optionally 'ref'/'alt', or None.
-    Handles: SNV (A>T), del, dup, ins, delins (single and range forms).
-    """
-    if not g_desc or g_desc in ("NA", ""):
-        return None
-
-    m = re.match(r"^g\.(\d+)([A-Z])>([A-Z])$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "snv", "ref": m.group(2), "alt": m.group(3)}
-
-    m = re.match(r"^g\.(\d+)del$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "del"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)del$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "del"}
-
-    m = re.match(r"^g\.(\d+)dup$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "dup"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)dup$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "dup"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)ins(\S+)$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "ins"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)delins(\S+)$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "delins"}
-
-    m = re.match(r"^g\.(\d+)delins(\S+)$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "delins"}
-
-    return None
-
-
-def _vcf_variant_range(pos: int, ref: str, alt: str) -> tuple[int, int, str]:
-    """Convert VCF (pos, ref, alt) to HGVS-equivalent affected genomic range.
-
-    VCF indels include an anchor base; this strips it to get the actual affected range.
-    Returns (hgvs_start, hgvs_end, variant_class) where class is 'snv', 'del', 'ins', or 'delins'.
-    """
-    if len(ref) == 1 and len(alt) == 1:
-        return pos, pos, "snv"
-
-    # Find common prefix length (shared anchor bases)
-    min_len = min(len(ref), len(alt))
-    prefix = 0
-    while prefix < min_len and ref[prefix] == alt[prefix]:
-        prefix += 1
-
-    # Find common suffix length
-    suffix = 0
-    while suffix < min_len - prefix and ref[-(suffix + 1)] == alt[-(suffix + 1)]:
-        suffix += 1
-
-    ref_core = ref[prefix: len(ref) - suffix if suffix else len(ref)]
-    alt_core = alt[prefix: len(alt) - suffix if suffix else len(alt)]
-    core_pos = pos + prefix
-
-    if not alt_core:
-        # Pure deletion
-        return core_pos, core_pos + len(ref_core) - 1, "del"
-    elif not ref_core:
-        # Pure insertion — HGVS places it between (core_pos-1) and core_pos
-        return core_pos - 1, core_pos, "ins"
-    else:
-        # Complex substitution (delins or MNV)
-        return core_pos, core_pos + len(ref_core) - 1, "delins"
 
 
 class ReportGenerator:
@@ -3591,172 +3500,30 @@ class ReportGenerator:
     def _check_p53_pathway(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Check P53 pathway gene integrity using variant report data and CNV calls.
 
-        Variants shown are the same subset already displayed in variant-report.html,
-        filtered to those overlapping each pathway gene.
-
-        Returns a dict with overall status, per-gene results, and a has_findings flag.
+        Business logic lives in tp53_criteria.check_p53_pathway; this method just supplies
+        the config thresholds.
         """
-        all_cnv_calls = sample_data.get("cnv_calls") or []
-
-        # Use the same already-loaded, already-filtered data as the variant report.
-        all_small = sample_data.get("small_variants", [])
-        all_sv = sample_data.get("structural_variants", [])
-
-        # Status levels: 0=PASS, 1=CAUTION, 2=FAIL
-        overall_level = 0
-
-        gene_results = []
-
-        for gene in P53_PATHWAY_GENES:
-            symbol = gene["symbol"]
-            chrom = gene["chrom"]
-            start = gene["start"]
-            end = gene["end"]
-
-            # Small variants: filter by SYMBOL, normalize field names for template
-            small_variants = [
-                {
-                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_small if v.get("SYMBOL") == symbol
-            ]
-
-            # SVs: filter by gene name (AnnotSV Gene_name field, "/" delimited)
-            sv_variants = [
-                {
-                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
-                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_sv if symbol in v.get("Gene_name", "").split("/")
-            ]
-
-            # CNV overlaps for this gene (Sawfish bedgraph, already parsed)
-            cnv_overlaps = [
-                c for c in all_cnv_calls
-                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
-            ]
-
-            gene_level = 0  # per-gene status level
-
-            # Evaluate FAIL conditions
-            if symbol == "TP53":
-                for c in cnv_overlaps:
-                    if c["copy_number"] == 0:
-                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
-                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
-            if symbol in ("MDM2", "MDM4"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] > 8:
-                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
-                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: gain
-            if symbol in ("ATM", "CDKN2A", "CHEK2"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: deletion
-
-            # CAUTION conditions for small variants / SVs apply to all genes
-            if small_variants:
-                gene_level = max(gene_level, 1)
-            if sv_variants:
-                gene_level = max(gene_level, 1)
-
-            overall_level = max(overall_level, gene_level)
-
-            level_map = {0: "pass", 1: "caution", 2: "fail"}
-            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-            gene_results.append({
-                "symbol": symbol,
-                "chrom": chrom,
-                "start": start,
-                "end": end,
-                "role": gene["role"],
-                "flag_amplification": gene["flag_amplification"],
-                "flag_deletion": gene["flag_deletion"],
-                "small_variants": small_variants,
-                "sv_variants": sv_variants,
-                "cnv_overlaps": cnv_overlaps,
-                "status": level_map[gene_level],
-                "status_class": status_class_map[gene_level],
-            })
-
-        status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
-        status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-        has_findings = overall_level > 0
-
-        return {
-            "status": status_labels[overall_level],
-            "status_class": status_classes[overall_level],
-            "gene_results": gene_results,
-            "has_findings": has_findings,
-        }
+        return check_p53_pathway(
+            sample_data, P53_PATHWAY_GENES, P53_DEL_CN_THRESHOLD, P53_AMP_CN_THRESHOLD
+        )
 
     def _load_tp53_db(self) -> dict[str, Any]:
-        """Load precomputed TP53 flaggable mutations from tp53_flaggable.csv.gz.
+        """Load (and cache on self) the precomputed TP53 flaggable mutations DB.
 
-        Generated by prepare_tp53_db.py: entries passing >= 1 experimental or
-        computational LoF criterion, with validated polymorphisms pre-excluded.
-        Includes a criteria_met column.
-
-        Returns dict with keys:
-          'available': bool — True if DB was found and loaded
-          'snv_dict':  {(pos, ref, alt): row} for O(1) exact SNV matching
-          'indel_list': [{'parsed': {...}, 'row': {...}}] for range-based indel matching
-        Lazily loaded and cached on self._tp53_db_cache.
+        Actual file parsing lives in tp53_criteria.load_tp53_db; this method just owns the
+        per-instance cache so repeated report generation doesn't re-read the DB from disk.
         """
         if hasattr(self, "_tp53_db_cache"):
             return self._tp53_db_cache
 
-        import gzip as _gzip
-
-        empty = {"available": False, "snv_dict": {}, "indel_list": []}
-        db_path = Path(TP53_FLAGGABLE_DB)
-
-        if not db_path.exists():
-            self.logger.warning(
-                f"TP53 flaggable DB not found: {db_path}. Run prepare_tp53_db.py to generate it."
-            )
-            self._tp53_db_cache = empty
-            return empty
-
-        snv_dict: dict[tuple[int, str, str], dict] = {}
-        indel_list: list[dict] = []
-
-        try:
-            with _gzip.open(db_path, "rt", newline="") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    g_desc = row.get("g_description_GRCh38", "")
-                    parsed = _parse_g_description(g_desc)
-                    if parsed is None:
-                        continue
-                    if parsed["type"] == "snv":
-                        key = (parsed["start"], parsed["ref"], parsed["alt"])
-                        snv_dict[key] = row
-                    else:
-                        indel_list.append({"parsed": parsed, "row": row})
-        except Exception as e:
-            self.logger.warning(f"Failed to load TP53 flaggable DB: {e}")
-            self._tp53_db_cache = empty
-            return empty
-
-        result = {"available": True, "snv_dict": snv_dict, "indel_list": indel_list}
-        self._tp53_db_cache = result
-        return result
+        self._tp53_db_cache = load_tp53_db(Path(TP53_FLAGGABLE_DB), logger=self.logger)
+        return self._tp53_db_cache
 
     def _check_tp53_lof(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Check for TP53 Loss of Function mutations using the precomputed flaggable DB.
 
-        Searches parent-filtered small variant VCF for TP53 region variants and matches
-        each against the pre-filtered database. SNVs use exact (pos, ref, alt) lookup;
-        indels (del, dup, ins, delins) use genomic range overlap.
-        DB entries meet any experimental or computational LoF criterion with polymorphisms pre-excluded.
+        Searches parent-filtered small variant VCF for TP53 region variants and delegates
+        matching against the DB to tp53_criteria.find_tp53_lof_variants.
 
         Returns dict with flagged_variants list, has_findings bool, and db_available bool.
         """
@@ -3774,55 +3541,9 @@ class ReportGenerator:
             sample_data, "parent_filtered_small_variant_vcf",
             tp53_gene["chrom"], tp53_gene["start"], tp53_gene["end"],
         )
-        tp53_variants = [v for v in raw_variants if _vaf_float(v.get("vaf")) >= 0.15]
+        tp53_variants = [v for v in raw_variants if vaf_float(v.get("vaf")) >= 0.15]
 
-        snv_dict = db["snv_dict"]
-        indel_list = db["indel_list"]
-
-        flagged_variants = []
-        for variant in tp53_variants:
-            try:
-                pos = int(variant.get("pos", 0))
-            except (ValueError, TypeError):
-                continue
-            ref = variant.get("ref", "")
-            alt = variant.get("alt", "")
-
-            vcf_start, vcf_end, vcf_type = _vcf_variant_range(pos, ref, alt)
-
-            if vcf_type == "snv":
-                db_match = snv_dict.get((vcf_start, ref, alt))
-            else:
-                # Exact coordinate + type match against indel entries
-                db_match = None
-                for entry in indel_list:
-                    p = entry["parsed"]
-                    if vcf_type == p["type"] and vcf_start == p["start"] and vcf_end == p["end"]:
-                        db_match = entry["row"]
-                        break
-
-            if db_match is None:
-                continue
-
-            # Recomputed from the DB row's raw MutationView columns (not the row's own
-            # precomputed exp_lof/comp_lof columns) so per-criterion detail stays correct
-            # even if tp53_flaggable.csv.gz predates a criteria change.
-            criteria_detail = classify_tp53_detail(db_match)
-            flagged_variants.append({
-                **variant,
-                "tp53_effect": db_match.get("Effect", ""),
-                "tp53_codon": db_match.get("Codon_number", ""),
-                "tp53_prot": db_match.get("ProtDescription", ""),
-                "tp53_hotspot": db_match.get("Hotspot", ""),
-                "tp53_exp_criteria": criteria_detail["exp_criteria"],
-                "tp53_comp_criteria": criteria_detail["comp_criteria"],
-                "tp53_exp_criteria_count": criteria_detail["exp_criteria_count"],
-                "tp53_comp_criteria_count": criteria_detail["comp_criteria_count"],
-                "tp53_exp_lof": criteria_detail["exp_lof"],
-                "tp53_comp_lof": criteria_detail["comp_lof"],
-                "tp53_cosmic_link": db_match.get("COSMIClink", ""),
-                "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
-            })
+        flagged_variants = find_tp53_lof_variants(tp53_variants, db)
 
         return {
             "flagged_variants": flagged_variants,
@@ -3836,8 +3557,8 @@ class ReportGenerator:
         """Check for LoF variants in an additional gene of interest (e.g. BCOR).
 
         Reads the annotated ranked TSV, filters to the target gene and gnomAD AF threshold,
-        then applies available LoF classification criteria. Missing annotation columns are
-        noted in the result for display in the report.
+        then delegates variant classification (classify_bcor_variant) and pathway-partner
+        gene overlap checks (check_additional_gene_pathway) to lof_analysis.py.
         """
         import csv as _csv
         import gzip as _gzip
@@ -3881,7 +3602,7 @@ class ReportGenerator:
                     samp = row.get("sample", "")
                     _, _, vaf_str, _ = self._parse_variant_format(fmt, samp)
                     try:
-                        if _vaf_float(vaf_str) < 0.15:
+                        if vaf_float(vaf_str) < 0.15:
                             continue
                     except Exception:
                         pass
@@ -3897,54 +3618,7 @@ class ReportGenerator:
                 flagged_variants.append({**v, **classification})
 
         # Pathway gene integrity (uses the same variant/CNV data as the variant report)
-        pathway_gene_results = []
-        all_small = sample_data.get("small_variants", [])
-        all_sv = sample_data.get("structural_variants", [])
-        all_cnv = sample_data.get("cnv_calls") or []
-        level_map = {0: "pass", 1: "caution", 2: "fail"}
-        status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-        for pg in gene_config.get("functional_partner_genes", []):
-            pg_symbol = pg["symbol"]
-            pg_chrom = pg["chrom"]
-            pg_start = pg["start"]
-            pg_end = pg["end"]
-
-            pg_small = [
-                {
-                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_small if v.get("SYMBOL") == pg_symbol
-            ]
-            pg_sv = [
-                {
-                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
-                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_sv if pg_symbol in v.get("Gene_name", "").split("/")
-            ]
-            pg_cnv = [
-                c for c in all_cnv
-                if c["chrom"] == pg_chrom and c["start"] < pg_end and c["end"] > pg_start
-            ]
-
-            pg_level = 1 if (pg_small or pg_sv or pg_cnv) else 0
-            pathway_gene_results.append({
-                "symbol": pg_symbol,
-                "chrom": pg_chrom,
-                "start": pg_start,
-                "end": pg_end,
-                "role": pg.get("note", ""),
-                "small_variants": pg_small,
-                "sv_variants": pg_sv,
-                "cnv_overlaps": pg_cnv,
-                "status": level_map[pg_level],
-                "status_class": status_class_map[pg_level],
-            })
+        pathway_gene_results = check_additional_gene_pathway(gene_config, sample_data)
 
         return {
             "symbol": symbol,
