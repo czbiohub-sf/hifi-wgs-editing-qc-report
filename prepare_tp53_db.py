@@ -26,6 +26,8 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+from wgs_qc_report.tp53_criteria import classify_tp53_lof
+
 REFERENCE_DIR = Path("reference_data")
 
 MUTATION_URL = "https://tp53.cancer.gov/static/data/MutationView_r21.csv"
@@ -40,128 +42,6 @@ POLYMORPHISM_POST = (
 MUTATION_CSV_GZ = REFERENCE_DIR / "tp53_mutations.csv.gz"
 POLYMORPHISM_CSV_GZ = REFERENCE_DIR / "tp53_polymorphisms.csv.gz"
 FLAGGABLE_CSV_GZ = REFERENCE_DIR / "tp53_flaggable.csv.gz"
-
-# ---------------------------------------------------------------------------
-# Criteria logic
-# ---------------------------------------------------------------------------
-
-def _quantitative_mean(row: dict, columns: list[str]) -> float | None:
-    """Return the mean of available numeric values for the given columns.
-
-    Returns None if ALL contributing columns are missing or non-numeric
-    (criterion is skipped rather than failed in that case).
-    """
-    values = []
-    for col in columns:
-        raw = row.get(col, "").strip()
-        try:
-            values.append(float(raw))
-        except (ValueError, TypeError):
-            pass
-    return sum(values) / len(values) if values else None
-
-
-def classify_tp53_lof(row: dict) -> tuple[bool, bool]:
-    """Classify a MutationView row as experimentally-validated and/or computationally-predicted LoF.
-
-    Returns:
-        (exp_lof, comp_lof) — each True if ANY criterion in that category fires.
-
-    Experimentally-validated LoF (exp_lof): fires if ANY of the following are True:
-      Categorical:
-        - TransactivationClass == "non-functional"
-        - DNE_LOFclass in {"DNE_LOF", "notDNE_LOF"}
-        - DNEclass.lower() == "yes"
-        - StructureFunctionClass == "non-functional"
-      Quantitative (mean ≤ 20% WT; skipped if ALL contributing columns are missing):
-        - N1: mean(WAF1nWT, MDM2nWT, BAXnWT, h1433snWT, AIP1nWT, GADD45nWT, NOXAnWT, P53R2nWT) ≤ 20
-        - N2: mean(WAF1nWT_Saos2, MDM2nWT_Saos2, BAXnWT_Saos2, h1433snWT_Saos2,
-                   AIP1nWT_Saos2, PUMAnWT_Saos2) ≤ 20
-        - N3: SubG1nWT_Saos2 ≤ 20
-
-    Computationally-predicted LoF (comp_lof): fires if ANY of the following are True:
-        - SIFTClass == "Damaging"
-        - Polyphen2 in {"D", "P"}
-        - BayesDel >= 0.16
-        - REVEL > 0.5
-        - AGVGDClass not in {"C0", "NA", ""} (and not empty)
-        - max(SpliceAI_DS_AL, SpliceAI_DS_AG, SpliceAI_DS_DG, SpliceAI_DS_DL) >= 0.5
-        - Effect.lower() in {"fs", "splice", "nonsense"} OR EffectGroup3 == "4"
-    """
-    # --- Experimentally-validated LoF ---
-    exp_lof = False
-
-    # Categorical
-    if row.get("TransactivationClass", "").strip() == "non-functional":
-        exp_lof = True
-    if row.get("DNE_LOFclass", "").strip() in ("DNE_LOF", "notDNE_LOF"):
-        exp_lof = True
-    if row.get("DNEclass", "").lower().strip() == "yes":
-        exp_lof = True
-    if row.get("StructureFunctionClass", "").strip() == "non-functional":
-        exp_lof = True
-
-    # Quantitative N1
-    n1 = _quantitative_mean(row, [
-        "WAF1nWT", "MDM2nWT", "BAXnWT", "h1433snWT",
-        "AIP1nWT", "GADD45nWT", "NOXAnWT", "P53R2nWT",
-    ])
-    if n1 is not None and n1 <= 20:
-        exp_lof = True
-
-    # Quantitative N2
-    n2 = _quantitative_mean(row, [
-        "WAF1nWT_Saos2", "MDM2nWT_Saos2", "BAXnWT_Saos2",
-        "h1433snWT_Saos2", "AIP1nWT_Saos2", "PUMAnWT_Saos2",
-    ])
-    if n2 is not None and n2 <= 20:
-        exp_lof = True
-
-    # Quantitative N3
-    n3 = _quantitative_mean(row, ["SubG1nWT_Saos2"])
-    if n3 is not None and n3 <= 20:
-        exp_lof = True
-
-    # --- Computationally-predicted LoF ---
-    comp_lof = False
-
-    if row.get("SIFTClass", "").lower().strip() == "damaging":
-        comp_lof = True
-    if row.get("Polyphen2", "").strip() in ("D", "P"):
-        comp_lof = True
-
-    try:
-        if float(row.get("BayesDel", "")) >= 0.16:
-            comp_lof = True
-    except (ValueError, TypeError):
-        pass
-
-    try:
-        if float(row.get("REVEL", "")) > 0.5:
-            comp_lof = True
-    except (ValueError, TypeError):
-        pass
-
-    agvgd = row.get("AGVGDClass", "").strip()
-    if agvgd and agvgd not in ("C0", "NA", ""):
-        comp_lof = True
-
-    splice_cols = ["SpliceAI_DS_AL", "SpliceAI_DS_AG", "SpliceAI_DS_DG", "SpliceAI_DS_DL"]
-    splice_vals = []
-    for col in splice_cols:
-        try:
-            splice_vals.append(float(row.get(col, "")))
-        except (ValueError, TypeError):
-            pass
-    if splice_vals and max(splice_vals) >= 0.5:
-        comp_lof = True
-
-    effect = row.get("Effect", "").lower().strip()
-    if effect in ("fs", "splice", "nonsense") or row.get("EffectGroup3", "").strip() == "4":
-        comp_lof = True
-
-    return exp_lof, comp_lof
-
 
 def parse_g_description(g_desc: str):
     """Parse g_description_GRCh38 for any HGVS variant type.

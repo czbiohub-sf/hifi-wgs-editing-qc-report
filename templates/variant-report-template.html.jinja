@@ -114,7 +114,7 @@
 					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)</p>
 					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP</p>
 					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)</p>
-					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p>
 					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)</p>
 					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele</p>
 					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants</p>
@@ -229,7 +229,7 @@
 					<th>Start
 					<th>Length
 					<th>Type<button class=tipbtn>ⓘ</button><p role=tooltip>Structural variant type: DEL (deletion), DUP (duplication), INS (insertion), INV (inversion), BND (breakend)</p>
-					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = non-variant&#10;1 = variant&#10;. = undetermined&#10;/ = undetermined haplotype membership for both alleles (e.g. 0/1)&#10;| = haplotype membership assertion (e.g. 1|0)</p>
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)</p>
 					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls</p>
 					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant</p>
 					<th>Gene

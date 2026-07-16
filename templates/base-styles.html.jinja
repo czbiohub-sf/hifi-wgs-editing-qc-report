@@ -5,6 +5,7 @@
 	*, *::before, *::after { box-sizing: border-box; }
 	html { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; line-height: 1.5; color: #1a1a1a; }
 	body { margin: 0; padding: 0; }
+	em em { font-style: normal; }
 
 	/* Page Layout */
 	article { max-width: 1300px; margin: 0 auto; padding: 0 20px 40px; }
@@ -173,6 +174,7 @@
 		padding: 5px;
 		z-index: 200;
 		min-width: 20ch;
+		max-width: min(40ch, 92vw);
 		white-space: pre-line;
 	}
 	button.tipbtn {
@@ -185,9 +187,29 @@
 		vertical-align: text-top;
 		font-weight: bold;
 		position: relative;
+		anchor-name: --tipbtn;
+	}
+	/* scope --tipbtn to each pair's container so it's unambiguous with multiple pairs per page */
+	:has(> button.tipbtn) {
+		anchor-scope: --tipbtn;
 	}
 	button.tipbtn:hover + [role=tooltip], button.tipbtn:focus + [role=tooltip], [role=tooltip]:hover {
 		display: block;
+	}
+	/* keep tooltip above sibling th's stacking context (e.g. sticky headers) */
+	th:has(> button.tipbtn:hover), th:has(> button.tipbtn:focus) {
+		z-index: 300;
+	}
+	/* prevents tooltip appearing offscreen, when supported */
+	@supports (position-anchor: --tipbtn) {
+		[role=tooltip] {
+			position: fixed;
+			position-anchor: --tipbtn;
+			top: anchor(bottom);
+			left: anchor(left);
+			margin-top: 2px;
+			position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+		}
 	}
 
 	/* Tabbed Content */

@@ -87,6 +87,8 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 
 	ths.forEach(function (th, i) {
 		th.title = 'Click to sort';
+		var tipbtn = th.querySelector('.tipbtn');
+		if (tipbtn) tipbtn.title = '';
 		th.addEventListener('click', function () {
 			if (sortCol === i) { sortDir *= -1; } else { sortCol = i; sortDir = 1; }
 			ths.forEach(function (h) { h.classList.remove('sort-asc', 'sort-desc'); });
