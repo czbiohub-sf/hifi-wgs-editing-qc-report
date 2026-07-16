@@ -306,22 +306,14 @@ class ReportGenerator:
             "sv_annotated_tsv": "humanwgs_family.sv_annotated_tsv",
         }
         for key, output_key in file_keys.items():
-            data[key] = self._safe_get_output(output_key, sample_idx)
+            data[key] = self._get_output(output_key, sample_idx)
 
-        data["truvari_sv_consistency_report"] = self._safe_get_output(
+        data["truvari_sv_consistency_report"] = self._get_output(
             "humanwgs_family.truvari_sv_consistency_report_txt", -1
         )
-        data["truvari_small_variant_consistency_report"] = self._safe_get_output(
+        data["truvari_small_variant_consistency_report"] = self._get_output(
             "humanwgs_family.truvari_small_variant_consistency_report_txt", -1
         )
-
-        path_keys = list(file_keys.keys()) + [
-            "truvari_sv_consistency_report",
-            "truvari_small_variant_consistency_report",
-        ]
-        for key in path_keys:
-            if data[key]:
-                data[key] = self._rewrite_path(data[key])
 
         return data
 
@@ -2150,22 +2142,19 @@ class ReportGenerator:
         parent_id = self._find_parent_sample_id(sample_data) or "parent"
 
         for config in FILE_COPY_CONFIG:
+            effective_idx = sample_idx if config.get("use_sample_idx") else -1
             if "output_key" in config:
-                source_path = self._safe_get_output(
-                    config["output_key"], sample_idx if config.get("use_sample_idx") else -1
-                )
-                if source_path:
-                    source_path = self._rewrite_path(source_path)
+                source_path = self._get_output(config["output_key"], effective_idx)
             else:
                 source_path = sample_data.get(config["source_key"])
 
             if not source_path:
                 continue
 
-            dest_pattern = config["dest_pattern"]
-            dest_pattern = dest_pattern.replace("{basename}", os.path.basename(source_path))
-            dest_pattern = dest_pattern.replace("{sample_id}", sample_id)
-            dest_pattern = dest_pattern.replace("{father_id}", parent_id)
+            def _render_dest(pattern: str, path: str) -> str:
+                return pattern.format(basename=os.path.basename(path), sample_id=sample_id, father_id=parent_id)
+
+            dest_pattern = _render_dest(config["dest_pattern"], source_path)
 
             dest = self._copy_file_to_report(source_path, sample_report_dir, dest_pattern)
             if dest:
@@ -2177,19 +2166,13 @@ class ReportGenerator:
                     # Try to get index path from outputs.json first
                     idx_path = None
                     if "output_key" in config:
-                        idx_output_key = config["output_key"] + "_index"
-                        idx_path = self._safe_get_output(
-                            idx_output_key, sample_idx if config.get("use_sample_idx") else -1
-                        )
-                        if idx_path:
-                            idx_path = self._rewrite_path(idx_path)
+                        idx_path = self._get_output(config["output_key"] + "_index", effective_idx)
 
                     if file_exists(idx_path):
-                        idx_dest_pattern = dest_pattern + idx_ext
                         if "{basename}" in config["dest_pattern"]:
-                            idx_dest_pattern = config["dest_pattern"].replace("{basename}", os.path.basename(idx_path))
-                            idx_dest_pattern = idx_dest_pattern.replace("{sample_id}", sample_id)
-                            idx_dest_pattern = idx_dest_pattern.replace("{father_id}", parent_id)
+                            idx_dest_pattern = _render_dest(config["dest_pattern"], idx_path)
+                        else:
+                            idx_dest_pattern = dest_pattern + idx_ext
                         idx_dest = self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
                         if idx_dest:
                             file_mapping[config["key"] + "_index"] = idx_dest
@@ -4094,7 +4077,7 @@ class ReportGenerator:
 
         # Parse annotation sources
         phased_sv_vcf = sample_data.get("phased_sv_vcf")
-        tertiary_vcf = self._rewrite_path(self._safe_get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)) or None
+        tertiary_vcf = self._get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)
         cnvpytor_tsv = sample_data.get("cnvpytor_calls_tsv")
 
         phased_svs = parse_phased_sv_vcf(phased_sv_vcf) if phased_sv_vcf else []
