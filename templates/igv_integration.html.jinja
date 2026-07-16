@@ -103,28 +103,22 @@ const igvTracks = {{ igv_tracks | tojson }};
 const igvRegions = {{ igv_regions | tojson }};
 const igvROI = {{ igv_roi | tojson }};
 
+// Custom color function for copy number visualization, parameterized by
+// dark-mode flag. Color is based on copy number deviation from diploid (CN=2).
+function copyNumberColor(value, dark) {
+	if (value == 0) return dark ? 'rgb(212,32,0)' : 'rgb(255,32,0)';
+	if (value < 2) return dark ? 'rgb(212,100,60)' : 'rgb(255,100,64)';
+	if (value >= 1.8 && value <= 2.2) return dark ? 'rgb(128,128,128)' : 'rgb(150,150,150)';
+	if (value >= 4) return dark ? 'rgb(0,32,212)' : 'rgb(0,32,255)'; // deep duplication
+	return dark ? 'rgb(60,100,212)' : 'rgb(64,100,255)'; // shallow duplication (CN=3)
+}
+
 // Post-process tracks to inject custom color functions
 igvTracks.forEach(track => {
 	if (track.color === "__COLOR_FUNCTION__") {
-		// Custom color function for copy number visualization
-		track.color = function(value) {
-			// Color based on copy number deviation from diploid (CN=2)
-			if (value == 0) return 'rgb(255,32,0)';
-			if (value < 2) return 'rgb(255,100,64)';
-			if (value >= 1.8 && value <= 2.2) return 'rgb(150,150,150)';
-			if (value >= 4) return 'rgb(0,32,255)'; // deep duplication
-			return 'rgb(64,100,255)'; // shallow duplication (CN=3)
-		};
+		track.color = (value) => copyNumberColor(value, false);
 	} else if (track.color === "__COLOR_FUNCTION_DARK__") {
-		// Custom color function for copy number visualization
-		track.color = function(value) {
-			// Color based on copy number deviation from diploid (CN=2)
-			if (value == 0) return 'rgb(212,32,0)';
-			if (value < 2) return 'rgb(212,100,60)';
-			if (value >= 1.8 && value <= 2.2) return 'rgb(128,128,128)';
-			if (value >= 4) return 'rgb(0,32,212)'; // deep duplication
-			return 'rgb(60,100,212)'; // shallow duplication (CN=3)
-		};
+		track.color = (value) => copyNumberColor(value, true);
 	}
 });
 

@@ -1304,7 +1304,7 @@ class ReportGenerator:
                         "format": "bedgraph",
                         "url": track_data["parent_cnv_bedgraph"],
                         "graphType": "bar",
-                        "color": "__COLOR_FUNCTION_DARK__",  # Placeholder for JS function
+                        "color": "__COLOR_FUNCTION_DARK__",
                         "height": 25,
                         "min": 0,
                         "max": 4,
