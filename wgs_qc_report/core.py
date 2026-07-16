@@ -23,6 +23,7 @@ from . import __version__
 from .config import (
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
+    GRCH38_CHROM_SIZES,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
@@ -3951,33 +3952,7 @@ class ReportGenerator:
 
     def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
         """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
-        # HG38 chromosome sizes
-        chrom_sizes = {
-            "chr1": 248956422,
-            "chr2": 242193529,
-            "chr3": 198295559,
-            "chr4": 190214555,
-            "chr5": 181538259,
-            "chr6": 170805979,
-            "chr7": 159345973,
-            "chr8": 145138636,
-            "chr9": 138394717,
-            "chr10": 133797422,
-            "chr11": 135086622,
-            "chr12": 133275309,
-            "chr13": 114364328,
-            "chr14": 107043718,
-            "chr15": 101991189,
-            "chr16": 90338345,
-            "chr17": 83257441,
-            "chr18": 80373285,
-            "chr19": 58617616,
-            "chr20": 64444167,
-            "chr21": 46709983,
-            "chr22": 50818468,
-            "chrX": 156040895,
-            "chrY": 57227415,
-        }
+        chrom_sizes = GRCH38_CHROM_SIZES
 
         if not file_exists(cnv_bedgraph_path):
             return []
