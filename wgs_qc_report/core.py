@@ -1,12 +1,15 @@
 """Main ReportGenerator class for WGS QC report generation."""
 
+import bisect
 import csv
+import gzip
 import html as html_module
 import json
 import logging
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Optional
 
@@ -432,9 +435,6 @@ class ReportGenerator:
         if self._difficult_mapping_intervals is not None:
             return self._difficult_mapping_intervals
 
-        import bisect
-        import gzip
-
         if not file_exists(bed_file):
             self.logger.warning(
                 f"Difficult mapping BED not found: {bed_file!r} "
@@ -477,8 +477,6 @@ class ReportGenerator:
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
         """Return True if pos (1-based) overlaps any difficult-mapping interval for chrom."""
-        import bisect
-
         region = intervals.get(chrom)
         if region is None:
             alt = chrom[3:] if chrom.startswith("chr") else "chr" + chrom
@@ -500,8 +498,7 @@ class ReportGenerator:
         if not file_exists(vcf_path):
             return {}
         try:
-            import subprocess as _sp
-            result = _sp.run(
+            result = subprocess.run(
                 ["bcftools", "query", "-f",
                  "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\t%INFO/COUNT\n",
                  vcf_path],
@@ -550,8 +547,7 @@ class ReportGenerator:
         if not file_exists(vcf_path):
             return {}
         try:
-            import subprocess as _sp
-            result = _sp.run(
+            result = subprocess.run(
                 ["bcftools", "query", "-f",
                  "%CHROM\t%POS\t%INFO/COUNT\t%INFO/homalt\t%INFO/hetalt\n",
                  vcf_path],
@@ -813,8 +809,6 @@ class ReportGenerator:
         end_pos = pos + var_len - 1 if var_len > 1 else pos
 
         try:
-            import subprocess
-
             # Use tabix to query the region, assume "chr" naming (wrong if ref update)
             cmd = ["tabix", mosdepth_bed, f"chr{chrom}:{start_pos}-{end_pos}"]
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
@@ -1407,8 +1401,6 @@ class ReportGenerator:
             try:
                 temp_dir = sample_report_dir / "temp_igv"
                 if temp_dir.exists():
-                    import shutil
-
                     shutil.rmtree(temp_dir)
             except:
                 pass
@@ -1877,8 +1869,7 @@ class ReportGenerator:
             _MIN_SPAN_BP = 100_000
             if mosdepth_bed and file_exists(mosdepth_bed):
                 try:
-                    import gzip as _gzip
-                    _open = _gzip.open if mosdepth_bed.endswith(".gz") else open
+                    _open = gzip.open if mosdepth_bed.endswith(".gz") else open
                     span_start: Optional[int] = None
                     span_end: Optional[int] = None
                     with _open(mosdepth_bed, "rt") as _fh:
@@ -1990,8 +1981,6 @@ class ReportGenerator:
         Returns the relative path to the saved SVG, or None on failure.
         """
         try:
-            import subprocess
-
             def _parse_region_coords(region_str: str) -> Optional[tuple[int, int]]:
                 """Parse 'chrom:start-end' → (start, end) ints, or None."""
                 try:
@@ -2546,9 +2535,8 @@ class ReportGenerator:
              czML1175_w2x32  → czML1175_WT 2 (32)
              czML1152_h3sx24 → czML1152_HDR 3s (24)
         """
-        import re as _re
         cat_map = {"h": "HDR", "w": "WT", "m": "mis", "p": "partial"}
-        m = _re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
+        m = re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
         if not m:
             return name
         prefix, cat_short, groupnum, hap, singleton, nreads = m.groups()
@@ -3338,7 +3326,6 @@ class ReportGenerator:
         if not file_exists(str(csv_file)):
             return None
         try:
-            import csv
             with open(csv_file, 'r') as f:
                 reader = csv.DictReader(f)
                 chrom = ''
@@ -3557,9 +3544,6 @@ class ReportGenerator:
         then delegates variant classification (classify_bcor_variant) and pathway-partner
         gene overlap checks (check_additional_gene_pathway) to lof_analysis.py.
         """
-        import csv as _csv
-        import gzip as _gzip
-
         symbol = gene_config["symbol"]
         gnomad_threshold = gene_config.get("gnomad_af_threshold", 0.0001)
 
@@ -3577,9 +3561,9 @@ class ReportGenerator:
 
         all_variants: list[dict] = []
         try:
-            opener = _gzip.open if str(ranked_tsv).endswith(".gz") else open
+            opener = gzip.open if str(ranked_tsv).endswith(".gz") else open
             with opener(ranked_tsv, "rt", newline="") as f:
-                reader = _csv.DictReader(f, delimiter="\t")
+                reader = csv.DictReader(f, delimiter="\t")
                 for row in reader:
                     if row.get("SYMBOL", "").strip() != symbol:
                         continue
