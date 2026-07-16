@@ -579,6 +579,33 @@ class ReportGenerator:
             self.logger.warning(f"Could not load SV family counts from {vcf_path}: {e}")
             return {}
 
+    @staticmethod
+    def _build_variation_ids(existing_variation: str) -> list[dict[str, Optional[str]]]:
+        """Parse a VEP ``Existing_variation`` field ("&"-joined IDs) into a list of
+        dicts with an "id" and, where recognized, a lookup "url".
+
+        Args:
+            existing_variation: Raw "&"-joined Existing_variation field value.
+
+        Returns:
+            List of {"id": str, "url": str | None} dicts, one per variation ID.
+        """
+        if not existing_variation:
+            return []
+        variation_ids = []
+        for raw_id in existing_variation.split("&"):
+            trimmed_id = raw_id.strip()
+            if not trimmed_id:
+                continue
+            if trimmed_id.startswith("rs"):
+                url = f"https://www.ncbi.nlm.nih.gov/snp/{trimmed_id}"
+            elif trimmed_id.startswith(("COSV", "CM", "CD")):
+                url = f"https://cancer.sanger.ac.uk/cosmic/search?q={trimmed_id}"
+            else:
+                url = None
+            variation_ids.append({"id": trimmed_id, "url": url})
+        return variation_ids
+
     def _parse_small_variants(
         self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
         difficult_mapping_intervals: Optional[dict] = None,
@@ -646,6 +673,7 @@ class ReportGenerator:
                         "Gene": row.get("Gene", ""),
                         "Amino_acids": row.get("Amino_acids", ""),
                         "Existing_variation": row.get("Existing_variation", ""),
+                        "variation_ids": self._build_variation_ids(row.get("Existing_variation", "")),
                         "gnomADg_AF": row.get("gnomADg_AF", ""),
                         "biotype": row.get("BIOTYPE", ""),
                         "difficult_mapping": difficult_mapping,
