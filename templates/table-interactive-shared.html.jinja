@@ -4,6 +4,11 @@
    - setupFilters(ctrl, addFilter): adds filter controls to ctrl, returns shouldShow(row) function
    - hiddenDefaults: optional array of lowercase column header strings to hide by default
    Progressively enhanced — table remains fully readable without JS. #}
+<style>
+	.tbl-sortable-th { cursor: pointer; user-select: none; }
+	.tbl-sortable-th.sort-asc::after  { content: ' \2191'; }
+	.tbl-sortable-th.sort-desc::after { content: ' \2193'; }
+</style>
 <script>
 function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 	var tbl = document.getElementById(tableId);
@@ -87,6 +92,7 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 
 	ths.forEach(function (th, i) {
 		th.title = 'Click to sort';
+		th.classList.add('tbl-sortable-th');
 		var tipbtn = th.querySelector('.tipbtn');
 		if (tipbtn) tipbtn.title = '';
 		th.addEventListener('click', function () {

@@ -2,11 +2,6 @@
    Requires: <table id="ot-sites-table"> with data-has-variants="true|false" on each <tr> in <tbody>.
    Progressively enhanced — table remains fully readable without JS. #}
 {% include 'table-interactive-shared.html.jinja' %}
-<style>
-	#ot-sites-table th { cursor: pointer; user-select: none; }
-	#ot-sites-table th.sort-asc::after  { content: ' \2191'; }
-	#ot-sites-table th.sort-desc::after { content: ' \2193'; }
-</style>
 <script>
 (function () {
 	var showZeroVariants = true;
