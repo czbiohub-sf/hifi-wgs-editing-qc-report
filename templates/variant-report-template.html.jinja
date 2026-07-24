@@ -154,16 +154,12 @@
 						<td>{{ variant.REF }}&gt;{{ variant.ALT }}
 						<td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
 						<td>
-						{% if variant.Existing_variation and variant.Existing_variation != '' %}
-						{% set variation_ids = variant.Existing_variation.split('&') %}
-						{% for var_id in variation_ids %}
-						{% set trimmed_id = var_id.strip() %}
-						{% if trimmed_id.startswith('rs') %}
-						<a href="https://www.ncbi.nlm.nih.gov/snp/{{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
-						{% elif trimmed_id.startswith('COSV') or trimmed_id.startswith('CM') or trimmed_id.startswith('CD') %}
-						<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ trimmed_id }}" target="_blank">{{ trimmed_id }}</a>
+						{% if variant.variation_ids %}
+						{% for var in variant.variation_ids %}
+						{% if var.url %}
+						<a href="{{ var.url }}" target="_blank">{{ var.id }}</a>
 						{% else %}
-						{{ trimmed_id }}
+						{{ var.id }}
 						{% endif %}
 						{% if not loop.last %} & {% endif %}
 						{% endfor %}

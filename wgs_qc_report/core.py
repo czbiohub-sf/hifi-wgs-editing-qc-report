@@ -1,12 +1,15 @@
 """Main ReportGenerator class for WGS QC report generation."""
 
+import bisect
 import csv
+import gzip
 import html as html_module
 import json
 import logging
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any, Optional
 
@@ -23,11 +26,11 @@ from . import __version__
 from .config import (
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
+    GRCH38_CHROM_SIZES,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     LOF_ADDITIONAL_GENES,
-    MIN_COVERAGE,
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
     P53_PATHWAY_GENES,
@@ -37,104 +40,14 @@ from .config import (
 )
 from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
 from .cnvpytor_plot import CNVpytorManhattanPlot
+from .edit_integration_analysis import categorize_integration
 from .igv_builder import merge_overlapping_regions
-from .lof_analysis import classify_bcor_variant
+from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
-from .tp53_criteria import classify_tp53_detail
+from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
-
-
-def _vaf_float(vaf_str) -> float:
-    """Parse VAF string to float, returning 0.0 on failure."""
-    try:
-        return float(vaf_str)
-    except (TypeError, ValueError):
-        return 0.0
-
-
-def _parse_g_description(g_desc: str) -> Optional[dict]:
-    """Parse g_description_GRCh38 for any HGVS variant type.
-
-    Returns dict with 'start', 'end', 'type', and optionally 'ref'/'alt', or None.
-    Handles: SNV (A>T), del, dup, ins, delins (single and range forms).
-    """
-    if not g_desc or g_desc in ("NA", ""):
-        return None
-
-    m = re.match(r"^g\.(\d+)([A-Z])>([A-Z])$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "snv", "ref": m.group(2), "alt": m.group(3)}
-
-    m = re.match(r"^g\.(\d+)del$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "del"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)del$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "del"}
-
-    m = re.match(r"^g\.(\d+)dup$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "dup"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)dup$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "dup"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)ins(\S+)$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "ins"}
-
-    m = re.match(r"^g\.(\d+)_(\d+)delins(\S+)$", g_desc)
-    if m:
-        return {"start": int(m.group(1)), "end": int(m.group(2)), "type": "delins"}
-
-    m = re.match(r"^g\.(\d+)delins(\S+)$", g_desc)
-    if m:
-        pos = int(m.group(1))
-        return {"start": pos, "end": pos, "type": "delins"}
-
-    return None
-
-
-def _vcf_variant_range(pos: int, ref: str, alt: str) -> tuple[int, int, str]:
-    """Convert VCF (pos, ref, alt) to HGVS-equivalent affected genomic range.
-
-    VCF indels include an anchor base; this strips it to get the actual affected range.
-    Returns (hgvs_start, hgvs_end, variant_class) where class is 'snv', 'del', 'ins', or 'delins'.
-    """
-    if len(ref) == 1 and len(alt) == 1:
-        return pos, pos, "snv"
-
-    # Find common prefix length (shared anchor bases)
-    min_len = min(len(ref), len(alt))
-    prefix = 0
-    while prefix < min_len and ref[prefix] == alt[prefix]:
-        prefix += 1
-
-    # Find common suffix length
-    suffix = 0
-    while suffix < min_len - prefix and ref[-(suffix + 1)] == alt[-(suffix + 1)]:
-        suffix += 1
-
-    ref_core = ref[prefix: len(ref) - suffix if suffix else len(ref)]
-    alt_core = alt[prefix: len(alt) - suffix if suffix else len(alt)]
-    core_pos = pos + prefix
-
-    if not alt_core:
-        # Pure deletion
-        return core_pos, core_pos + len(ref_core) - 1, "del"
-    elif not ref_core:
-        # Pure insertion — HGVS places it between (core_pos-1) and core_pos
-        return core_pos - 1, core_pos, "ins"
-    else:
-        # Complex substitution (delins or MNV)
-        return core_pos, core_pos + len(ref_core) - 1, "delins"
 
 
 class ReportGenerator:
@@ -220,6 +133,36 @@ class ReportGenerator:
             f.write(html_content)
         return str(output_path)
 
+    def _load_expected_edit_data(self, sample_data: dict[str, Any]) -> Optional[dict]:
+        """Load and cache the expected-edit JSON for a sample.
+
+        The expected-edit JSON is referenced by multiple report sections
+        (edit info summary, edit site locations, edit validation report).
+        Parse it once per file path and cache the result on the instance,
+        mirroring the `_gff3_gene_index` caching pattern used elsewhere.
+        """
+        expect_edit_file = sample_data.get("expect_edit")
+        if not expect_edit_file:
+            return None
+
+        if not hasattr(self, "_expected_edit_cache"):
+            self._expected_edit_cache = {}
+
+        if expect_edit_file in self._expected_edit_cache:
+            return self._expected_edit_cache[expect_edit_file]
+
+        expect_edit_path = self.pipeline_dir / expect_edit_file
+        data = None
+        if expect_edit_path.exists():
+            try:
+                with open(expect_edit_path) as f:
+                    data = json.load(f)
+            except Exception as e:
+                self.logger.warning(f"Error reading expected edit file: {e}")
+
+        self._expected_edit_cache[expect_edit_file] = data
+        return data
+
     def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Extract edit info from expected edit file for a sample."""
         edit_info: dict[str, Any] = {
@@ -232,28 +175,21 @@ class ReportGenerator:
             "target_start": "",
             "target_end": "",
         }
-        expect_edit_file = sample_data.get("expect_edit")
-        if expect_edit_file:
-            expect_edit_path = self.pipeline_dir / expect_edit_file
-            if expect_edit_path.exists():
-                try:
-                    with open(expect_edit_path) as f:
-                        expect_edit_data = json.load(f)
-                    edits = expect_edit_data.get("edits", [])
-                    if edits:
-                        first_edit = edits[0]
-                        edit_info["has_expected_edit"] = True
-                        edit_info["edit_id"] = first_edit.get("id", "N/A")
-                        edit_data = first_edit.get("edit", {})
-                        edit_info["edit_length"] = len(edit_data.get("payload", ""))
-                        edit_info["edit_type"] = edit_data.get("type", "")
-                        target = first_edit.get("target", {})
-                        edit_info["target_symbol"] = target.get("symbol", "")
-                        edit_info["target_chr"] = target.get("chr", "")
-                        edit_info["target_start"] = target.get("start", "")
-                        edit_info["target_end"] = target.get("end", "")
-                except Exception as e:
-                    self.logger.warning(f"Error reading expected edit file: {e}")
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if expect_edit_data:
+            edits = expect_edit_data.get("edits", [])
+            if edits:
+                first_edit = edits[0]
+                edit_info["has_expected_edit"] = True
+                edit_info["edit_id"] = first_edit.get("id", "N/A")
+                edit_data = first_edit.get("edit", {})
+                edit_info["edit_length"] = len(edit_data.get("payload", ""))
+                edit_info["edit_type"] = edit_data.get("type", "")
+                target = first_edit.get("target", {})
+                edit_info["target_symbol"] = target.get("symbol", "")
+                edit_info["target_chr"] = target.get("chr", "")
+                edit_info["target_start"] = target.get("start", "")
+                edit_info["target_end"] = target.get("end", "")
         return edit_info
 
     def _base_context(self, sample_data: dict[str, Any], active_page: str) -> dict[str, Any]:
@@ -373,22 +309,14 @@ class ReportGenerator:
             "sv_annotated_tsv": "humanwgs_family.sv_annotated_tsv",
         }
         for key, output_key in file_keys.items():
-            data[key] = self._safe_get_output(output_key, sample_idx)
+            data[key] = self._get_output(output_key, sample_idx)
 
-        data["truvari_sv_consistency_report"] = self._safe_get_output(
+        data["truvari_sv_consistency_report"] = self._get_output(
             "humanwgs_family.truvari_sv_consistency_report_txt", -1
         )
-        data["truvari_small_variant_consistency_report"] = self._safe_get_output(
+        data["truvari_small_variant_consistency_report"] = self._get_output(
             "humanwgs_family.truvari_small_variant_consistency_report_txt", -1
         )
-
-        path_keys = list(file_keys.keys()) + [
-            "truvari_sv_consistency_report",
-            "truvari_small_variant_consistency_report",
-        ]
-        for key in path_keys:
-            if data[key]:
-                data[key] = self._rewrite_path(data[key])
 
         return data
 
@@ -507,9 +435,6 @@ class ReportGenerator:
         if self._difficult_mapping_intervals is not None:
             return self._difficult_mapping_intervals
 
-        import bisect
-        import gzip
-
         if not file_exists(bed_file):
             self.logger.warning(
                 f"Difficult mapping BED not found: {bed_file!r} "
@@ -552,8 +477,6 @@ class ReportGenerator:
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
         """Return True if pos (1-based) overlaps any difficult-mapping interval for chrom."""
-        import bisect
-
         region = intervals.get(chrom)
         if region is None:
             alt = chrom[3:] if chrom.startswith("chr") else "chr" + chrom
@@ -575,8 +498,7 @@ class ReportGenerator:
         if not file_exists(vcf_path):
             return {}
         try:
-            import subprocess as _sp
-            result = _sp.run(
+            result = subprocess.run(
                 ["bcftools", "query", "-f",
                  "%CHROM\t%POS\t%REF\t%ALT\t%INFO/parent_GT\t%INFO/parent_AD\t%INFO/parent_AC\t%INFO/COUNT\n",
                  vcf_path],
@@ -625,8 +547,7 @@ class ReportGenerator:
         if not file_exists(vcf_path):
             return {}
         try:
-            import subprocess as _sp
-            result = _sp.run(
+            result = subprocess.run(
                 ["bcftools", "query", "-f",
                  "%CHROM\t%POS\t%INFO/COUNT\t%INFO/homalt\t%INFO/hetalt\n",
                  vcf_path],
@@ -657,6 +578,33 @@ class ReportGenerator:
         except Exception as e:
             self.logger.warning(f"Could not load SV family counts from {vcf_path}: {e}")
             return {}
+
+    @staticmethod
+    def _build_variation_ids(existing_variation: str) -> list[dict[str, Optional[str]]]:
+        """Parse a VEP ``Existing_variation`` field ("&"-joined IDs) into a list of
+        dicts with an "id" and, where recognized, a lookup "url".
+
+        Args:
+            existing_variation: Raw "&"-joined Existing_variation field value.
+
+        Returns:
+            List of {"id": str, "url": str | None} dicts, one per variation ID.
+        """
+        if not existing_variation:
+            return []
+        variation_ids = []
+        for raw_id in existing_variation.split("&"):
+            trimmed_id = raw_id.strip()
+            if not trimmed_id:
+                continue
+            if trimmed_id.startswith("rs"):
+                url = f"https://www.ncbi.nlm.nih.gov/snp/{trimmed_id}"
+            elif trimmed_id.startswith(("COSV", "CM", "CD")):
+                url = f"https://cancer.sanger.ac.uk/cosmic/search?q={trimmed_id}"
+            else:
+                url = None
+            variation_ids.append({"id": trimmed_id, "url": url})
+        return variation_ids
 
     def _parse_small_variants(
         self, variant_file: str, max_variants: int = None, mosdepth_bed: str = "",
@@ -725,6 +673,7 @@ class ReportGenerator:
                         "Gene": row.get("Gene", ""),
                         "Amino_acids": row.get("Amino_acids", ""),
                         "Existing_variation": row.get("Existing_variation", ""),
+                        "variation_ids": self._build_variation_ids(row.get("Existing_variation", "")),
                         "gnomADg_AF": row.get("gnomADg_AF", ""),
                         "biotype": row.get("BIOTYPE", ""),
                         "difficult_mapping": difficult_mapping,
@@ -888,8 +837,6 @@ class ReportGenerator:
         end_pos = pos + var_len - 1 if var_len > 1 else pos
 
         try:
-            import subprocess
-
             # Use tabix to query the region, assume "chr" naming (wrong if ref update)
             cmd = ["tabix", mosdepth_bed, f"chr{chrom}:{start_pos}-{end_pos}"]
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
@@ -955,7 +902,7 @@ class ReportGenerator:
         gq = "N/A"
 
         if not format_field or not sample_field:
-            return genotype, depth, vaf
+            return genotype, depth, vaf, gq
 
         try:
             format_keys = format_field.split(":")
@@ -1204,18 +1151,11 @@ class ReportGenerator:
         Returns:
             List of edit site dictionaries with chrom, start, end, edit_id fields
         """
-        expect_edit_file = sample_data.get("expect_edit")
-        if not expect_edit_file:
-            return []
-
-        expect_edit_path = self.pipeline_dir / expect_edit_file
-        if not expect_edit_path.exists():
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if not expect_edit_data:
             return []
 
         try:
-            with open(expect_edit_path) as f:
-                expect_edit_data = json.load(f)
-
             edits = expect_edit_data.get("edits", [])
             if not edits:
                 return []
@@ -1392,7 +1332,7 @@ class ReportGenerator:
                         "format": "bedgraph",
                         "url": track_data["parent_cnv_bedgraph"],
                         "graphType": "bar",
-                        "color": "__COLOR_FUNCTION_DARK__",  # Placeholder for JS function
+                        "color": "__COLOR_FUNCTION_DARK__",
                         "height": 25,
                         "min": 0,
                         "max": 4,
@@ -1489,8 +1429,6 @@ class ReportGenerator:
             try:
                 temp_dir = sample_report_dir / "temp_igv"
                 if temp_dir.exists():
-                    import shutil
-
                     shutil.rmtree(temp_dir)
             except:
                 pass
@@ -1959,8 +1897,7 @@ class ReportGenerator:
             _MIN_SPAN_BP = 100_000
             if mosdepth_bed and file_exists(mosdepth_bed):
                 try:
-                    import gzip as _gzip
-                    _open = _gzip.open if mosdepth_bed.endswith(".gz") else open
+                    _open = gzip.open if mosdepth_bed.endswith(".gz") else open
                     span_start: Optional[int] = None
                     span_end: Optional[int] = None
                     with _open(mosdepth_bed, "rt") as _fh:
@@ -2072,8 +2009,6 @@ class ReportGenerator:
         Returns the relative path to the saved SVG, or None on failure.
         """
         try:
-            import subprocess
-
             def _parse_region_coords(region_str: str) -> Optional[tuple[int, int]]:
                 """Parse 'chrom:start-end' → (start, end) ints, or None."""
                 try:
@@ -2224,22 +2159,19 @@ class ReportGenerator:
         parent_id = self._find_parent_sample_id(sample_data) or "parent"
 
         for config in FILE_COPY_CONFIG:
+            effective_idx = sample_idx if config.get("use_sample_idx") else -1
             if "output_key" in config:
-                source_path = self._safe_get_output(
-                    config["output_key"], sample_idx if config.get("use_sample_idx") else -1
-                )
-                if source_path:
-                    source_path = self._rewrite_path(source_path)
+                source_path = self._get_output(config["output_key"], effective_idx)
             else:
                 source_path = sample_data.get(config["source_key"])
 
             if not source_path:
                 continue
 
-            dest_pattern = config["dest_pattern"]
-            dest_pattern = dest_pattern.replace("{basename}", os.path.basename(source_path))
-            dest_pattern = dest_pattern.replace("{sample_id}", sample_id)
-            dest_pattern = dest_pattern.replace("{father_id}", parent_id)
+            def _render_dest(pattern: str, path: str) -> str:
+                return pattern.format(basename=os.path.basename(path), sample_id=sample_id, father_id=parent_id)
+
+            dest_pattern = _render_dest(config["dest_pattern"], source_path)
 
             dest = self._copy_file_to_report(source_path, sample_report_dir, dest_pattern)
             if dest:
@@ -2251,19 +2183,13 @@ class ReportGenerator:
                     # Try to get index path from outputs.json first
                     idx_path = None
                     if "output_key" in config:
-                        idx_output_key = config["output_key"] + "_index"
-                        idx_path = self._safe_get_output(
-                            idx_output_key, sample_idx if config.get("use_sample_idx") else -1
-                        )
-                        if idx_path:
-                            idx_path = self._rewrite_path(idx_path)
+                        idx_path = self._get_output(config["output_key"] + "_index", effective_idx)
 
                     if file_exists(idx_path):
-                        idx_dest_pattern = dest_pattern + idx_ext
                         if "{basename}" in config["dest_pattern"]:
-                            idx_dest_pattern = config["dest_pattern"].replace("{basename}", os.path.basename(idx_path))
-                            idx_dest_pattern = idx_dest_pattern.replace("{sample_id}", sample_id)
-                            idx_dest_pattern = idx_dest_pattern.replace("{father_id}", parent_id)
+                            idx_dest_pattern = _render_dest(config["dest_pattern"], idx_path)
+                        else:
+                            idx_dest_pattern = dest_pattern + idx_ext
                         idx_dest = self._copy_file_to_report(idx_path, sample_report_dir, idx_dest_pattern)
                         if idx_dest:
                             file_mapping[config["key"] + "_index"] = idx_dest
@@ -2637,9 +2563,8 @@ class ReportGenerator:
              czML1175_w2x32  → czML1175_WT 2 (32)
              czML1152_h3sx24 → czML1152_HDR 3s (24)
         """
-        import re as _re
         cat_map = {"h": "HDR", "w": "WT", "m": "mis", "p": "partial"}
-        m = _re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
+        m = re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
         if not m:
             return name
         prefix, cat_short, groupnum, hap, singleton, nreads = m.groups()
@@ -2934,14 +2859,11 @@ class ReportGenerator:
             self.logger.warning(f"No expect_edit file for sample {sample_data['sample_id']}")
             return {"report_path": None, "qc_status": qc_status}
 
-        # Load expected edit data
-        expect_edit_path = self.pipeline_dir / expect_edit_file
-        if not expect_edit_path.exists():
-            self.logger.warning(f"Expected edit file not found: {expect_edit_path}")
+        # Load expected edit data (parsed once per file and cached)
+        expect_edit_data = self._load_expected_edit_data(sample_data)
+        if expect_edit_data is None:
+            self.logger.warning(f"Expected edit file not found or unreadable: {expect_edit_file}")
             return {"report_path": None, "qc_status": qc_status}
-
-        with open(expect_edit_path) as f:
-            expect_edit_data = json.load(f)
 
         sample_idx = sample_data.get("sample_idx", 0)
 
@@ -3196,7 +3118,7 @@ class ReportGenerator:
                         "hit_coords": row.get(f"{col_base}_hit_coordinates", "") or "",
                     }
 
-                category = self._categorize_integration(parts_data, target_len)
+                category = categorize_integration(parts_data, target_len)
                 target_name=row.get('target_name')
                 self.logger.info(f"{target_name}:{category}")
                 if category == "faithful":
@@ -3272,233 +3194,6 @@ class ReportGenerator:
                 "insufficient_evidence": 0,
                 "faithful_percentage": 0.0,
             }
-
-    def _categorize_integration(self, parts_data: dict[str, dict], target_len: int) -> str:
-        """
-        Categorize a read based on CRISPR part integration evidence.
-
-        Fallback logic used when the pipeline categories TSV is unavailable.
-        Approximates the pipeline's BLASTn-based categorization using coverage
-        data from the wide faithful TSV.  Key thresholds match the pipeline:
-          HDR gap ≤ 5 bp, WT gap ≤ 20 bp, min_flank = 50 bp.
-
-        Returns: "faithful", "failed", "misintegration", or "insufficient"
-        """
-        GAP_TOLERANCE = 25
-
-        left_ha = parts_data.get("left_HA", {})
-        right_ha = parts_data.get("right_HA", {})
-        payload = parts_data.get("payload", {})
-        hdr_template = parts_data.get("HDR_template", {})
-
-        # Misintegration: any part has > 1 hit
-        for part_name, part in parts_data.items():
-            if "template" not in part_name.lower() and part.get("num_hits", 0) > 1:
-                return "misintegration"
-
-        left_coords = self._parse_coords(left_ha.get("hit_coords", ""))
-        right_coords = self._parse_coords(right_ha.get("hit_coords", ""))
-        payload_coords = self._parse_coords(payload.get("hit_coords", ""))
-        hdr_coords = self._parse_coords(hdr_template.get("hit_coords", ""))
-
-        # Get strand from any available part
-        strand_coord = hdr_coords or left_coords or payload_coords or right_coords
-        is_negative = strand_coord["strand"] == "-" if strand_coord else False
-
-        # Failed integration: both arms present with ≤20bp gap AND no payload
-        # (matches pipeline WT_THR=20; gap measured in target reference coordinates)
-        if (
-            left_coords
-            and right_coords
-            and left_ha.get("cov", 0) >= MIN_COVERAGE
-            and right_ha.get("cov", 0) >= MIN_COVERAGE
-            and not (payload_coords and payload.get("cov", 0) >= MIN_COVERAGE)
-        ):
-            gap = right_coords["start"] - left_coords["end"]
-            if gap <= 20:
-                return "failed"
-
-        # Faithful: payload + at least one arm with good coverage
-        if payload_coords and payload.get("cov", 0) >= MIN_COVERAGE:
-            has_left = left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE
-            has_right = right_coords and right_ha.get("cov", 0) >= MIN_COVERAGE
-
-            if has_left or has_right:
-                # Check order expectations
-                if self._check_integration_order(left_coords, payload_coords, right_coords, is_negative, GAP_TOLERANCE):
-                    if has_left and has_right:
-                        return "faithful"
-
-                    # Missing arm excused if offcut and covered by HDR template
-                    hdr_cov_ok = hdr_coords and hdr_template.get("cov", 0) >= MIN_COVERAGE * 0.9
-
-                    if has_left and not has_right:
-                        # Check if missing/partial right_HA would be offcut from read end
-                        if right_coords:
-                            # Alignment exists but coverage is low — check if truncated at read boundary
-                            if is_negative:
-                                offcut = right_coords["start"] <= GAP_TOLERANCE
-                            else:
-                                offcut = right_coords["end"] >= target_len - GAP_TOLERANCE
-                            if offcut:
-                                observed = right_coords["end"] - right_coords["start"]
-                                adjusted_min = MIN_COVERAGE * (observed / right_ha.get("len", 1))
-                                if right_ha.get("cov", 0) >= adjusted_min:
-                                    hdr_excuses = hdr_cov_ok and (
-                                        hdr_coords["start"] <= GAP_TOLERANCE if is_negative
-                                        else hdr_coords["end"] >= target_len - GAP_TOLERANCE
-                                    )
-                                    return "faithful" if hdr_excuses else "insufficient"
-                        else:
-                            if is_negative:
-                                offcut = payload_coords["start"] < right_ha.get("len", 0) + GAP_TOLERANCE
-                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= GAP_TOLERANCE
-                            else:
-                                offcut = payload_coords["end"] + right_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= target_len - GAP_TOLERANCE
-                            if offcut and hdr_excuses:
-                                return "faithful"
-                            elif offcut:
-                                return "insufficient"
-
-                    if has_right and not has_left:
-                        # Check if missing/partial left_HA would be offcut from read end
-                        if left_coords:
-                            # Alignment exists but coverage is low — check if truncated at read boundary
-                            if is_negative:
-                                offcut = left_coords["end"] >= target_len - GAP_TOLERANCE
-                            else:
-                                offcut = left_coords["start"] <= GAP_TOLERANCE
-                            if offcut:
-                                observed = left_coords["end"] - left_coords["start"]
-                                adjusted_min = MIN_COVERAGE * (observed / left_ha.get("len", 1))
-                                if left_ha.get("cov", 0) >= adjusted_min:
-                                    hdr_excuses = hdr_cov_ok and (
-                                        hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE if is_negative
-                                        else hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
-                                    )
-                                    return "faithful" if hdr_excuses else "insufficient"
-                        else:
-                            if is_negative:
-                                offcut = payload_coords["end"] + left_ha.get("len", 0) + GAP_TOLERANCE > target_len
-                                hdr_excuses = hdr_cov_ok and hdr_coords["end"] >= payload_coords["end"] + GAP_TOLERANCE
-                            else:
-                                offcut = payload_coords["start"] < left_ha.get("len", 0) + GAP_TOLERANCE
-                                hdr_excuses = hdr_cov_ok and hdr_coords["start"] <= payload_coords["start"] + GAP_TOLERANCE
-                            if offcut and hdr_excuses:
-                                return "faithful"
-                            elif offcut:
-                                return "insufficient"
-
-        # Insufficient: one arm present but other parts would be offcut
-        if left_coords and left_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not right_coords:
-            if self._would_parts_be_offcut_from_arm(
-                left_coords,
-                "left",
-                payload.get("len", 0),
-                right_ha.get("len", 0),
-                target_len,
-                is_negative,
-                GAP_TOLERANCE,
-            ):
-                return "insufficient"
-
-        if right_coords and right_ha.get("cov", 0) >= MIN_COVERAGE and not payload_coords and not left_coords:
-            offcut_result = self._would_parts_be_offcut_from_arm(
-                right_coords,
-                "right",
-                payload.get("len", 0),
-                left_ha.get("len", 0),
-                target_len,
-                is_negative,
-                GAP_TOLERANCE,
-            )
-            if offcut_result:
-                return "insufficient"
-
-        # Insufficient: payload partially offcut with appropriate coverage for observed length
-        if payload_coords and payload.get("cov", 0) < MIN_COVERAGE:
-            observed_len = payload_coords["end"] - payload_coords["start"]
-            expected_cov = observed_len / payload.get("len", 1)
-            if abs(payload.get("cov", 0) - expected_cov) < 0.05:  # Coverage matches observed length
-                at_boundary = (
-                    payload_coords["start"] < GAP_TOLERANCE or payload_coords["end"] > target_len - GAP_TOLERANCE
-                )
-                if at_boundary:
-                    return "insufficient"
-
-        return "misintegration"
-
-    def _check_integration_order(
-        self,
-        left_coords: Optional[dict],
-        payload_coords: dict,
-        right_coords: Optional[dict],
-        is_negative: bool,
-        gap_tol: int,
-    ) -> bool:
-        """Check if parts follow expected order based on strand direction."""
-        if is_negative:
-            # Negative strand: right_HA, payload, left_HA
-            if right_coords and payload_coords["start"] - right_coords["end"] > gap_tol:
-                return False
-            if left_coords and left_coords["start"] - payload_coords["end"] > gap_tol:
-                return False
-        else:
-            # Positive strand: left_HA, payload, right_HA
-            if left_coords and payload_coords["start"] - left_coords["end"] > gap_tol:
-                return False
-            if right_coords and right_coords["start"] - payload_coords["end"] > gap_tol:
-                return False
-        return True
-
-    def _would_parts_be_offcut_from_arm(
-        self,
-        arm_coords: dict,
-        arm_type: str,
-        payload_len: int,
-        other_arm_len: int,
-        target_len: int,
-        is_negative: bool,
-        gap_tol: int,
-    ) -> bool:
-        """Check if missing parts would fall off template end given one arm present."""
-        # Negative strand: right_HA, payload, left_HA order on template
-        # Positive strand: left_HA, payload, right_HA order on template
-
-        if arm_type == "left":
-            if is_negative:
-                # Negative: left is 3' end, parts before it toward template start
-                available = arm_coords["start"]
-            else:
-                # Positive: left is 5' end, parts after it toward template end
-                available = target_len - arm_coords["end"]
-        else:  # right arm
-            if is_negative:
-                # Negative: right is 5' end, parts after it toward template end
-                available = target_len - arm_coords["end"]
-            else:
-                # Positive: right is 3' end, parts before it toward template start
-                available = arm_coords["start"]
-
-        return available < payload_len + other_arm_len + gap_tol
-
-    def _parse_coords(self, coords_str: str) -> Optional[dict]:
-        """Parse coordinate string: 'query_start-query_end:target_start-target_end:strand'"""
-        if not coords_str:
-            return None
-        try:
-            parts = coords_str.split(":")
-            if len(parts) >= 2:
-                target_coords = parts[1].split("-")
-                return {
-                    "start": int(target_coords[0]),
-                    "end": int(target_coords[1]),
-                    "strand": parts[2] if len(parts) > 2 else "+",
-                }
-        except (ValueError, IndexError):
-            pass
-        return None
 
     def _process_expected_edit(
         self,
@@ -3659,7 +3354,6 @@ class ReportGenerator:
         if not file_exists(str(csv_file)):
             return None
         try:
-            import csv
             with open(csv_file, 'r') as f:
                 reader = csv.DictReader(f)
                 chrom = ''
@@ -3818,172 +3512,30 @@ class ReportGenerator:
     def _check_p53_pathway(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Check P53 pathway gene integrity using variant report data and CNV calls.
 
-        Variants shown are the same subset already displayed in variant-report.html,
-        filtered to those overlapping each pathway gene.
-
-        Returns a dict with overall status, per-gene results, and a has_findings flag.
+        Business logic lives in tp53_criteria.check_p53_pathway; this method just supplies
+        the config thresholds.
         """
-        all_cnv_calls = sample_data.get("cnv_calls") or []
-
-        # Use the same already-loaded, already-filtered data as the variant report.
-        all_small = sample_data.get("small_variants", [])
-        all_sv = sample_data.get("structural_variants", [])
-
-        # Status levels: 0=PASS, 1=CAUTION, 2=FAIL
-        overall_level = 0
-
-        gene_results = []
-
-        for gene in P53_PATHWAY_GENES:
-            symbol = gene["symbol"]
-            chrom = gene["chrom"]
-            start = gene["start"]
-            end = gene["end"]
-
-            # Small variants: filter by SYMBOL, normalize field names for template
-            small_variants = [
-                {
-                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_small if v.get("SYMBOL") == symbol
-            ]
-
-            # SVs: filter by gene name (AnnotSV Gene_name field, "/" delimited)
-            sv_variants = [
-                {
-                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
-                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_sv if symbol in v.get("Gene_name", "").split("/")
-            ]
-
-            # CNV overlaps for this gene (Sawfish bedgraph, already parsed)
-            cnv_overlaps = [
-                c for c in all_cnv_calls
-                if c["chrom"] == chrom and c["start"] < end and c["end"] > start
-            ]
-
-            gene_level = 0  # per-gene status level
-
-            # Evaluate FAIL conditions
-            if symbol == "TP53":
-                for c in cnv_overlaps:
-                    if c["copy_number"] == 0:
-                        gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
-                    elif c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
-            if symbol in ("MDM2", "MDM4"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] > 8:
-                        gene_level = max(gene_level, 2)  # FAIL: high-level amplification
-                    elif c["copy_number"] > P53_AMP_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: gain
-            if symbol in ("ATM", "CDKN2A", "CHEK2"):
-                for c in cnv_overlaps:
-                    if c["copy_number"] <= P53_DEL_CN_THRESHOLD:
-                        gene_level = max(gene_level, 1)  # CAUTION: deletion
-
-            # CAUTION conditions for small variants / SVs apply to all genes
-            if small_variants:
-                gene_level = max(gene_level, 1)
-            if sv_variants:
-                gene_level = max(gene_level, 1)
-
-            overall_level = max(overall_level, gene_level)
-
-            level_map = {0: "pass", 1: "caution", 2: "fail"}
-            status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-            gene_results.append({
-                "symbol": symbol,
-                "chrom": chrom,
-                "start": start,
-                "end": end,
-                "role": gene["role"],
-                "flag_amplification": gene["flag_amplification"],
-                "flag_deletion": gene["flag_deletion"],
-                "small_variants": small_variants,
-                "sv_variants": sv_variants,
-                "cnv_overlaps": cnv_overlaps,
-                "status": level_map[gene_level],
-                "status_class": status_class_map[gene_level],
-            })
-
-        status_labels = {0: "PASS", 1: "CAUTION", 2: "FAIL"}
-        status_classes = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-        has_findings = overall_level > 0
-
-        return {
-            "status": status_labels[overall_level],
-            "status_class": status_classes[overall_level],
-            "gene_results": gene_results,
-            "has_findings": has_findings,
-        }
+        return check_p53_pathway(
+            sample_data, P53_PATHWAY_GENES, P53_DEL_CN_THRESHOLD, P53_AMP_CN_THRESHOLD
+        )
 
     def _load_tp53_db(self) -> dict[str, Any]:
-        """Load precomputed TP53 flaggable mutations from tp53_flaggable.csv.gz.
+        """Load (and cache on self) the precomputed TP53 flaggable mutations DB.
 
-        Generated by prepare_tp53_db.py: entries passing >= 1 experimental or
-        computational LoF criterion, with validated polymorphisms pre-excluded.
-        Includes a criteria_met column.
-
-        Returns dict with keys:
-          'available': bool — True if DB was found and loaded
-          'snv_dict':  {(pos, ref, alt): row} for O(1) exact SNV matching
-          'indel_list': [{'parsed': {...}, 'row': {...}}] for range-based indel matching
-        Lazily loaded and cached on self._tp53_db_cache.
+        Actual file parsing lives in tp53_criteria.load_tp53_db; this method just owns the
+        per-instance cache so repeated report generation doesn't re-read the DB from disk.
         """
         if hasattr(self, "_tp53_db_cache"):
             return self._tp53_db_cache
 
-        import gzip as _gzip
-
-        empty = {"available": False, "snv_dict": {}, "indel_list": []}
-        db_path = Path(TP53_FLAGGABLE_DB)
-
-        if not db_path.exists():
-            self.logger.warning(
-                f"TP53 flaggable DB not found: {db_path}. Run prepare_tp53_db.py to generate it."
-            )
-            self._tp53_db_cache = empty
-            return empty
-
-        snv_dict: dict[tuple[int, str, str], dict] = {}
-        indel_list: list[dict] = []
-
-        try:
-            with _gzip.open(db_path, "rt", newline="") as f:
-                reader = csv.DictReader(f)
-                for row in reader:
-                    g_desc = row.get("g_description_GRCh38", "")
-                    parsed = _parse_g_description(g_desc)
-                    if parsed is None:
-                        continue
-                    if parsed["type"] == "snv":
-                        key = (parsed["start"], parsed["ref"], parsed["alt"])
-                        snv_dict[key] = row
-                    else:
-                        indel_list.append({"parsed": parsed, "row": row})
-        except Exception as e:
-            self.logger.warning(f"Failed to load TP53 flaggable DB: {e}")
-            self._tp53_db_cache = empty
-            return empty
-
-        result = {"available": True, "snv_dict": snv_dict, "indel_list": indel_list}
-        self._tp53_db_cache = result
-        return result
+        self._tp53_db_cache = load_tp53_db(Path(TP53_FLAGGABLE_DB), logger=self.logger)
+        return self._tp53_db_cache
 
     def _check_tp53_lof(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Check for TP53 Loss of Function mutations using the precomputed flaggable DB.
 
-        Searches parent-filtered small variant VCF for TP53 region variants and matches
-        each against the pre-filtered database. SNVs use exact (pos, ref, alt) lookup;
-        indels (del, dup, ins, delins) use genomic range overlap.
-        DB entries meet any experimental or computational LoF criterion with polymorphisms pre-excluded.
+        Searches parent-filtered small variant VCF for TP53 region variants and delegates
+        matching against the DB to tp53_criteria.find_tp53_lof_variants.
 
         Returns dict with flagged_variants list, has_findings bool, and db_available bool.
         """
@@ -4001,55 +3553,9 @@ class ReportGenerator:
             sample_data, "parent_filtered_small_variant_vcf",
             tp53_gene["chrom"], tp53_gene["start"], tp53_gene["end"],
         )
-        tp53_variants = [v for v in raw_variants if _vaf_float(v.get("vaf")) >= 0.15]
+        tp53_variants = [v for v in raw_variants if vaf_float(v.get("vaf")) >= 0.15]
 
-        snv_dict = db["snv_dict"]
-        indel_list = db["indel_list"]
-
-        flagged_variants = []
-        for variant in tp53_variants:
-            try:
-                pos = int(variant.get("pos", 0))
-            except (ValueError, TypeError):
-                continue
-            ref = variant.get("ref", "")
-            alt = variant.get("alt", "")
-
-            vcf_start, vcf_end, vcf_type = _vcf_variant_range(pos, ref, alt)
-
-            if vcf_type == "snv":
-                db_match = snv_dict.get((vcf_start, ref, alt))
-            else:
-                # Exact coordinate + type match against indel entries
-                db_match = None
-                for entry in indel_list:
-                    p = entry["parsed"]
-                    if vcf_type == p["type"] and vcf_start == p["start"] and vcf_end == p["end"]:
-                        db_match = entry["row"]
-                        break
-
-            if db_match is None:
-                continue
-
-            # Recomputed from the DB row's raw MutationView columns (not the row's own
-            # precomputed exp_lof/comp_lof columns) so per-criterion detail stays correct
-            # even if tp53_flaggable.csv.gz predates a criteria change.
-            criteria_detail = classify_tp53_detail(db_match)
-            flagged_variants.append({
-                **variant,
-                "tp53_effect": db_match.get("Effect", ""),
-                "tp53_codon": db_match.get("Codon_number", ""),
-                "tp53_prot": db_match.get("ProtDescription", ""),
-                "tp53_hotspot": db_match.get("Hotspot", ""),
-                "tp53_exp_criteria": criteria_detail["exp_criteria"],
-                "tp53_comp_criteria": criteria_detail["comp_criteria"],
-                "tp53_exp_criteria_count": criteria_detail["exp_criteria_count"],
-                "tp53_comp_criteria_count": criteria_detail["comp_criteria_count"],
-                "tp53_exp_lof": criteria_detail["exp_lof"],
-                "tp53_comp_lof": criteria_detail["comp_lof"],
-                "tp53_cosmic_link": db_match.get("COSMIClink", ""),
-                "tp53_clinvar_link": db_match.get("CLINVARlink", ""),
-            })
+        flagged_variants = find_tp53_lof_variants(tp53_variants, db)
 
         return {
             "flagged_variants": flagged_variants,
@@ -4063,12 +3569,9 @@ class ReportGenerator:
         """Check for LoF variants in an additional gene of interest (e.g. BCOR).
 
         Reads the annotated ranked TSV, filters to the target gene and gnomAD AF threshold,
-        then applies available LoF classification criteria. Missing annotation columns are
-        noted in the result for display in the report.
+        then delegates variant classification (classify_bcor_variant) and pathway-partner
+        gene overlap checks (check_additional_gene_pathway) to lof_analysis.py.
         """
-        import csv as _csv
-        import gzip as _gzip
-
         symbol = gene_config["symbol"]
         gnomad_threshold = gene_config.get("gnomad_af_threshold", 0.0001)
 
@@ -4086,9 +3589,9 @@ class ReportGenerator:
 
         all_variants: list[dict] = []
         try:
-            opener = _gzip.open if str(ranked_tsv).endswith(".gz") else open
+            opener = gzip.open if str(ranked_tsv).endswith(".gz") else open
             with opener(ranked_tsv, "rt", newline="") as f:
-                reader = _csv.DictReader(f, delimiter="\t")
+                reader = csv.DictReader(f, delimiter="\t")
                 for row in reader:
                     if row.get("SYMBOL", "").strip() != symbol:
                         continue
@@ -4108,7 +3611,7 @@ class ReportGenerator:
                     samp = row.get("sample", "")
                     _, _, vaf_str, _ = self._parse_variant_format(fmt, samp)
                     try:
-                        if _vaf_float(vaf_str) < 0.15:
+                        if vaf_float(vaf_str) < 0.15:
                             continue
                     except Exception:
                         pass
@@ -4124,54 +3627,7 @@ class ReportGenerator:
                 flagged_variants.append({**v, **classification})
 
         # Pathway gene integrity (uses the same variant/CNV data as the variant report)
-        pathway_gene_results = []
-        all_small = sample_data.get("small_variants", [])
-        all_sv = sample_data.get("structural_variants", [])
-        all_cnv = sample_data.get("cnv_calls") or []
-        level_map = {0: "pass", 1: "caution", 2: "fail"}
-        status_class_map = {0: "val-good", 1: "val-caution", 2: "val-bad"}
-
-        for pg in gene_config.get("functional_partner_genes", []):
-            pg_symbol = pg["symbol"]
-            pg_chrom = pg["chrom"]
-            pg_start = pg["start"]
-            pg_end = pg["end"]
-
-            pg_small = [
-                {
-                    "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_small if v.get("SYMBOL") == pg_symbol
-            ]
-            pg_sv = [
-                {
-                    "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
-                    "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
-                    "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
-                    "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
-                }
-                for v in all_sv if pg_symbol in v.get("Gene_name", "").split("/")
-            ]
-            pg_cnv = [
-                c for c in all_cnv
-                if c["chrom"] == pg_chrom and c["start"] < pg_end and c["end"] > pg_start
-            ]
-
-            pg_level = 1 if (pg_small or pg_sv or pg_cnv) else 0
-            pathway_gene_results.append({
-                "symbol": pg_symbol,
-                "chrom": pg_chrom,
-                "start": pg_start,
-                "end": pg_end,
-                "role": pg.get("note", ""),
-                "small_variants": pg_small,
-                "sv_variants": pg_sv,
-                "cnv_overlaps": pg_cnv,
-                "status": level_map[pg_level],
-                "status_class": status_class_map[pg_level],
-            })
+        pathway_gene_results = check_additional_gene_pathway(gene_config, sample_data)
 
         return {
             "symbol": symbol,
@@ -4491,33 +3947,7 @@ class ReportGenerator:
 
     def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
         """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
-        # HG38 chromosome sizes
-        chrom_sizes = {
-            "chr1": 248956422,
-            "chr2": 242193529,
-            "chr3": 198295559,
-            "chr4": 190214555,
-            "chr5": 181538259,
-            "chr6": 170805979,
-            "chr7": 159345973,
-            "chr8": 145138636,
-            "chr9": 138394717,
-            "chr10": 133797422,
-            "chr11": 135086622,
-            "chr12": 133275309,
-            "chr13": 114364328,
-            "chr14": 107043718,
-            "chr15": 101991189,
-            "chr16": 90338345,
-            "chr17": 83257441,
-            "chr18": 80373285,
-            "chr19": 58617616,
-            "chr20": 64444167,
-            "chr21": 46709983,
-            "chr22": 50818468,
-            "chrX": 156040895,
-            "chrY": 57227415,
-        }
+        chrom_sizes = GRCH38_CHROM_SIZES
 
         if not file_exists(cnv_bedgraph_path):
             return []
@@ -4615,11 +4045,9 @@ class ReportGenerator:
             # Parse edit target for annotation line
             edit_chrom = None
             edit_pos = None
-            expect_edit_path = sample_data.get("expect_edit")
-            if expect_edit_path and file_exists(expect_edit_path):
+            edit_json = self._load_expected_edit_data(sample_data)
+            if edit_json:
                 try:
-                    with open(expect_edit_path) as f:
-                        edit_json = json.load(f)
                     first_target = edit_json.get("edits", [{}])[0].get("target", {})
                     edit_chrom = first_target.get("chr")
                     edit_pos = first_target.get("start")
@@ -4661,7 +4089,7 @@ class ReportGenerator:
 
         # Parse annotation sources
         phased_sv_vcf = sample_data.get("phased_sv_vcf")
-        tertiary_vcf = self._rewrite_path(self._safe_get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)) or None
+        tertiary_vcf = self._get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)
         cnvpytor_tsv = sample_data.get("cnvpytor_calls_tsv")
 
         phased_svs = parse_phased_sv_vcf(phased_sv_vcf) if phased_sv_vcf else []

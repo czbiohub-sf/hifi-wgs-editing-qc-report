@@ -114,11 +114,6 @@
 
 		{% if p53_report %}
 			{% set lof = p53_report.tp53_lof_data %}
-			{% set ns = namespace(any_lof=false) %}
-			{% if lof.flagged_variants | length > 0 %}{% set ns.any_lof = true %}{% endif %}
-			{% for gene_lof in p53_report.additional_gene_lof_data | default([]) %}
-				{% if gene_lof.has_findings %}{% set ns.any_lof = true %}{% endif %}
-			{% endfor %}
 			<div class="tile">
 			<h3>Loss of Function (LoF) Analysis</h3>
 			<table class="info-table">

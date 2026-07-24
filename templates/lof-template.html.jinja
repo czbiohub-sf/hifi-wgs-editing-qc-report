@@ -191,10 +191,6 @@
 
 				<div class="tile-grid">
 				{% for gene in p53_pathway.gene_results %}
-				{% set has_small = gene.small_variants | length > 0 %}
-				{% set has_sv = gene.sv_variants | length > 0 %}
-				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
-				{% set gene_has_findings = has_small or has_sv or has_cnv %}
 				<div class="tile">
 					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a></h3>
 					<table class="info-table">
@@ -202,18 +198,18 @@
 						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 						<tr>
 							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded</p></th>
-							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+							<td>{{ gene.small_variants | length if gene.has_small else '&mdash;' }}</td>
 						</tr>
 						<tr>
 							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score&ge;0.30</p></th>
-							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+							<td>{{ gene.sv_variants | length if gene.has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
-							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '&mdash;' }}</td>
 						</tr>
 					</table>
-					{% if gene_has_findings %}
+					{% if gene.has_findings %}
 					<a class="tile-link" href="#p53-gene-{{ gene.symbol }}">View details &#x25B8;</a>
 					{% endif %}
 				</div>
@@ -222,14 +218,11 @@
 
 				{# Detailed findings for pathway genes with variants #}
 				{% for gene in p53_pathway.gene_results %}
-				{% set has_small = gene.small_variants | length > 0 %}
-				{% set has_sv = gene.sv_variants | length > 0 %}
-				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
-				{% if has_small or has_sv or has_cnv %}
+				{% if gene.has_findings %}
 				<div class="gene-section" id="p53-gene-{{ gene.symbol }}">
 					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Findings</h4>
 
-					{% if has_small %}
+					{% if gene.has_small %}
 					<details open>
 						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
@@ -257,7 +250,7 @@
 					</details>
 					{% endif %}
 
-					{% if has_sv %}
+					{% if gene.has_sv %}
 					<details open>
 						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
@@ -285,7 +278,7 @@
 					</details>
 					{% endif %}
 
-					{% if has_cnv %}
+					{% if gene.has_cnv %}
 					<details open>
 						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
 						<table>
@@ -468,10 +461,6 @@
 
 				<div class="tile-grid">
 				{% for gene in gene_lof.pathway_gene_results %}
-				{% set has_small = gene.small_variants | length > 0 %}
-				{% set has_sv = gene.sv_variants | length > 0 %}
-				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
-				{% set gene_has_findings = has_small or has_sv or has_cnv %}
 				<div class="tile">
 					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a></h3>
 					<table class="info-table">
@@ -479,18 +468,18 @@
 						<tr><th>Region</th><td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}</td></tr>
 						<tr>
 							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded</p></th>
-							<td>{{ gene.small_variants | length if has_small else '&mdash;' }}</td>
+							<td>{{ gene.small_variants | length if gene.has_small else '&mdash;' }}</td>
 						</tr>
 						<tr>
 							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score≥0.30</p></th>
-							<td>{{ gene.sv_variants | length if has_sv else '&mdash;' }}</td>
+							<td>{{ gene.sv_variants | length if gene.has_sv else '&mdash;' }}</td>
 						</tr>
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)</p></th>
-							<td>{{ gene.cnv_overlaps | length if has_cnv else '&mdash;' }}</td>
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '&mdash;' }}</td>
 						</tr>
 					</table>
-					{% if gene_has_findings %}
+					{% if gene.has_findings %}
 					<a class="tile-link" href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
 					{% endif %}
 				</div>
@@ -499,14 +488,11 @@
 
 				{# Detailed findings for pathway genes with variants #}
 				{% for gene in gene_lof.pathway_gene_results %}
-				{% set has_small = gene.small_variants | length > 0 %}
-				{% set has_sv = gene.sv_variants | length > 0 %}
-				{% set has_cnv = gene.cnv_overlaps | length > 0 %}
-				{% if has_small or has_sv or has_cnv %}
+				{% if gene.has_findings %}
 				<div class="gene-section" id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
 					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target="_blank">{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
 
-					{% if has_small %}
+					{% if gene.has_small %}
 					<details open>
 						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
@@ -534,7 +520,7 @@
 					</details>
 					{% endif %}
 
-					{% if has_sv %}
+					{% if gene.has_sv %}
 					<details open>
 						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
@@ -562,7 +548,7 @@
 					</details>
 					{% endif %}
 
-					{% if has_cnv %}
+					{% if gene.has_cnv %}
 					<details open>
 						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
 						<table>

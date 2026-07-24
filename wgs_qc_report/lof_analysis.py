@@ -1,9 +1,116 @@
-"""Loss of Function classification for additional genes of interest.
+"""Loss of Function classification for additional genes of interest, and shared
+gene-overlap / status-level helpers used by both the p53-pathway check (tp53_criteria.py)
+and the additional-gene LoF check below.
 
 Called by core.py for genes beyond TP53, which uses a dedicated curated database.
 Currently supports BCOR; other genes can be added following the same pattern.
 """
 from __future__ import annotations
+
+from typing import Any
+
+
+# Per-gene / overall status level labels, shared between the p53-pathway check and the
+# additional-gene pathway-partner check so both render identical status text/CSS classes.
+LEVEL_LABELS = {0: "pass", 1: "caution", 2: "fail"}
+STATUS_CLASSES = {0: "val-good", 1: "val-caution", 2: "val-bad"}
+
+
+def vaf_float(vaf_str) -> float:
+    """Parse VAF string to float, returning 0.0 on failure."""
+    try:
+        return float(vaf_str)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def gene_variant_overlap(
+    symbol: str,
+    chrom: str,
+    start: int,
+    end: int,
+    all_small: list[dict[str, Any]],
+    all_sv: list[dict[str, Any]],
+    all_cnv: list[dict[str, Any]],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """Filter already-parsed small variants/SVs/CNV calls to those overlapping a gene region.
+
+    Returns (small_variants, sv_variants, cnv_overlaps), each normalized to the field
+    names expected by the LoF/p53-pathway report templates.
+    """
+    small_variants = [
+        {
+            "chrom": v["CHROM"], "pos": v["POS"], "ref": v["REF"], "alt": v["ALT"],
+            "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+            "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+        }
+        for v in all_small if v.get("SYMBOL") == symbol
+    ]
+
+    sv_variants = [
+        {
+            "chrom": v.get("SV_chrom", ""), "pos": v.get("SV_start", ""),
+            "ref": v.get("REF", ""), "alt": v.get("ALT", ""),
+            "genotype": v.get("genotype", ""), "depth": v.get("depth", ""),
+            "vaf": v.get("vaf", ""), "family_other_count": v.get("family_other_count"),
+        }
+        for v in all_sv if symbol in v.get("Gene_name", "").split("/")
+    ]
+
+    cnv_overlaps = [
+        c for c in all_cnv
+        if c["chrom"] == chrom and c["start"] < end and c["end"] > start
+    ]
+
+    return small_variants, sv_variants, cnv_overlaps
+
+
+def check_additional_gene_pathway(
+    gene_config: dict, sample_data: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Build pathway-partner gene overlap results for an additional-gene LoF check.
+
+    Mirrors the p53-pathway per-gene result shape (status/status_class/small_variants/
+    sv_variants/cnv_overlaps), but with a simple presence-based status level (1 if any
+    overlapping variant/CNV is found, else 0) rather than the p53-specific CN thresholds.
+    """
+    all_small = sample_data.get("small_variants", [])
+    all_sv = sample_data.get("structural_variants", [])
+    all_cnv = sample_data.get("cnv_calls") or []
+
+    pathway_gene_results = []
+    for pg in gene_config.get("functional_partner_genes", []):
+        pg_symbol = pg["symbol"]
+        pg_chrom = pg["chrom"]
+        pg_start = pg["start"]
+        pg_end = pg["end"]
+
+        pg_small, pg_sv, pg_cnv = gene_variant_overlap(
+            pg_symbol, pg_chrom, pg_start, pg_end, all_small, all_sv, all_cnv
+        )
+
+        has_small = len(pg_small) > 0
+        has_sv = len(pg_sv) > 0
+        has_cnv = len(pg_cnv) > 0
+        pg_level = 1 if (has_small or has_sv or has_cnv) else 0
+        pathway_gene_results.append({
+            "symbol": pg_symbol,
+            "chrom": pg_chrom,
+            "start": pg_start,
+            "end": pg_end,
+            "role": pg.get("note", ""),
+            "small_variants": pg_small,
+            "sv_variants": pg_sv,
+            "cnv_overlaps": pg_cnv,
+            "has_small": has_small,
+            "has_sv": has_sv,
+            "has_cnv": has_cnv,
+            "has_findings": has_small or has_sv or has_cnv,
+            "status": LEVEL_LABELS[pg_level],
+            "status_class": STATUS_CLASSES[pg_level],
+        })
+
+    return pathway_gene_results
 
 
 # VEP SO consequences treated as truncating for C-A
