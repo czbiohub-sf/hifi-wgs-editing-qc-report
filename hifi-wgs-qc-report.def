@@ -31,6 +31,10 @@ From: mambaorg/micromamba:1.5.10
     # Root-level files resolved at runtime via Path(__file__).parent.parent
     merge_adjacent_bed.sh /app/
     human.hg38.genome     /app/
+    # GIAB difficult-mapping/segdup BEDs + Ensembl GFF3 + TP53 DBs (see config.py).
+    # Must exist here before build; GRCh38_{segdups,alllowmapandsegdupregions}.bed.gz
+    # come from download_giab_segdup.sh.
+    reference_data/       /app/
 
 %post
     set -eux
