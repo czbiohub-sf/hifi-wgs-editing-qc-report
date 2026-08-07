@@ -36,6 +36,10 @@ COPY templates/ ./templates/
 COPY pyproject.toml .
 # Root-level files resolved at runtime via Path(__file__).parent.parent
 COPY merge_adjacent_bed.sh human.hg38.genome ./
+# GIAB difficult-mapping/segdup BEDs + Ensembl GFF3 + TP53 DBs (see config.py).
+# Must exist here before build; GRCh38_{segdups,alllowmapandsegdupregions}.bed.gz
+# come from download_giab_segdup.sh.
+COPY reference_data/ ./reference_data/
 
 # Install editable in "compat" mode so /app is added to sys.path as a plain path.
 # The default (strict/lenient) editable finder in setuptools>=64 otherwise leaves
