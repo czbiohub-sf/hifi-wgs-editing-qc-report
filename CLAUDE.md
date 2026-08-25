@@ -106,11 +106,8 @@ important outputs
 | `humanwgs_family.read_length_plot`                           | PNG read length histogram                                                      |
 | `humanwgs_family.read_quality_plot`                          | PNG read quality histogram                                                     |
 | `humanwgs_family.snv_distribution_plot`                      | SNV type counts plot                                                           |
-| `humanwgs_family.indel_distribution_plot`                    | indel size distribution plot                                                   |
-| `humanwgs_family.mapq_distribution_plot`                     | mapping quality distribution plot                                              |
 | `humanwgs_family.sv_annotated_concerning_tsv`                | SV annotated and filtered to rare/concerning only                              |
 | `humanwgs_family.sv_annotated_ccg_ranked_tsv`                | SV annotated with Compendium of Cancer Genes information                       |
-| `humanwgs_family.sv_annotated_ranked_tsv`                    | all SVs annotated and ranked                                                   |
 | `humanwgs_family.small_variant_annotated_filtered_tsv`       | small variants annotated and filtered to rare/concerning only                  |
 | `humanwgs_family.small_variant_annotated_ranked_tsv`         | all small variants annotated and ranked                                        |
 | `humanwgs_family.truvari_sv_consistency_tsv`                 | SV variant consistency (overlap) between samples                               |
@@ -122,8 +119,6 @@ important outputs
 | `humanwgs_family.sv_copynum_bedgraph`                        | Sawfish copy number calls by region (bedgraph)                                 |
 | `humanwgs_family.sv_copynum_summary`                         | Sawfish copy number call summary                                               |
 | `humanwgs_family.cpg_combined_bed`                           | CpG frequency annotated bed regions (non-phased)                               |
-| `humanwgs_family.cpg_hap1_bed`                               | CpG frequency bed regions for haplotype 1                                      |
-| `humanwgs_family.cpg_hap2_bed`                               | CpG frequency bed regions for haplotype 2                                      |
 | `humanwgs_family.edit_consensus_genbank`                     | CRISPR edit site consensus sequence annotation                                 |
 | `humanwgs_family.parent_consensus_genbank`                   | CRISPR edit site consensus sequence annotation in parent                       |
 | `humanwgs_family.edit_consensus_msa_clustal`                 | multiple sequence alignment of edit haplotype consensus (Clustal format)       |
@@ -147,9 +142,10 @@ important outputs
 | `humanwgs_family.parent_filtered_small_variant_vcf`          | normalized small variants after removing shared parent variants                |
 | `humanwgs_family.parent_filtered_sv_vcf`                     | normalized structural variants after removing shared parent variants           |
 | `humanwgs_family.stats_file`                                 | post-upstream basic stats table                                                |
-| `humanwgs_family.merged_haplotagged_bam`                     | haplotagged BAM (all samples merged)                                           |
 
-Use other outputs where needed to construct reports.
+Use other outputs where needed to construct reports. This table lists keys the report generator
+actually consumes as of this writing (grep `wgs_qc_report/*.py` for `humanwgs_family.` to confirm
+current usage) — `outputs.json` contains many more keys unrelated to report generation.
 
 Many outputs are VERY LARGE.  NEVER read an entire data file (TSV, VCF, XML, etc.).
 Instead, agents must ask permission to use `head` or `samtools` to peek headers.
@@ -203,8 +199,9 @@ The report directory structure is as in the following example:
     │   ├── <sample_id>_edit_annotations.gbk
     │   ├── <parent_id>_edit_annotations.gbk  (parent, if available)
     │   └── <sample_id>_edit_parts_summary_wide_faithful.tsv
+    ├── depth/
     ├── offtarget/
-    │   └── <sample_id>-offtarget.bed
+    │   └── <sample_id>-offtarget-sites.bed
     └── variant/
         ├── <sample_id>.parent_filtered.small_variant.concerning.tsv
         ├── <sample_id>.parent_filtered.sv.annotsv_CCG.ranked.tsv
@@ -245,7 +242,7 @@ Includes:
 ### read-qc.html
 
 This report file summarizes sequencing read quality.
-Fill in values in `templates/read-qc-template.html` using values from the stats file.
+Fill in values in `templates/read-qc-template.html.jinja` using values from the stats file.
 
 Some values, e.g. `READLEN`, have a desired range and a highlight color to
 apply based on this range by applying a CSS class to the element.
@@ -272,18 +269,6 @@ Copy the PNG plot from `outputs.json` to a resources subfolder and embed it here
 
 IGV browser link opening the haplotagged BAM at the edit locus.  Includes a button for a
 ROI-less "full depth" view (no region of interest restriction) for general coverage inspection.
-
-#### section: instrument-stats
-
-If a `ccs_report` JSON path is present in `inputs.json`, filled in with relevant statistics,
-otherwise omitted.
-
-#### section: positional-coverage
-
-(SKIPPED FOR NOW)
-TODO: we would like to include chromosome ideogram with heatmap for read depth.
-TODO: remove old depth plot code that used R/karyoploteR
-TODO: add a note that calculated depth is dependent on reference mappability.
 
 ### edit-validation.html
 
@@ -328,6 +313,7 @@ Pass/fail thresholds use `loh_het_intact_upstream_ratio` and `loh_het_intact_dow
 
 #### Off-Target Validation
 Reports putative off-target mutations found in GuideScan2-predicted off-target sites.
+See `core.py` off-target methods for current cut-site math and search windows if these drift.
 
 **Detection Strategy**:
 1. **Cut Site Identification**: For each off-target site, calculate the predicted cut site:
@@ -346,14 +332,14 @@ Reports putative off-target mutations found in GuideScan2-predicted off-target s
 
 ### lof.html
 
-Loss of Function analysis report, tabbed by gene.
+Loss of Function analysis report, tabbed by gene. Classification logic lives in
+`tp53_criteria.py` and `lof_analysis.py` — see those for current thresholds/criteria counts.
 
 #### TP53 tab
 Checks TP53 against a precomputed database of known LoF mutations
-(`tp53_flaggable.csv.gz`, generated by `prepare_tp53_db.py`).  Variants with VAF >= 0.15
-matching the database are classified as experimentally-validated LoF (any of 4 categorical
-or 3 quantitative wet-lab criteria) or computationally-predicted LoF (any of 7 in-silico
-criteria).  Validated polymorphisms are excluded.
+(`tp53_flaggable.csv.gz`, generated by `prepare_tp53_db.py`). Matching variants above a VAF
+floor are classified as experimentally-validated or computationally-predicted LoF; validated
+polymorphisms are excluded.
 
 Also contains the **p53 Pathway Gene Check**: tile summary and variant/CNV details for
 TP53, MDM2, MDM4, ATM, CDKN2A, and CHEK2, drawn from parent-filtered VCFs.
@@ -381,9 +367,9 @@ chrX, chrY) and non-diploid regions only (CN ≠ 2).
 Columns:
 - Chromosome, Start, End, Size (bp), Copy Number, % of Chromosome, Parent Coverage
 
-**Highlighting**:
+**Highlighting** (see `cnv_analysis.py` / `cnv-report-template.html.jinja` for current thresholds):
 - Red (val-bad): CNV calls affecting ≥15% of chromosome length (potential karyotypic abnormality)
-- Yellow (val-caution): CNVs with <50% overlap with parent CNVs (potentially novel/de novo)
+- Yellow (val-caution): CNVs not inherited from parent (<50% overlap with a parent CNV) AND overlapping at least one gene
 
 **Parent Selection**: When comparing to parent CNVs, the system prefers same-sex parent
 (father for males, mother for females) for more relevant comparison, especially for sex chromosomes.
@@ -418,6 +404,9 @@ bcftools norm; parent-filtered (truvari); quality filter GQ≥20 and VAF>0.1.
 
 **SV filter chain**: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari);
 quality filter GQ≥20 and VAF>0.1 (PAV assembly SVs: COV_PROP>0.1, no GQ check).
+
+(This mirrors the filter chain this pipeline applies upstream — if it changes there, update
+the description strings near `generate_variant_report` in `core.py` and this section together.)
 
 The summary statistics table shows counts at each filter stage plus `report_count` (variants shown in
 this report). Small variant table includes `parent_GT`, `parent_AD`, `parent_AC` columns loaded from
