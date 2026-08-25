@@ -126,3 +126,19 @@ To bump the version, update `__version__` in `wgs_qc_report/__init__.py`, `versi
 If report generation fails on a missing tool, confirm the CLI dependencies listed in
 `environment.yml` (bcftools, bedtools, bgzip/tabix, truvari, cnvpytor) are on `PATH`, or run
 inside the container, which bundles them.
+
+## External Data Sources
+
+This repo depends on the following externally-hosted reference datasets:
+
+- **GIAB GRCh38 genome stratifications** (segmental duplications, low-mappability regions):
+  downloaded via `download_giab_segdup.sh` from the
+  [NCBI GIAB FTP release](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/),
+  used for IGV tracks and difficult-mapping annotation.
+- **TP53 mutation/polymorphism database**: downloaded via `prepare_tp53_db.py` from the
+  [IARC TP53 Database](https://tp53.cancer.gov/), used to build `tp53_flaggable.csv.gz`
+  for LoF classification in `lof.html`.
+
+## Maintainers
+
+This repository is maintained by the [Computational Biology team at the Biohub](https://biohub.org/comp-biology/).
