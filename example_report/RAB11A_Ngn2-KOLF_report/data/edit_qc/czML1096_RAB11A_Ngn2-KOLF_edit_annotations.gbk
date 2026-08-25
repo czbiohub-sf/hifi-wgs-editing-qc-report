@@ -1,0 +1,423 @@
+LOCUS       group_1_hap_B           2831 bp    DNA     linear   UNK 18-JUN-2026
+DEFINITION  czML1096_RAB11A_Ngn2-KOLF RAB11A-201 group_1_hap_B n_reads=12
+            consensus chr15:65869491-65891989.
+ACCESSION   group_1_hap_B
+VERSION     group_1_hap_B
+KEYWORDS    .
+SOURCE      czML1096_RAB11A_Ngn2-KOLF
+  ORGANISM  Homo sapiens
+            .
+FEATURES             Location/Qualifiers
+     source          1..2831
+                     /organism="Homo sapiens"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:9606"
+                     /chromosome="15"
+                     /map="65869491-65891989"
+                     /note="Consensus from czML1096_RAB11A_Ngn2-KOLF
+                     group_1_hap_B n_reads=12"
+     gene            1..2831
+                     /label="RAB11A-201"
+                     /gene="RAB11A-201"
+                     /note="color: #a6acb3"
+     misc_feature    101..850
+                     /label="5' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="left_HA"
+                     /coverage="0.000"
+                     /alignment_score="750"
+     misc_feature    851..1981
+                     /label="Payload"
+                     /note="color: #75c6a9"
+                     /part_type="payload"
+                     /coverage="0.000"
+                     /alignment_score="1131"
+     misc_feature    1982..2731
+                     /label="3' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="right_HA"
+                     /coverage="0.000"
+                     /alignment_score="749"
+     misc_feature    101..2731
+                     /label="RAB11A 3xHA-mEGFP-XTEN80 HDR template"
+                     /note="color: #c0c0c0"
+                     /part_type="HDR_template"
+                     /coverage="0.000"
+                     /alignment_score="2630"
+     misc_feature    869..949
+                     /label="pdb|3xHA| "
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="81"
+     misc_feature    962..1675
+                     /label="mEGFP"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="714"
+     misc_feature    1724..1963
+                     /label="XTEN80"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="240"
+ORIGIN
+        1 ggagtgagtg acaagcgcct acccgtgcat gaagctggag gtagaaaatt ccagcaaaag
+       61 gaattttcaa gtttcactga agcttttgaa tcaaggcttg aaagcccagg gttaaaaaaa
+      121 aggcagtgaa gaagctcatt aagacaaccc cccgccaggt agcagatagc acctgaaatg
+      181 cagtgggaaa tttgtgaggt cttcataggc aaggattaaa ttttacatct ccatcttaag
+      241 atgtgtcata gttgttcaat tacttagtga ccaaaaaagt gaattaaaga tgttgtcaag
+      301 attaaaaaaa caaaaaccaa tgcaggttcc accgagattt gaactcggat cgctggattc
+      361 agagtccaga gtgctaacca ttacaccatg gaaccgccac gcatgtgtag ctgccttcgg
+      421 ctgtctaatc ctcagagaac cccgccccca tccacaaacc caccactcac aggcggtccc
+      481 gcctggttcc agcgagccgc ttccggcacg gtagctcgag aaatgagcaa gcggccacta
+      541 agactatggt agctaggagt tccaggactc agtttcccct ttgagcctcc tttagcgact
+      601 aaagcttgaa gccccacgca tctcgactct cgcgcacacc gcccttgttg ggctcagggg
+      661 cggggcgccg cccccggaag tacttcccct taaaggctgg ggcctgccgg aaatggcgca
+      721 gcggcaggga ggggctcttc acccagtccg gcagttgaag ctcggcgctc gggttacccc
+      781 tgcagcgacg ccccctggtc ccacagatac cactgctgct cccgcccttt cgctcctcgg
+      841 ccgcgcaatg agtggtggta cttccgggta cccatacgat gttccagatt acgcttatcc
+      901 gtatgacgtc ccggactatg cataccccta cgatgtaccc gattacgccg ctggagctgg
+      961 cgtgagcaag ggcgaggagc tgttcaccgg ggtggtgccc atcctggtcg agctggacgg
+     1021 cgacgtaaac ggccacaagt tcagcgtgtc cggcgagggc gagggcgatg ccacctacgg
+     1081 caagctgacc ctgaagttca tctgcaccac cggcaagctg cccgtgccct ggcccaccct
+     1141 cgtgaccacc ctgacctacg gcgtgcagtg cttcagccgc taccccgacc acatgaagca
+     1201 gcacgacttc ttcaagtccg ccatgcccga aggctacgtc caggagcgca ccatcttctt
+     1261 caaggacgac ggcaactaca agacccgcgc cgaggtgaag ttcgagggcg acaccctggt
+     1321 gaaccgcatc gagctgaagg gcatcgactt caaggaggac ggcaacatcc tggggcacaa
+     1381 gctggagtac aactacaaca gccacaacgt ctatatcatg gccgacaagc agaagaacgg
+     1441 catcaaggtg aacttcaaga tccgccacaa catcgaggac ggcagcgtgc agctcgccga
+     1501 ccactaccag cagaacaccc ccatcggcga cggccccgtg ctgctgcccg acaaccacta
+     1561 cctgagcacc cagtccaagc tgagcaaaga ccccaacgag aagcgcgatc acatggtcct
+     1621 gctggagttc gtgaccgccg ccgggatcac tctcggcatg gacgagctgt acaagggtgg
+     1681 cggattggaa gttttgtttc aaggtccagg atctaacggc agcggagggc cgagctctgg
+     1741 cgcaccccca ccaagtggag ggtcacctgc cgggtcccca acatctactg aagaaggcac
+     1801 cagcgaatcc gcaacgcccg agtcaggccc tggtacctcc acagaaccat ctgaaggtag
+     1861 tgcgcctggt tccccagctg gaagccctac ttccaccgaa gaaggcacgt caaccgaacc
+     1921 aagtgaagga tctgcccctg ggaccagcac tgaaccatct gagggtgcag ggagtggaag
+     1981 tggcacccgc gacgacgagt acgactacct ctttaaaggt gaggccatgg gctctcgcac
+     2041 tctacacagt cctcgttcgg ggacccgggc cactcccggt ggaccctcgt gccggccacc
+     2101 cctgcactga tataggcctc cctcagccct tcctttttgt gcggttccgt ctcctaccca
+     2161 gctcagcctc ttctcccccg ctcagacagg ggtccccatc acatgccgct ctctgagcga
+     2221 cctctccata ggccttcgct ggcctcagag cccctccctg cgtgtccttc ccctggcgga
+     2281 ctgccttctc ccacatcgtc gaattccttt ccccgggttc tacggccccg ccgctcctcc
+     2341 caccatctct cttttcgggt gtagcgcccc ctccccctcg gcgtacaccc ttcccagctc
+     2401 gcgtcctctc ccgaagcccc tctgacgggt tcttcgcttc cctcttggcc ttgccttcgg
+     2461 tgcagactcc cattacaggt ttttttctta tctgccctct ttcccccctc gagcgagcgt
+     2521 ctcttctgta tctcccctcc acttggacgg ccgcccctct aagcttctcc catcccgggt
+     2581 ccaggacccc gtaaaatctg agcgggccaa gggcctccgc ccccaccctc cgccccgcgg
+     2641 ttctcgcggt ccttaacctt ctctgaccgc tccctctccc actccccatt tggcaactct
+     2701 ctctaccttc cctccccaaa tcgtgtttag agctcccttg tctccgttgc gacctgggtg
+     2761 gtgggaggga gggtaagagg gatcgcccat cacccactcg cgcacttgtc gcagtgaccc
+     2821 ggcaggctga c
+//
+LOCUS       group_3_singleto        1971 bp    DNA     linear   UNK 18-JUN-2026
+DEFINITION  czML1096_RAB11A_Ngn2-KOLF RAB11A-201 group_3_singleton n_reads=1
+            consensus chr15:65869491-65891989.
+ACCESSION   group_3_singleton
+VERSION     group_3_singleton
+KEYWORDS    .
+SOURCE      czML1096_RAB11A_Ngn2-KOLF
+  ORGANISM  Homo sapiens
+            .
+FEATURES             Location/Qualifiers
+     source          1..1971
+                     /organism="Homo sapiens"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:9606"
+                     /chromosome="15"
+                     /map="65869491-65891989"
+                     /note="Consensus from czML1096_RAB11A_Ngn2-KOLF
+                     group_3_singleton n_reads=1"
+     gene            1..1971
+                     /label="RAB11A-201"
+                     /gene="RAB11A-201"
+                     /note="color: #a6acb3"
+     misc_feature    101..850
+                     /label="5' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="left_HA"
+                     /coverage="0.000"
+                     /alignment_score="750"
+     misc_feature    851..1971
+                     /label="Payload"
+                     /note="color: #75c6a9"
+                     /part_type="payload"
+                     /coverage="0.000"
+                     /alignment_score="1121"
+     misc_feature    869..949
+                     /label="pdb|3xHA| "
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="81"
+     misc_feature    962..1675
+                     /label="mEGFP"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="714"
+     misc_feature    1724..1963
+                     /label="XTEN80"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="240"
+ORIGIN
+        1 ggagtgagtg acaagcgcct acccgtgcat gaagctggag gtagaaaatt ccagcaaaag
+       61 gaattttcaa gtttcactga agcttttgaa tcaaggcttg aaagcccagg gttaaaaaaa
+      121 aggcagtgaa gaagctcatt aagacaaccc cccgccaggt agcagatagc acctgaaatg
+      181 cagtgggaaa tttgtgaggt cttcataggc aaggattaaa ttttacatct ccatcttaag
+      241 atgtgtcata gttgttcaat tacttagtga ccaaaaaagt gaattaaaga tgttgtcaag
+      301 attaaaaaaa caaaaaccaa tgcaggttcc accgagattt gaactcggat cgctggattc
+      361 agagtccaga gtgctaacca ttacaccatg gaaccgccac gcatgtgtag ctgccttcgg
+      421 ctgtctaatc ctcagagaac cccgccccca tccacaaacc caccactcac aggcggtccc
+      481 gcctggttcc agcgagccgc ttccggcacg gtagctcgag aaatgagcaa gcggccacta
+      541 agactatggt agctaggagt tccaggactc agtttcccct ttgagcctcc tttagcgact
+      601 aaagcttgaa gccccacgca tctcgactct cgcgcacacc gcccttgttg ggctcagggg
+      661 cggggcgccg cccccggaag tacttcccct taaaggctgg ggcctgccgg aaatggcgca
+      721 gcggcaggga ggggctcttc acccagtccg gcagttgaag ctcggcgctc gggttacccc
+      781 tgcagcgacg ccccctggtc ccacagatac cactgctgct cccgcccttt cgctcctcgg
+      841 ccgcgcaatg agtggtggta cttccgggta cccatacgat gttccagatt acgcttatcc
+      901 gtatgacgtc ccggactatg cataccccta cgatgtaccc gattacgccg ctggagctgg
+      961 cgtgagcaag ggcgaggagc tgttcaccgg ggtggtgccc atcctggtcg agctggacgg
+     1021 cgacgtaaac ggccacaagt tcagcgtgtc cggcgagggc gagggcgatg ccacctacgg
+     1081 caagctgacc ctgaagttca tctgcaccac cggcaagctg cccgtgccct ggcccaccct
+     1141 cgtgaccacc ctgacctacg gcgtgcagtg cttcagccgc taccccgacc acatgaagca
+     1201 gcacgacttc ttcaagtccg ccatgcccga aggctacgtc caggagcgca ccatcttctt
+     1261 caaggacgac ggcaactaca agacccgcgc cgaggtgaag ttcgagggcg acaccctggt
+     1321 gaaccgcatc gagctgaagg gcatcgactt caaggaggac ggcaacatcc tggggcacaa
+     1381 gctggagtac aactacaaca gccacaacgt ctatatcatg gccgacaagc agaagaacgg
+     1441 catcaaggtg aacttcaaga tccgccacaa catcgaggac ggcagcgtgc agctcgccga
+     1501 ccactaccag cagaacaccc ccatcggcga cggccccgtg ctgctgcccg acaaccacta
+     1561 cctgagcacc cagtccaagc tgagcaaaga ccccaacgag aagcgcgatc acatggtcct
+     1621 gctggagttc gtgaccgccg ccgggatcac tctcggcatg gacgagctgt acaagggtgg
+     1681 cggattggaa gttttgtttc aaggtccagg atctaacggc agcggagggc cgagctctgg
+     1741 cgcaccccca ccaagtggag ggtcacctgc cgggtcccca acatctactg aagaaggcac
+     1801 cagcgaatcc gcaacgcccg agtcaggccc tggtacctcc acagaaccat ctgaaggtag
+     1861 tgcgcctggt tccccagctg gaagccctac ttccaccgaa gaaggcacgt caaccgaacc
+     1921 aagtgaagga tctgcccctg ggaccagcac tgaaccatct gagggtgcag g
+//
+LOCUS       group_2_singleto         920 bp    DNA     linear   UNK 18-JUN-2026
+DEFINITION  czML1096_RAB11A_Ngn2-KOLF RAB11A-201 group_2_singleton n_reads=1
+            consensus chr15:65869491-65891989.
+ACCESSION   group_2_singleton
+VERSION     group_2_singleton
+KEYWORDS    .
+SOURCE      czML1096_RAB11A_Ngn2-KOLF
+  ORGANISM  Homo sapiens
+            .
+FEATURES             Location/Qualifiers
+     source          1..920
+                     /organism="Homo sapiens"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:9606"
+                     /chromosome="15"
+                     /map="65869491-65891989"
+                     /note="Consensus from czML1096_RAB11A_Ngn2-KOLF
+                     group_2_singleton n_reads=1"
+     gene            1..920
+                     /label="RAB11A-201"
+                     /gene="RAB11A-201"
+                     /note="color: #a6acb3"
+     misc_feature    101..850
+                     /label="5' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="left_HA"
+                     /coverage="0.000"
+                     /alignment_score="750"
+ORIGIN
+        1 ggagtgagtg acaagcgcct acccgtgcat gaagctggag gtagaaaatt ccagcaaaag
+       61 gaattttcaa gtttcactga agcttttgaa tcaaggcttg aaagcccagg gttaaaaaaa
+      121 aggcagtgaa gaagctcatt aagacaaccc cccgccaggt agcagatagc acctgaaatg
+      181 cagtgggaaa tttgtgaggt cttcataggc aaggattaaa ttttacatct ccatcttaag
+      241 atgtgtcata gttgttcaat tacttagtga ccaaaaaagt gaattaaaga tgttgtcaag
+      301 attaaaaaaa caaaaaccaa tgcaggttcc accgagattt gaactcggat cgctggattc
+      361 agagtccaga gtgctaacca ttacaccatg gaaccgccac gcatgtgtag ctgccttcgg
+      421 ctgtctaatc ctcagagaac cccgccccca tccacaaacc caccactcac aggcggtccc
+      481 gcctggttcc agcgagccgc ttccggcacg gtagctcgag aaatgagcaa gcggccacta
+      541 agactatggt agctaggagt tccaggactc agtttcccct ttgagcctcc tttagcgact
+      601 aaagcttgaa gccccacgca tctcgactct cgcgcacacc gcccttgttg ggctcagggg
+      661 cggggcgccg cccccggaag tacttcccct taaaggctgg ggcctgccgg aaatggcgca
+      721 gcggcaggga ggggctcttc acccagtccg gcagttgaag ctcggcgctc gggttacccc
+      781 tgcagcgacg ccccctggtc ccacagatac cactgctgct cccgcccttt cgctcctcgg
+      841 ccgcgcaatg agtggtggta cttccgggta cccatacgat gttccagatt acgcttatcc
+      901 gtatgacgtc ccggactatg
+//
+LOCUS       group_1_hap_A           2831 bp    DNA     linear   UNK 18-JUN-2026
+DEFINITION  czML1096_RAB11A_Ngn2-KOLF RAB11A-201 group_1_hap_A n_reads=15
+            consensus chr15:65869491-65891989.
+ACCESSION   group_1_hap_A
+VERSION     group_1_hap_A
+KEYWORDS    .
+SOURCE      czML1096_RAB11A_Ngn2-KOLF
+  ORGANISM  Homo sapiens
+            .
+FEATURES             Location/Qualifiers
+     source          1..2831
+                     /organism="Homo sapiens"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:9606"
+                     /chromosome="15"
+                     /map="65869491-65891989"
+                     /note="Consensus from czML1096_RAB11A_Ngn2-KOLF
+                     group_1_hap_A n_reads=15"
+     gene            1..2831
+                     /label="RAB11A-201"
+                     /gene="RAB11A-201"
+                     /note="color: #a6acb3"
+     misc_feature    101..850
+                     /label="5' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="left_HA"
+                     /coverage="0.000"
+                     /alignment_score="749"
+     misc_feature    851..1981
+                     /label="Payload"
+                     /note="color: #75c6a9"
+                     /part_type="payload"
+                     /coverage="0.000"
+                     /alignment_score="1131"
+     misc_feature    1982..2731
+                     /label="3' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="right_HA"
+                     /coverage="0.000"
+                     /alignment_score="749"
+     misc_feature    101..2731
+                     /label="RAB11A 3xHA-mEGFP-XTEN80 HDR template"
+                     /note="color: #c0c0c0"
+                     /part_type="HDR_template"
+                     /coverage="0.000"
+                     /alignment_score="2629"
+     misc_feature    869..949
+                     /label="pdb|3xHA| "
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="81"
+     misc_feature    962..1675
+                     /label="mEGFP"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="714"
+     misc_feature    1724..1963
+                     /label="XTEN80"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="1.000"
+                     /alignment_score="240"
+ORIGIN
+        1 ggagtgagtg acaagcgcct acccgtgcat gaagctggag gtagaaaatt ccagcaaaag
+       61 gaattttcaa gtttcactga agcttttgaa tcaaggcttg aaagcccagg gttaaaaaaa
+      121 aggcagtgaa gaagctcatt aagacaaccc cccgccaggt agcagatagc acctgaaatg
+      181 cagtgggaaa tttgtgaggt cttcataggc aaggattaaa ttttacatct ccatcttaag
+      241 atgtgtcata gttgttcaat tacttagtga ccaaaaaagt gaattaaaga tgttgtcaag
+      301 attaaaaaaa caaaaaccaa tgcaggttcc accgagattt gaactcggat cgctggattc
+      361 agagtccaga gtgctaacca ttacaccatg gaaccgccac gcatgtgtag ctgccttcgg
+      421 ctgtctaatc ctcagagaac cccgccccca tccacaaacc caccactcac aggcggtccc
+      481 gcctggttcc agcgagccgc ttccggcacg gtagctcgag aaatgagcaa gcggccacta
+      541 agactatggt agctaggagt tccaggactc agtttcccct ttgagcctcc tttagcgact
+      601 aaagcttgaa gccccacgca tctcgactct cgcgcacacc gcccttgttg ggctcagggg
+      661 cggggcgccg cccccggaag tacttcccct taaaggctgg ggcctgccgg aaatggcgca
+      721 gcggcaggga ggggctcttc acccagtccg gcagttgaag ctcggcgctc gggttacccc
+      781 cgcagcgacg ccccctggtc ccacagatac cactgctgct cccgcccttt cgctcctcgg
+      841 ccgcgcaatg agtggtggta cttccgggta cccatacgat gttccagatt acgcttatcc
+      901 gtatgacgtc ccggactatg cataccccta cgatgtaccc gattacgccg ctggagctgg
+      961 cgtgagcaag ggcgaggagc tgttcaccgg ggtggtgccc atcctggtcg agctggacgg
+     1021 cgacgtaaac ggccacaagt tcagcgtgtc cggcgagggc gagggcgatg ccacctacgg
+     1081 caagctgacc ctgaagttca tctgcaccac cggcaagctg cccgtgccct ggcccaccct
+     1141 cgtgaccacc ctgacctacg gcgtgcagtg cttcagccgc taccccgacc acatgaagca
+     1201 gcacgacttc ttcaagtccg ccatgcccga aggctacgtc caggagcgca ccatcttctt
+     1261 caaggacgac ggcaactaca agacccgcgc cgaggtgaag ttcgagggcg acaccctggt
+     1321 gaaccgcatc gagctgaagg gcatcgactt caaggaggac ggcaacatcc tggggcacaa
+     1381 gctggagtac aactacaaca gccacaacgt ctatatcatg gccgacaagc agaagaacgg
+     1441 catcaaggtg aacttcaaga tccgccacaa catcgaggac ggcagcgtgc agctcgccga
+     1501 ccactaccag cagaacaccc ccatcggcga cggccccgtg ctgctgcccg acaaccacta
+     1561 cctgagcacc cagtccaagc tgagcaaaga ccccaacgag aagcgcgatc acatggtcct
+     1621 gctggagttc gtgaccgccg ccgggatcac tctcggcatg gacgagctgt acaagggtgg
+     1681 cggattggaa gttttgtttc aaggtccagg atctaacggc agcggagggc cgagctctgg
+     1741 cgcaccccca ccaagtggag ggtcacctgc cgggtcccca acatctactg aagaaggcac
+     1801 cagcgaatcc gcaacgcccg agtcaggccc tggtacctcc acagaaccat ctgaaggtag
+     1861 tgcgcctggt tccccagctg gaagccctac ttccaccgaa gaaggcacgt caaccgaacc
+     1921 aagtgaagga tctgcccctg ggaccagcac tgaaccatct gagggtgcag ggagtggaag
+     1981 tggcacccgc gacgacgagt acgactacct ctttaaaggt gaggccatgg gctctcgcac
+     2041 tctacacagt cctcgttcgg ggacccgggc cactcccggt ggaccctcgt gccggccacc
+     2101 cctgcactga tataggcctc cctcagccct tcctttttgt gcggttccgt ctcctaccca
+     2161 gctcagcctc ttctcccccg ctcagacagg ggtccccatc acatgccgct ctctgagcga
+     2221 cctctccata ggccttcgct ggcctcagag cccctccctg cgtgtccttc ccctggcgga
+     2281 ctgccttctc ccacatcgtc gaattccttt ccccgggttc tacggccccg ccgctcctcc
+     2341 caccatctct cttttcgggt gtagcgcccc ctccccctcg gcgtacaccc ttcccagctc
+     2401 gcgtcctctc ccgaagcccc tctgacgggt tcttcgcttc cctcttggcc ttgccttcgg
+     2461 tgcagactcc cattacaggt ttttttctta tctgccctct ttcccccctc gagcgagcgt
+     2521 ctcttctgta tctcccctcc acttggacgg ccgcccctct aagcttctcc catcccgggt
+     2581 ccaggacccc gtaaaatctg agcgggccaa gggcctccgc ccccaccctc cgccccgcgg
+     2641 ttctcgcggt ccttaacctt ctctgaccgc tccctctccc actccccatt tggcaactct
+     2701 ctctaccttc cctccccaaa tcgtgtttag agctcccttg tctccgttgc gacctgggtg
+     2761 gtgggaggga gggtaagagg gatcgcccat cacccactcg cgcacttgtc gcagtgaccc
+     2821 ggcaggctga c
+//
+LOCUS       group_4                 1525 bp    DNA     linear   UNK 18-JUN-2026
+DEFINITION  czML1096_RAB11A_Ngn2-KOLF RAB11A-201 group_4 n_reads=2 consensus
+            chr15:65869491-65891989.
+ACCESSION   group_4
+VERSION     group_4
+KEYWORDS    .
+SOURCE      czML1096_RAB11A_Ngn2-KOLF
+  ORGANISM  Homo sapiens
+            .
+FEATURES             Location/Qualifiers
+     source          1..1525
+                     /organism="Homo sapiens"
+                     /mol_type="genomic DNA"
+                     /db_xref="taxon:9606"
+                     /chromosome="15"
+                     /map="65869491-65891989"
+                     /note="Consensus from czML1096_RAB11A_Ngn2-KOLF group_4
+                     n_reads=2"
+     gene            1..1525
+                     /label="RAB11A-201"
+                     /gene="RAB11A-201"
+                     /note="color: #a6acb3"
+     misc_feature    681..1426
+                     /label="3' Homology Arm"
+                     /note="color: #00ffff"
+                     /part_type="right_HA"
+                     /coverage="0.000"
+                     /alignment_score="742"
+     misc_feature    423..662
+                     /label="XTEN80"
+                     /note="color: #ff0000"
+                     /part_type="unknown"
+                     /coverage="0.996"
+                     /alignment_score="239"
+ORIGIN
+        1 tgaagttcga gggagacacc cttgaaccgc catcgagctg aagggcatcg acttcaagga
+       61 ggacggcaac atcctggggc acaagctgga gtacaactac aacagccaca cgtctatatc
+      121 atggccgaca agcagaagaa cggcatcaag gtgaacttaa gatccgccac aacatcgagg
+      181 acggcagcgt gcagctcgcc gaccactacc agcagaacac ccccatcggc gacggccccg
+      241 tgctgctgcc cgacaccact acctgagcac ccagtccaag ctgagcaaag accccaacga
+      301 gaagcgcgat cacatggtcc tgctggagtt cgtgaccgcc gccgggatca ctctcggcat
+      361 ggacgagctg tacaagggtg gcggattgga agtttgttca aggtccagga tctaacggca
+      421 gcggagggcc gagctctggc gcacccccac caagtggagg gtcacctgcc gggtccccaa
+      481 catctactga agaaggcacc agcgaatccg caacgccgag tcaggcccct ggtacctcca
+      541 cagaaccatc tgaaggtagt gcgcctggtt ccccagctgg aagccctact tccaccgaag
+      601 aaggcacgtc aaccgaacca agtgaaggat ctgcccctgg gaccagcact gaaccatctg
+      661 agggtgcagg gagtggaagt ggcacccgcg acgacgagta cgactacctc ttaaaggtga
+      721 ggccatgggc tctcgcactc tacacagtcc tcgttcgggg acccgggcca ctcccggtgg
+      781 accctcgtgc cggccacccc tgcactgata taggcctccc tcagcccttc ctttttgtgc
+      841 ggttccgtct cctacccagc tcagcctctc tcccccgctc agacagggtc cccatcacat
+      901 gccgctctct gagcgacctc tccataggcc ttcgctggcc tcagagcccc tccctgcgtg
+      961 tccttcccct ggcggactgc cttctcccac atcgtcgaat tcctttcccc gggttctacg
+     1021 gccccgccgc tcctcccacc atctctcttt tcgggtgtag cgccccctcc ccctcggcgt
+     1081 acacccttcc cagctcgcgt cctctcccga agcccctctg acgggttctt cgcttccctc
+     1141 ttggccttgc cttcggtgca gactccatta caggtttttt ttcttatctg ccctctttcc
+     1201 cccctcgagc gagcgtctct tctgtatctc ccctccactt ggacggccgc ccctctaagc
+     1261 ttctcccatc ccgggtccag ggcccgtaaa aatctgagcg ggccaagggc ctccgcccca
+     1321 ccctccgccc cgcggttctc gcggtcctta accttctctg accgctccct ctcccactcc
+     1381 ccatttggca actctctcta ccttccctcc ccaaatcgtg tttagagctc ccttgtctcc
+     1441 gttgcgacct gggtggtggg agggagggta agagggatcg cccatcaccc actcgcgcac
+     1501 ttgtcgcagt gacccggcag gctga
+//

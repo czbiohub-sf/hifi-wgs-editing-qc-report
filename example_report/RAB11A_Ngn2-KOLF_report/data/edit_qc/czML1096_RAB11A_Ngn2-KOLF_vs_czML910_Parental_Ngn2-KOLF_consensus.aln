@@ -1,0 +1,290 @@
+CLUSTAL format alignment by MAFFT E-INS-i (v7.525)
+
+
+HDR_expected    ------------------------------------------------------------
+czML910_w1x25   ggagtgagtgacaagcgcctacccgtgcatgaagctggaggtagaaaattccagcaaaag
+czML1096_h1Ax15 ggagtgagtgacaagcgcctacccgtgcatgaagctggaggtagaaaattccagcaaaag
+czML1096_h1Bx12 ggagtgagtgacaagcgcctacccgtgcatgaagctggaggtagaaaattccagcaaaag
+                                                                            
+
+HDR_expected    ----------------------------------------aaagcccagggttaaaaaaa
+czML910_w1x25   gaattttcaagtttcactgaagcttttgaatcaaggcttgaaagcccagggttaaaaaaa
+czML1096_h1Ax15 gaattttcaagtttcactgaagcttttgaatcaaggcttgaaagcccagggttaaaaaaa
+czML1096_h1Bx12 gaattttcaagtttcactgaagcttttgaatcaaggcttgaaagcccagggttaaaaaaa
+                                                        ********************
+
+HDR_expected    aggcagtgaagaagctcattaagacaaccccccgccaggtagcagatagcacctgaaatg
+czML910_w1x25   aggcagtgaagaagctcattaagacaaccccccgccaggtagcagatagcacctgaaatg
+czML1096_h1Ax15 aggcagtgaagaagctcattaagacaaccccccgccaggtagcagatagcacctgaaatg
+czML1096_h1Bx12 aggcagtgaagaagctcattaagacaaccccccgccaggtagcagatagcacctgaaatg
+                ************************************************************
+
+HDR_expected    cagtgggaaatttgtgaggtcttcataggcaaggattaaattttacatctccatcttaag
+czML910_w1x25   cagtgggaaatttgtgaggtcttcataggcaaggattaaattttacatctccatcttaag
+czML1096_h1Ax15 cagtgggaaatttgtgaggtcttcataggcaaggattaaattttacatctccatcttaag
+czML1096_h1Bx12 cagtgggaaatttgtgaggtcttcataggcaaggattaaattttacatctccatcttaag
+                ************************************************************
+
+HDR_expected    atgtgtcatagttgttcaattacttagtgaccaaaaaagtgaattaaagatgttgtcaag
+czML910_w1x25   atgtgtcatagttgttcaattacttagtgaccaaaaaagtgaattaaagatgttgtcaag
+czML1096_h1Ax15 atgtgtcatagttgttcaattacttagtgaccaaaaaagtgaattaaagatgttgtcaag
+czML1096_h1Bx12 atgtgtcatagttgttcaattacttagtgaccaaaaaagtgaattaaagatgttgtcaag
+                ************************************************************
+
+HDR_expected    attaaaaaaacaaaaaccaatgcaggttccaccgagatttgaactcggatcgctggattc
+czML910_w1x25   attaaaaaaacaaaaaccaatgcaggttccaccgagatttgaactcggatcgctggattc
+czML1096_h1Ax15 attaaaaaaacaaaaaccaatgcaggttccaccgagatttgaactcggatcgctggattc
+czML1096_h1Bx12 attaaaaaaacaaaaaccaatgcaggttccaccgagatttgaactcggatcgctggattc
+                ************************************************************
+
+HDR_expected    agagtccagagtgctaaccattacaccatggaaccgccacgcatgtgtagctgccttcgg
+czML910_w1x25   agagtccagagtgctaaccattacaccatggaaccgccacgcatgtgtagctgccttcgg
+czML1096_h1Ax15 agagtccagagtgctaaccattacaccatggaaccgccacgcatgtgtagctgccttcgg
+czML1096_h1Bx12 agagtccagagtgctaaccattacaccatggaaccgccacgcatgtgtagctgccttcgg
+                ************************************************************
+
+HDR_expected    ctgtctaatcctcagagaaccccgcccccatccacaaacccaccactcacaggcggtccc
+czML910_w1x25   ctgtctaatcctcagagaaccccgcccccatccacaaacccaccactcacaggcggtccc
+czML1096_h1Ax15 ctgtctaatcctcagagaaccccgcccccatccacaaacccaccactcacaggcggtccc
+czML1096_h1Bx12 ctgtctaatcctcagagaaccccgcccccatccacaaacccaccactcacaggcggtccc
+                ************************************************************
+
+HDR_expected    gcctggttccagcgagccgcttccggcacggtagctcgagaaatgagcaagcggccacta
+czML910_w1x25   gcctggttccagcgagccgcttccggcacggtagctcgagaaatgagcaagcggccacta
+czML1096_h1Ax15 gcctggttccagcgagccgcttccggcacggtagctcgagaaatgagcaagcggccacta
+czML1096_h1Bx12 gcctggttccagcgagccgcttccggcacggtagctcgagaaatgagcaagcggccacta
+                ************************************************************
+
+HDR_expected    agactatggtagctaggagttccaggactcagtttcccctttgagcctcctttagcgact
+czML910_w1x25   agactatggtagctaggagttccaggactcagtttcccctttgagcctcctttagcgact
+czML1096_h1Ax15 agactatggtagctaggagttccaggactcagtttcccctttgagcctcctttagcgact
+czML1096_h1Bx12 agactatggtagctaggagttccaggactcagtttcccctttgagcctcctttagcgact
+                ************************************************************
+
+HDR_expected    aaagcttgaagccccacgcatctcgactctcgcgcacaccgcccttgttgggctcagggg
+czML910_w1x25   aaagcttgaagccccacgcatctcgactctcgcgcacaccgcccttgttgggctcagggg
+czML1096_h1Ax15 aaagcttgaagccccacgcatctcgactctcgcgcacaccgcccttgttgggctcagggg
+czML1096_h1Bx12 aaagcttgaagccccacgcatctcgactctcgcgcacaccgcccttgttgggctcagggg
+                ************************************************************
+
+HDR_expected    cggggcgccgcccccggaagtacttccccttaaaggctggggcctgccggaaatggcgca
+czML910_w1x25   cggggcgccgcccccggaagtacttccccttaaaggctggggcctgccggaaatggcgca
+czML1096_h1Ax15 cggggcgccgcccccggaagtacttccccttaaaggctggggcctgccggaaatggcgca
+czML1096_h1Bx12 cggggcgccgcccccggaagtacttccccttaaaggctggggcctgccggaaatggcgca
+                ************************************************************
+
+HDR_expected    gcggcagggaggggctcttcacccagtccggcagttgaagctcggcgctcgggttacccc
+czML910_w1x25   gcggcagggaggggctcttcacccagtccggcagttgaagctcggcgctcgggttacccc
+czML1096_h1Ax15 gcggcagggaggggctcttcacccagtccggcagttgaagctcggcgctcgggttacccc
+czML1096_h1Bx12 gcggcagggaggggctcttcacccagtccggcagttgaagctcggcgctcgggttacccc
+                ************************************************************
+
+HDR_expected    tgcagcgacgccccctggtcccacagataccactgctgctcccgccctttcgctcctcgg
+czML910_w1x25   tgcagcgacgccccctggtcccacagataccactgctgctcccgccctttcgctcctcgg
+czML1096_h1Ax15 cgcagcgacgccccctggtcccacagataccactgctgctcccgccctttcgctcctcgg
+czML1096_h1Bx12 tgcagcgacgccccctggtcccacagataccactgctgctcccgccctttcgctcctcgg
+                .***********************************************************
+
+HDR_expected    ccgcgcaatgagtggtggtacttccgggtacccatacgatgttccagattacgcttatcc
+czML910_w1x25   ccgcgcaatg--------------------------------------------------
+czML1096_h1Ax15 ccgcgcaatgagtggtggtacttccgggtacccatacgatgttccagattacgcttatcc
+czML1096_h1Bx12 ccgcgcaatgagtggtggtacttccgggtacccatacgatgttccagattacgcttatcc
+                **********                                                  
+
+HDR_expected    gtatgacgtcccggactatgcatacccctacgatgtacccgattacgccgctggagctgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 gtatgacgtcccggactatgcatacccctacgatgtacccgattacgccgctggagctgg
+czML1096_h1Bx12 gtatgacgtcccggactatgcatacccctacgatgtacccgattacgccgctggagctgg
+                                                                            
+
+HDR_expected    cgtgagcaagggcgaggagctgttcaccggggtggtgcccatcctggtcgagctggacgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cgtgagcaagggcgaggagctgttcaccggggtggtgcccatcctggtcgagctggacgg
+czML1096_h1Bx12 cgtgagcaagggcgaggagctgttcaccggggtggtgcccatcctggtcgagctggacgg
+                                                                            
+
+HDR_expected    cgacgtaaacggccacaagttcagcgtgtccggcgagggcgagggcgatgccacctacgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cgacgtaaacggccacaagttcagcgtgtccggcgagggcgagggcgatgccacctacgg
+czML1096_h1Bx12 cgacgtaaacggccacaagttcagcgtgtccggcgagggcgagggcgatgccacctacgg
+                                                                            
+
+HDR_expected    caagctgaccctgaagttcatctgcaccaccggcaagctgcccgtgccctggcccaccct
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 caagctgaccctgaagttcatctgcaccaccggcaagctgcccgtgccctggcccaccct
+czML1096_h1Bx12 caagctgaccctgaagttcatctgcaccaccggcaagctgcccgtgccctggcccaccct
+                                                                            
+
+HDR_expected    cgtgaccaccctgacctacggcgtgcagtgcttcagccgctaccccgaccacatgaagca
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cgtgaccaccctgacctacggcgtgcagtgcttcagccgctaccccgaccacatgaagca
+czML1096_h1Bx12 cgtgaccaccctgacctacggcgtgcagtgcttcagccgctaccccgaccacatgaagca
+                                                                            
+
+HDR_expected    gcacgacttcttcaagtccgccatgcccgaaggctacgtccaggagcgcaccatcttctt
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 gcacgacttcttcaagtccgccatgcccgaaggctacgtccaggagcgcaccatcttctt
+czML1096_h1Bx12 gcacgacttcttcaagtccgccatgcccgaaggctacgtccaggagcgcaccatcttctt
+                                                                            
+
+HDR_expected    caaggacgacggcaactacaagacccgcgccgaggtgaagttcgagggcgacaccctggt
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 caaggacgacggcaactacaagacccgcgccgaggtgaagttcgagggcgacaccctggt
+czML1096_h1Bx12 caaggacgacggcaactacaagacccgcgccgaggtgaagttcgagggcgacaccctggt
+                                                                            
+
+HDR_expected    gaaccgcatcgagctgaagggcatcgacttcaaggaggacggcaacatcctggggcacaa
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 gaaccgcatcgagctgaagggcatcgacttcaaggaggacggcaacatcctggggcacaa
+czML1096_h1Bx12 gaaccgcatcgagctgaagggcatcgacttcaaggaggacggcaacatcctggggcacaa
+                                                                            
+
+HDR_expected    gctggagtacaactacaacagccacaacgtctatatcatggccgacaagcagaagaacgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 gctggagtacaactacaacagccacaacgtctatatcatggccgacaagcagaagaacgg
+czML1096_h1Bx12 gctggagtacaactacaacagccacaacgtctatatcatggccgacaagcagaagaacgg
+                                                                            
+
+HDR_expected    catcaaggtgaacttcaagatccgccacaacatcgaggacggcagcgtgcagctcgccga
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 catcaaggtgaacttcaagatccgccacaacatcgaggacggcagcgtgcagctcgccga
+czML1096_h1Bx12 catcaaggtgaacttcaagatccgccacaacatcgaggacggcagcgtgcagctcgccga
+                                                                            
+
+HDR_expected    ccactaccagcagaacacccccatcggcgacggccccgtgctgctgcccgacaaccacta
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 ccactaccagcagaacacccccatcggcgacggccccgtgctgctgcccgacaaccacta
+czML1096_h1Bx12 ccactaccagcagaacacccccatcggcgacggccccgtgctgctgcccgacaaccacta
+                                                                            
+
+HDR_expected    cctgagcacccagtccaagctgagcaaagaccccaacgagaagcgcgatcacatggtcct
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cctgagcacccagtccaagctgagcaaagaccccaacgagaagcgcgatcacatggtcct
+czML1096_h1Bx12 cctgagcacccagtccaagctgagcaaagaccccaacgagaagcgcgatcacatggtcct
+                                                                            
+
+HDR_expected    gctggagttcgtgaccgccgccgggatcactctcggcatggacgagctgtacaagggtgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 gctggagttcgtgaccgccgccgggatcactctcggcatggacgagctgtacaagggtgg
+czML1096_h1Bx12 gctggagttcgtgaccgccgccgggatcactctcggcatggacgagctgtacaagggtgg
+                                                                            
+
+HDR_expected    cggattggaagttttgtttcaaggtccaggatctaacggcagcggagggccgagctctgg
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cggattggaagttttgtttcaaggtccaggatctaacggcagcggagggccgagctctgg
+czML1096_h1Bx12 cggattggaagttttgtttcaaggtccaggatctaacggcagcggagggccgagctctgg
+                                                                            
+
+HDR_expected    cgcacccccaccaagtggagggtcacctgccgggtccccaacatctactgaagaaggcac
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cgcacccccaccaagtggagggtcacctgccgggtccccaacatctactgaagaaggcac
+czML1096_h1Bx12 cgcacccccaccaagtggagggtcacctgccgggtccccaacatctactgaagaaggcac
+                                                                            
+
+HDR_expected    cagcgaatccgcaacgcccgagtcaggccctggtacctccacagaaccatctgaaggtag
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 cagcgaatccgcaacgcccgagtcaggccctggtacctccacagaaccatctgaaggtag
+czML1096_h1Bx12 cagcgaatccgcaacgcccgagtcaggccctggtacctccacagaaccatctgaaggtag
+                                                                            
+
+HDR_expected    tgcgcctggttccccagctggaagccctacttccaccgaagaaggcacgtcaaccgaacc
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 tgcgcctggttccccagctggaagccctacttccaccgaagaaggcacgtcaaccgaacc
+czML1096_h1Bx12 tgcgcctggttccccagctggaagccctacttccaccgaagaaggcacgtcaaccgaacc
+                                                                            
+
+HDR_expected    aagtgaaggatctgcccctgggaccagcactgaaccatctgagggtgcagggagtggaag
+czML910_w1x25   ------------------------------------------------------------
+czML1096_h1Ax15 aagtgaaggatctgcccctgggaccagcactgaaccatctgagggtgcagggagtggaag
+czML1096_h1Bx12 aagtgaaggatctgcccctgggaccagcactgaaccatctgagggtgcagggagtggaag
+                                                                            
+
+HDR_expected    tggcacccgcgacgacgagtacgactacctctttaaaggtgaggccatgggctctcgcac
+czML910_w1x25   -ggcacccgcgacgacgagtacgactacctctttaaaggtgaggccatgggctctcgcac
+czML1096_h1Ax15 tggcacccgcgacgacgagtacgactacctctttaaaggtgaggccatgggctctcgcac
+czML1096_h1Bx12 tggcacccgcgacgacgagtacgactacctctttaaaggtgaggccatgggctctcgcac
+                 ***********************************************************
+
+HDR_expected    tctacacagtcctcgttcggggacccgggccactcccggtggaccctcgtgccggccacc
+czML910_w1x25   tctacacagtcctcgttcggggacccgggccactcccggtggaccctcatgccggccacc
+czML1096_h1Ax15 tctacacagtcctcgttcggggacccgggccactcccggtggaccctcgtgccggccacc
+czML1096_h1Bx12 tctacacagtcctcgttcggggacccgggccactcccggtggaccctcgtgccggccacc
+                ************************************************.***********
+
+HDR_expected    cctgcactgatataggcctccctcagcccttcctttttgtgcggttccgtctcctaccca
+czML910_w1x25   cctgcactgatataggcctccctcagcccttcctttttgtgcggttccgtctcctaccca
+czML1096_h1Ax15 cctgcactgatataggcctccctcagcccttcctttttgtgcggttccgtctcctaccca
+czML1096_h1Bx12 cctgcactgatataggcctccctcagcccttcctttttgtgcggttccgtctcctaccca
+                ************************************************************
+
+HDR_expected    gctcagcctcttctcccccgctcagacaggggtccccatcacatgccgctctctgagcga
+czML910_w1x25   gctcagcctcttctcccccgctcagacaggggtccccatcacatgccgctctctgagcga
+czML1096_h1Ax15 gctcagcctcttctcccccgctcagacaggggtccccatcacatgccgctctctgagcga
+czML1096_h1Bx12 gctcagcctcttctcccccgctcagacaggggtccccatcacatgccgctctctgagcga
+                ************************************************************
+
+HDR_expected    cctctccataggccttcgctggcctcagagcccctccctgcgtgtccttcccctggcgga
+czML910_w1x25   cctctccataggccttcgctggcctcagagcccctccctgcgtgtccttcccctggcgga
+czML1096_h1Ax15 cctctccataggccttcgctggcctcagagcccctccctgcgtgtccttcccctggcgga
+czML1096_h1Bx12 cctctccataggccttcgctggcctcagagcccctccctgcgtgtccttcccctggcgga
+                ************************************************************
+
+HDR_expected    ctgccttctcccacatcgtcgaattcctttccccgggttctacggccccgccgctcctcc
+czML910_w1x25   ctgccttctcccacatcgtcgaattcctttccccgggttctacggccccgccgctcctcc
+czML1096_h1Ax15 ctgccttctcccacatcgtcgaattcctttccccgggttctacggccccgccgctcctcc
+czML1096_h1Bx12 ctgccttctcccacatcgtcgaattcctttccccgggttctacggccccgccgctcctcc
+                ************************************************************
+
+HDR_expected    caccatctctcttttcgggtgtagcgccccctccccctcggcgtacacccttcccagctc
+czML910_w1x25   caccatctctcttttcgggtgtagcgccccctccccctcggcgtacacccttcccagctc
+czML1096_h1Ax15 caccatctctcttttcgggtgtagcgccccctccccctcggcgtacacccttcccagctc
+czML1096_h1Bx12 caccatctctcttttcgggtgtagcgccccctccccctcggcgtacacccttcccagctc
+                ************************************************************
+
+HDR_expected    gcgtcctctcccgaagcccctctgacgggttcttcgcttccctcttggccttgccttcgg
+czML910_w1x25   gcgtcctctcccgaagcccctctgacgggttcttcgcttccctcttggccttgccttcgg
+czML1096_h1Ax15 gcgtcctctcccgaagcccctctgacgggttcttcgcttccctcttggccttgccttcgg
+czML1096_h1Bx12 gcgtcctctcccgaagcccctctgacgggttcttcgcttccctcttggccttgccttcgg
+                ************************************************************
+
+HDR_expected    tgcagactcccattacaggtctttttcttatctgccctctttcccccctcgagcgagcgt
+czML910_w1x25   tgcagactcccattacaggtttttttcttatctgccctctttcccccctcgagcgagcgt
+czML1096_h1Ax15 tgcagactcccattacaggtttttttcttatctgccctctttcccccctcgagcgagcgt
+czML1096_h1Bx12 tgcagactcccattacaggtttttttcttatctgccctctttcccccctcgagcgagcgt
+                ********************.***************************************
+
+HDR_expected    ctcttctgtatctcccctccacttggacggccgcccctctaagcttctcccatcccgggt
+czML910_w1x25   ctcttctgtatctcccctccacttggacggccgcccctctaagcttctcccatcccgggt
+czML1096_h1Ax15 ctcttctgtatctcccctccacttggacggccgcccctctaagcttctcccatcccgggt
+czML1096_h1Bx12 ctcttctgtatctcccctccacttggacggccgcccctctaagcttctcccatcccgggt
+                ************************************************************
+
+HDR_expected    ccaggaccccgtaaaatctgagcgggccaagggcctccgcccccaccctccgccccgcgg
+czML910_w1x25   ccaggaccccgtaaaatctgagcgggccaagggcctccgcccccaccctccgccccgcgg
+czML1096_h1Ax15 ccaggaccccgtaaaatctgagcgggccaagggcctccgcccccaccctccgccccgcgg
+czML1096_h1Bx12 ccaggaccccgtaaaatctgagcgggccaagggcctccgcccccaccctccgccccgcgg
+                ************************************************************
+
+HDR_expected    ttctcgcggtccttaaccttctctgaccgctccctctcccactccccatttggcaactct
+czML910_w1x25   ttctcgcggtccttaaccttctctgaccgctccctctcccactccccatttggcaactct
+czML1096_h1Ax15 ttctcgcggtccttaaccttctctgaccgctccctctcccactccccatttggcaactct
+czML1096_h1Bx12 ttctcgcggtccttaaccttctctgaccgctccctctcccactccccatttggcaactct
+                ************************************************************
+
+HDR_expected    ctctaccttccctccccaaatcgtgtttaga-----------------------------
+czML910_w1x25   ctctaccttccctccccaaatcgtgtttagagctcccttgtctccgttgcgacctgggtg
+czML1096_h1Ax15 ctctaccttccctccccaaatcgtgtttagagctcccttgtctccgttgcgacctgggtg
+czML1096_h1Bx12 ctctaccttccctccccaaatcgtgtttagagctcccttgtctccgttgcgacctgggtg
+                *******************************                             
+
+HDR_expected    ------------------------------------------------------------
+czML910_w1x25   gtgggagggagggtaagagggatcgcccatcacccactcgcgcacttgtcgcagtgaccc
+czML1096_h1Ax15 gtgggagggagggtaagagggatcgcccatcacccactcgcgcacttgtcgcagtgaccc
+czML1096_h1Bx12 gtgggagggagggtaagagggatcgcccatcacccactcgcgcacttgtcgcagtgaccc
+                                                                            
+
+HDR_expected    -----------
+czML910_w1x25   ggcaggctgac
+czML1096_h1Ax15 ggcaggctgac
+czML1096_h1Bx12 ggcaggctgac
+                           
