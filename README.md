@@ -139,6 +139,14 @@ This repo depends on the following externally-hosted reference datasets:
   [IARC TP53 Database](https://tp53.cancer.gov/), used to build `tp53_flaggable.csv.gz`
   for LoF classification in `lof.html`.
 
+## Acknowledgements
+
+This project embeds [igv.js](https://igv.org/doc/igvjs/) (via CDN) for an in-report genome browser:
+
+> James T Robinson, Helga Thorvaldsdottir, Douglass Turner, Jill P Mesirov, igv.js: an embeddable
+> JavaScript implementation of the Integrative Genomics Viewer (IGV), *Bioinformatics*, Volume 39,
+> Issue 1, January 2023, btac830, https://doi.org/10.1093/bioinformatics/btac830
+
 ## Maintainers
 
 This repository is maintained by the [Computational Biology team at the Biohub](https://biohub.org/comp-biology/).
