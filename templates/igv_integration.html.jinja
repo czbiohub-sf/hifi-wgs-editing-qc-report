@@ -75,26 +75,26 @@
 </style>
 
 <!-- IGV Dialog -->
-<dialog id="igv-dialog" class="igv-dialog">
-	<div class="igv-dialog-header">
-		<span id="igv-region-title">Genome Browser</span>
-		<button class="igv-close-btn" onclick="closeIGV()">Close</button>
+<dialog id=igv-dialog class=igv-dialog>
+	<div class=igv-dialog-header>
+		<span id=igv-region-title>Genome Browser</span>
+		<button class=igv-close-btn onclick=closeIGV()>Close</button>
 	</div>
 	{% if igv_regions and igv_regions|length > 0 %}
-	<div class="igv-bookmarks">
-		<label for="igv-bookmark-select">Jump to:</label>
-		<select id="igv-bookmark-select" onchange="jumpToBookmark()">
-			<option value="">-- Select Region --</option>
+	<div class=igv-bookmarks>
+		<label for=igv-bookmark-select>Jump to:</label>
+		<select id=igv-bookmark-select onchange=jumpToBookmark()>
+			<option value="">-- Select Region --
 			{% for region in igv_regions %}
-			<option value="{{ loop.index0 }}">{{ region.label }}</option>
+			<option value="{{ loop.index0 }}">{{ region.label }}
 			{% endfor %}
 		</select>
 	</div>
 	{% endif %}
-	<div id="igv-container" class="igv-container"></div>
-	<p class="igv-disclaimer"><b>Please note that due to data size constraints, variant track data is limited only to regions of interest presented in the report (highlighted in yellow).</b><br>
+	<div id=igv-container class=igv-container></div>
+	<p class=igv-disclaimer><b>Please note that due to data size constraints, variant track data is limited only to regions of interest presented in the report (highlighted in yellow).</b><br>
 	Depth tracks are displayed at a lower resolution outside of regions of interest.<br>
-	To jump to a bookmark in the current report, use the "Jump to" dropdown at the top of the dialog.  To select from a list of all valid report regions, use the "ROI" button in the IGV toolbar.</p>
+	To jump to a bookmark in the current report, use the "Jump to" dropdown at the top of the dialog.  To select from a list of all valid report regions, use the "ROI" button in the IGV toolbar.
 </dialog>
 
 <script>

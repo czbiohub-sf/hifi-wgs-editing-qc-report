@@ -5,33 +5,33 @@
 	{%+ include 'base-styles.html.jinja' %}
 	{% include 'header-info.html.jinja' %}
 
-	<div class="tile-grid">
+	<div class=tile-grid>
 		{# ── Read Length Plot ── #}
 		{% if read_length_plot_path %}
-		<div class="tile">
+		<div class=tile>
 			<h3>Read Length Distribution</h3>
-			<p>(if multiple movies are combined in input, stacked distribution is shown)</p>
+			<p>(if multiple movies are combined in input, stacked distribution is shown)
 			<img src="{{ read_length_plot_path }}" alt="Read Length Distribution"/>
 		</div>
 		{% endif %}
 
 		{# ── Read Quality Plot ── #}
 		{% if read_quality_plot_path %}
-		<div class="tile">
+		<div class=tile>
 			<h3>Read Quality Distribution</h3>
-			<p>(if multiple movies are combined in input, stacked distribution is shown)</p>
+			<p>(if multiple movies are combined in input, stacked distribution is shown)
 			<img src="{{ read_quality_plot_path }}" alt="Read Quality Distribution"/>
 		</div>
 		{% endif %}
 	</div>
 
 	{# ── Positional Coverage ── #}
-	<div class="tile-grid">
+	<div class=tile-grid>
 		<div class="tile tile-wide">
 			<h3>Positional Coverage</h3>
-			<p>Depth data available at: <a href="{{ depth_data_path }}">{{ depth_data_path }}</a></p>
+			<p>Depth data available at: <a href="{{ depth_data_path }}">{{ depth_data_path }}</a>
 			{% if has_igv %}
-			<button class="igv-view-btn" style="font-size:1em;padding:4px 10px;border:1px solid #ccc;border-radius:3px;cursor:pointer;" onclick="openIGVWhole()">&#x1F441;&#xFE0E; View in Genome Browser</button>
+			<button class=igv-view-btn style="font-size:1em;padding:4px 10px;border:1px solid #ccc;border-radius:3px;cursor:pointer;" onclick=openIGVWhole()>&#x1F441;&#xFE0E; View in Genome Browser</button>
 			{% endif %}
 		</div>
 	</div>
@@ -51,29 +51,23 @@
 	<h2>Instrument Statistics</h2>
 	<table>
 		<tr>
-			<th>ZMWs P1</th>
-			<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}</td>
-		</tr>
+			<th>ZMWs P1
+			<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}
 		<tr>
-			<th>Passed CCS Filters</th>
-			<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}</td>
-		</tr>
+			<th>Passed CCS Filters
+			<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}
 		<tr>
-			<th>Failed CCS Filters</th>
-			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}</td>
-		</tr>
+			<th>Failed CCS Filters
+			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}
 		<tr>
-			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 95+%</p></th>
-			<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%</td>
-		</tr>
+			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 95+%
+			<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%
 		<tr>
-			<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 6+</p></th>
-			<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}</td>
-		</tr>
+			<th>Q20+ Mean Polymerase Passes<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 6+
+			<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}
 		<tr>
-			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 10000+ bp</p></th>
-			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp</td>
-		</tr>
+			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 10000+ bp
+			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp
 	</table>
 	{% endif %}
 	{% include 'igv_integration.html.jinja' %}

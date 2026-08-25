@@ -1,16 +1,16 @@
 {# Shared navbar + sample info header. Include in all report templates. #}
 {# Required context: sample, active_page, generation_date #}
 {# Optional context: edit_info, show_parent_warning, extra_info_rows (list of {label, value, class}) #}
-<nav class="site-nav">
+<nav class=site-nav>
 	<ul>
-		<li><a href="summary.html" {% if active_page == 'summary' %}class="active"{% endif %}>Summary</a></li>
-		<li><a href="read-qc.html" {% if active_page == 'read-qc' %}class="active"{% endif %}>Read QC</a></li>
+		<li><a href=summary.html {% if active_page == 'summary' %}class=active{% endif %}>Summary</a>
+		<li><a href=read-qc.html {% if active_page == 'read-qc' %}class=active{% endif %}>Read QC</a>
 		{% if edit_info and edit_info.has_expected_edit %}
-		<li><a href="edit-validation.html" {% if active_page == 'edit-validation' %}class="active"{% endif %}>Edit Validation</a></li>
+		<li><a href=edit-validation.html {% if active_page == 'edit-validation' %}class=active{% endif %}>Edit Validation</a>
 		{% endif %}
-		<li><a href="lof.html" {% if active_page == 'lof' %}class="active"{% endif %}>LoF Analysis</a></li>
-		<li><a href="variant-report.html" {% if active_page == 'variants' %}class="active"{% endif %}>Variants</a></li>
-		<li><a href="cnv-report.html" {% if active_page == 'cnv' %}class="active"{% endif %}>CNVs</a></li>
+		<li><a href=lof.html {% if active_page == 'lof' %}class=active{% endif %}>LoF Analysis</a>
+		<li><a href=variant-report.html {% if active_page == 'variants' %}class=active{% endif %}>Variants</a>
+		<li><a href=cnv-report.html {% if active_page == 'cnv' %}class=active{% endif %}>CNVs</a>
 	</ul>
 </nav>
 
@@ -18,47 +18,40 @@
 <h1>{{ page_title | default('WGS Genome Integrity and CRISPR Edit QC Report') }}</h1>
 
 {% if show_parent_warning %}
-<div class="warning-box">
+<div class=warning-box>
 	<strong>&#x26A0; Warning: No High-Quality Parent Sample</strong>
-	<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample.</p>
+	<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample.
 </div>
 {% endif %}
 
-<table class="info-table">
+<table class=info-table>
 	<tr>
-		<th>Sample ID</th>
-		<td>{{ sample.sample_id }}</td>
-	</tr>
+		<th>Sample ID
+		<td>{{ sample.sample_id }}
 	{% if sample.father_id %}
 	<tr>
-		<th>Parent Cell Line</th>
-		<td>{{ sample.father_id }}</td>
-	</tr>
+		<th>Parent Cell Line
+		<td>{{ sample.father_id }}
 	{% endif %}
 	<tr>
-		<th>Sex</th>
-		<td>{{ sample.sex | default('N/A') }}</td>
-	</tr>
+		<th>Sex
+		<td>{{ sample.sex | default('N/A') }}
 	{% if edit_info and edit_info.edit_id and edit_info.edit_id != 'N/A' %}
 	<tr>
-		<th>Expected CRISPR Edit</th>
-		<td>{{ edit_info.edit_id }}</td>
-	</tr>
+		<th>Expected CRISPR Edit
+		<td>{{ edit_info.edit_id }}
 	<tr>
-		<th>Expected Edit</th>
-		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} in {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}</td>
-	</tr>
+		<th>Expected Edit
+		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} in {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}
 	{% endif %}
 	<tr>
-		<th>Report Date</th>
-		<td>{{ generation_date }}</td>
-	</tr>
+		<th>Report Date
+		<td>{{ generation_date }}
 	{% for row in extra_info_rows | default([]) %}
 	<tr>
-		<th>{{ row.label }}{% if row.tooltip %}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ row.tooltip }}</p>{% endif %}</th>
-		<td {% if row.class %}class="{{ row.class }}"{% endif %}>{{ row.value }}</td>
-	</tr>
+		<th>{{ row.label }}{% if row.tooltip %}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ row.tooltip }}{% endif %}
+		<td {% if row.class %}class="{{ row.class }}"{% endif %}>{{ row.value }}
 	{% endfor %}
 </table>
 
-<hr class="section-divider">
+<hr class=section-divider>
