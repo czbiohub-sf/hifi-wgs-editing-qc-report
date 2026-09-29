@@ -115,6 +115,11 @@ Each sample generates a report directory:
 └── data/                     # supporting data files (variant/, cnv/, edit_qc/, offtarget/)
 ```
 
+## Example Report License
+
+The data in `example_report/` is released under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see `example_report/LICENSE.md`.
+
 ## Versioning
 
 Each generated report includes an HTML comment noting the generating version and timestamp.
