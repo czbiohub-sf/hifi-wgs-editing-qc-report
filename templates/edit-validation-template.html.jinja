@@ -1,4 +1,15 @@
 <!DOCTYPE html>
+{% macro change(ref, alt) -%}
+{%- set full = ref ~ '>' ~ alt -%}
+{%- if full | length > 40 -%}
+<span class=screen-only>{{ ref }}&gt;{{ alt }}</span><span class=print-only>{{ abbrev(ref) }}&gt;{{ abbrev(alt) }}</span>
+{%- else -%}
+{{ ref }}&gt;{{ alt }}
+{%- endif -%}
+{%- endmacro %}
+{% macro abbrev(seq) -%}
+{%- if seq | length > 20 -%}{{ seq[:8] }}…({{ seq | length }} bp)…{{ seq[-8:] }}{%- else -%}{{ seq }}{%- endif -%}
+{%- endmacro %}
 <html lang=en>
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Edit Validation Report</title>
@@ -109,9 +120,22 @@
 			width: 100%;
 			height: 28px;
 		}
+		.msa-print pre {
+			font-family: ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+			font-size: 7pt;
+			line-height: 1.3;
+			margin: 0 0 10pt;
+			break-inside: avoid;
+		}
 		@media print {
-			.msa-seqs-inner { overflow: visible; }
 			.print-hide { display: none; }
+			#knock-knock .tabs { min-height: 0; }
+			#consensus-msa { break-before: page; }
+			#tile-loh-check { grid-column: 1 / -1; }
+			/* tall tile: let it split across pages instead of jumping past the heading */
+			#tile-consensus-msa { break-inside: auto; }
+			/* background highlights may not print; mark mismatches with weight and underline */
+			.msa-print .msa-diff { font-weight: bold; text-decoration: underline; }
 		}
 	</style>
 	{% include 'header-info.html.jinja' %}
@@ -141,7 +165,7 @@
 					{% endif %}
 					<td>{{ variant.chrom }}
 					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos }}</a>
-					<td>{{ variant.ref }}&gt;{{ variant.alt }}
+					<td class=change-col>{{ change(variant.ref, variant.alt) }}
 					<td>{{ variant.length }}
 					<td>{{ variant.type }}
 					<td>{{ variant.genotype }}
@@ -257,7 +281,7 @@
 				<label for="tab-kk-{{ loop.index }}">{{ outcome.name }}</label>
 				<div id="tab-content-kk-{{ loop.index }}" class=tab-content>
 					{% if outcome.png_path %}<img src="{{ outcome.png_path }}" alt="{{ outcome.name }} first examples">{% endif %}
-					{% if outcome.html_path %}<p><a href="{{ outcome.html_path }}">All read diagrams for {{ outcome.name }}</a>{% endif %}
+					{% if outcome.html_path %}<p class=screen-only><a href="{{ outcome.html_path }}">All read diagrams for {{ outcome.name }}</a>{% endif %}
 				</div>
 			{% endfor %}
 		</ul>
@@ -266,6 +290,7 @@
 		{% endif %}
 
 		{% if edit_genbank_path or parent_genbank_path %}
+		<div class=print-hide>
 		<h2 id=consensus-annotations>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with donor template element locations:
 		<ul>
 			{% if edit_genbank_path %}
@@ -276,6 +301,7 @@
 			{% endif %}
 		</ul>
 		<p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.
+		</div>
 		{% endif %}
 
 		{% if msa_html %}
@@ -385,7 +411,7 @@
 			  {% endif %}
 			  <td>{{ variant.chrom }}
 			  <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos }}</a>
-			  <td>{{ variant.ref }}&gt;{{ variant.alt }}
+			  <td class=change-col>{{ change(variant.ref, variant.alt) }}
 			  <td>{{ variant.length }}
 			  <td>{{ variant.type }}
 			  <td>{{ variant.genotype }}

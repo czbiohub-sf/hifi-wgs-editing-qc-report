@@ -39,6 +39,11 @@ def main():
         nargs="+",
         help="Generate reports only for specified sample indexes (0-based, space-separated)",
     )
+    parser.add_argument(
+        "--pdf",
+        action="store_true",
+        help="Also export each sample's reports to PDF with headless Chrome (CHROME_BIN overrides discovery)",
+    )
     parser.add_argument("--profile", action="store_true", help="Enable performance profiling (pyinstrument + per-phase timing)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
@@ -68,7 +73,7 @@ def main():
             profiler = Profiler()
             profiler.start()
 
-        reports = generator.generate_sample_reports(sample_indexes=args.sample_indexes)
+        reports = generator.generate_sample_reports(sample_indexes=args.sample_indexes, export_pdf=args.pdf)
 
         if args.profile:
             profiler.stop()

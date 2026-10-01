@@ -16,4 +16,5 @@ dependencies:
   - python=3.10
   - polars
   - pyinstrument
+  - pypdf
   - bioconda::cnvpytor

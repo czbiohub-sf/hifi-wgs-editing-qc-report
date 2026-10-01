@@ -12,6 +12,7 @@ dependencies = [
     "matplotlib>=3.5.0",
     "polars>=0.18.0",
     "pyinstrument>=4.6.0",
+    "pypdf>=4.0.0",
 ]
 
 [project.scripts]

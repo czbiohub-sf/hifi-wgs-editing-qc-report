@@ -351,8 +351,40 @@
 		outline-offset: 2px;
 	}
 
+	.print-only { display: none; }
+
 	/* Print */
+	{% set print_title = (sample.sample_id ~ ' — ' ~ (page_title | default('WGS Genome Integrity and CRISPR Edit QC Report'))) | replace('\\', '\\\\') | replace('"', '\\"') %}
+	@page {
+		size: letter;
+		margin: 0.6in 0.5in;
+		@top-left { content: "{{ print_title }}"; font-size: 8pt; color: #555; }
+		@bottom-right { content: "Page " counter(page) " of " counter(pages); font-size: 8pt; color: #555; }
+	}
 	@media print {
+		html { font-size: 10pt; }
+		article > h1 { font-size: 1em; margin: 0; }
+		.print-only { display: block; }
+		span.print-only { display: inline; }
+		.tile-link { display: none !important; }
+		details:not([open]) { display: none; }
+		details > summary { list-style: none; cursor: auto; }
+		th, td { overflow: visible; overflow-wrap: anywhere; }
+
+		/* Sticky headers misplace in paged media; repeat thead per page instead */
+		table.sticky-headers th, .tabs table.sticky-headers th { position: static; }
+		thead { display: table-header-group; }
+
+		/* Backgrounds are dropped when "Background graphics" is off; use borders and markers */
+		td.val-good, tr.val-good td, span.val-good,
+		td.val-caution, tr.val-caution td, span.val-caution,
+		td.val-bad, tr.val-bad td, span.val-bad { background: none; }
+		td.val-good, tr.val-good > td:first-child, span.val-good { border-left: 4px solid #2e7d32; }
+		td.val-caution, tr.val-caution > td:first-child, span.val-caution { border-left: 4px solid #c9a000; font-weight: bold; }
+		td.val-bad, tr.val-bad > td:first-child, span.val-bad { border-left: 4px solid #c62828; font-weight: bold; }
+		td.val-caution::before, tr.val-caution > td:first-child::before, span.val-caution::before { content: "! "; }
+		td.val-bad::before, tr.val-bad > td:first-child::before, span.val-bad::before { content: "\2717  "; }
+
 		nav.site-nav {
 			display: none !important;
 		}
@@ -363,12 +395,9 @@
 			max-width: none;
 			padding: 0;
 		}
-		section {
-			page-break-inside: avoid;
-			page-break-after: always;
-		}
+		section { break-after: page; }
 		.plot-ctn { page-break-inside: avoid; }
-		.tipbtn, details { display: none; }
+		.tipbtn, details, .screen-only { display: none !important; }
 		.tbl-controls { display: none; }
 		[role=tooltip] { display: none; }
 		tbody { break-before: auto; }
@@ -378,28 +407,43 @@
 		.igv-view-col, td:has(> .igv-view-btn) { display: none !important; }
 
 		/* Tiles: flatten for print */
-		.tile-grid { display: block; }
+		.tile-grid {
+			display: grid;
+			grid-template-columns: repeat(2, 1fr);
+			gap: 8px;
+		}
+		.tile-grid.compact { grid-template-columns: repeat(3, 1fr); }
+		.tile-wide { grid-column: 1 / -1; }
 		.tile {
 			box-shadow: none;
 			border-radius: 0;
 			border: 1px solid #ccc;
-			margin-bottom: 12px;
-			page-break-inside: avoid;
+			padding: 8px 10px;
+			min-width: 0 !important;
+			max-width: none !important;
+			break-inside: avoid;
 		}
+		.tile table { margin: 4px 0; }
 
 		/* Always show tab content in print */
 		ul.tabs > li {
 			display: table;
-			break-after: page;
+			width: 100%;
 		}
-		.tabs label { border: none; }
+		/* Tab labels become section headings */
+		.tabs label, .tabs [id^="tab"]:checked + label {
+			border: none;
+			padding: 0;
+			margin: 12px 0 4px;
+			background: none;
+			color: #1a1a1a;
+			font-size: 1.4em;
+			font-weight: bold;
+		}
 		.tabs .tab-content {
 			display: block;
 			position: initial;
-		}
-		.tabs [id^="tab"] + label {
-			background-color: black;
-			color: #fff;
+			border-top: 2px solid black;
 		}
 		.tabs [id^="tab"] ~ [id^="tab-content"] {
 			display: block;

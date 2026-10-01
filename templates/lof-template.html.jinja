@@ -178,7 +178,7 @@
 					</ul>
 				</details>
 
-				<div class=tile-grid>
+				<div class="tile-grid compact">
 				{% for gene in p53_pathway.gene_results %}
 				<div class=tile>
 					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
@@ -425,7 +425,7 @@
 					</ul>
 				</details>
 
-				<div class=tile-grid>
+				<div class="tile-grid compact">
 				{% for gene in gene_lof.pathway_gene_results %}
 				<div class=tile>
 					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
