@@ -40,6 +40,7 @@ from .config import (
 )
 from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
 from .cnvpytor_plot import CNVpytorManhattanPlot
+from .depth_plot import generate_depth_plot
 from .edit_integration_analysis import categorize_integration
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
@@ -2216,6 +2217,23 @@ class ReportGenerator:
             depth_basename = os.path.basename(sample_data["mosdepth_region_bed"])
             depth_data_path = f"data/depth/{depth_basename}"
 
+        depth_plot = ""
+        depth_bed = sample_data.get("mosdepth_region_bed")
+        if depth_bed and file_exists(depth_bed):
+            plot_file = sample_report_dir / "resources" / "plots" / f"{sample_data['sample_id']}.depth.png"
+            if PlotCache.should_regenerate(plot_file, self.force_regenerate_plots):
+                edit_chrom = edit_pos = None
+                edit_json = self._load_expected_edit_data(sample_data)
+                if edit_json:
+                    target = edit_json.get("edits", [{}])[0].get("target", {})
+                    edit_chrom, edit_pos = target.get("chr"), target.get("start")
+                depth_plot = generate_depth_plot(
+                    depth_bed, sample_data["sample_id"], sample_report_dir,
+                    edit_chrom=edit_chrom, edit_pos=edit_pos,
+                )
+            else:
+                depth_plot = f"resources/plots/{plot_file.name}"
+
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
         # Clear cache so subsequent reports recompute with full variant/region data
         self._igv_cache.pop(str(sample_report_dir), None)
@@ -2237,7 +2255,7 @@ class ReportGenerator:
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
             "depth_data_path": depth_data_path,
-            "depth_plots": [],
+            "depth_plot_path": depth_plot,
         })
 
         igv_context = self._build_igv_context(igv_data)
@@ -2729,7 +2747,7 @@ class ReportGenerator:
         interior_gap_cols: set[int] = set().union(*interior_gap_by_seq) if n_seqs > 0 else set()
 
         # --- HTML helper: render one sequence row with diff/gap spans ---
-        def seq_spans(seq: list[str], row_idx: int) -> str:
+        def seq_spans(seq: list[str], row_idx: int, start: int = 0, end: int | None = None) -> str:
             html_parts: list[str] = []
             run_chars = ""
             run_cls: str | None = None
@@ -2745,7 +2763,7 @@ class ReportGenerator:
                     run_chars = ""
                     run_cls = None
 
-            for col in range(aln_len):
+            for col in range(start, aln_len if end is None else min(end, aln_len)):
                 char = seq[col]
                 is_diff = row_idx in disagree_seqs[col]
                 is_gap = col in interior_gap_by_seq[row_idx]
@@ -2833,8 +2851,29 @@ class ReportGenerator:
             if location else ""
         )
 
-        return (
-            '<table class="msa-viewer"><tbody>'
+        # Print layout: Clustal-style blocks of fixed width, since the scroll panel can't print
+        block_w = 80
+        name_w = max(len(n) for n in display_names)
+        print_blocks: list[str] = []
+        for b_start in range(0, aln_len, block_w):
+            b_end = min(b_start + block_w, aln_len)
+            lines = [f'{"":<{name_w}}  {b_start + 1}']
+            if grna_aln_col is not None and b_start <= grna_aln_col < b_end:
+                lines.append(f'{"cut site":>{name_w}}  {" " * (grna_aln_col - b_start)}\u25BC')
+            for i, dname in enumerate(display_names):
+                lines.append(
+                    f"{html_module.escape(dname):<{name_w + len(html_module.escape(dname)) - len(dname)}}  "
+                    f"{seq_spans(seqs[i], i, b_start, b_end)}  {b_end}"
+                )
+            print_blocks.append("\n".join(lines))
+        print_html = (
+            '<div class="msa-print print-only">'
+            + "".join(f"<pre>{blk}</pre>" for blk in print_blocks)
+            + "</div>"
+        )
+
+        return print_html + (
+            '<table class="msa-viewer screen-only"><tbody>'
             "<tr>"
             f'<td class="msa-names-td">{"".join(names_divs)}</td>'
             f'<td class="msa-seqs-td"><div class="msa-seqs-inner">{"".join(seqs_divs)}</div></td>'
@@ -4174,7 +4213,9 @@ class ReportGenerator:
                     f"{row['tp53_lof_flagged']}\n"
                 )
 
-    def generate_sample_reports(self, sample_indexes: Optional[list[int]] = None) -> list[str]:
+    def generate_sample_reports(
+        self, sample_indexes: Optional[list[int]] = None, export_pdf: bool = False
+    ) -> list[str]:
         """Generate reports for all samples using configuration."""
         self.output_dir.mkdir(parents=True, exist_ok=True)
         generated_reports = []
@@ -4330,6 +4371,17 @@ class ReportGenerator:
                     self.logger.info(f"Generated: {summary_report}")
                 except Exception as e:
                     self.logger.error(f"Error generating summary report for {sample_id}: {e}")
+
+            if export_pdf:
+                with self.phase_timer.timer("pdf_export"):
+                    try:
+                        from .pdf_export import export_sample_pdf
+
+                        pdf_path = export_sample_pdf(sample_report_dir, sample_id)
+                        generated_reports.append(str(pdf_path))
+                        self.logger.info(f"Generated: {pdf_path}")
+                    except Exception as e:
+                        self.logger.error(f"Error exporting PDF for {sample_id}: {e}")
 
             # Log and save phase timing if profiling is enabled
             self.phase_timer.log_summary(self.logger, sample_id)
