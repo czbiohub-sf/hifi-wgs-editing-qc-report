@@ -370,6 +370,8 @@
 		details:not([open]) { display: none; }
 		details > summary { list-style: none; cursor: auto; }
 		th, td { overflow: visible; overflow-wrap: anywhere; }
+		/* Headers must not break mid-word; let the column widen instead */
+		th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
 
 		/* Sticky headers misplace in paged media; repeat thead per page instead */
 		table.sticky-headers th, .tabs table.sticky-headers th { position: static; }
@@ -396,6 +398,7 @@
 			padding: 0;
 		}
 		section { break-after: page; }
+		h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
 		.plot-ctn { page-break-inside: avoid; }
 		.tipbtn, details, .screen-only { display: none !important; }
 		.tbl-controls { display: none; }
@@ -424,6 +427,8 @@
 			break-inside: avoid;
 		}
 		.tile table { margin: 4px 0; }
+		.tile-grid.compact .tile { font-size: 0.8em; padding: 6px 8px; }
+		#ot-sites-table { font-size: 0.8em; }
 
 		/* Always show tab content in print */
 		ul.tabs > li {

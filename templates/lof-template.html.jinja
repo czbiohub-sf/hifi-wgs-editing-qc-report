@@ -187,13 +187,13 @@
 						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
 						<tr>
 							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '&mdash;' }}
+							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
 						<tr>
 							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score&ge;0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '&mdash;' }}
+							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '&mdash;' }}
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#p53-gene-{{ gene.symbol }}">View details &#x25B8;</a>
@@ -434,13 +434,13 @@
 						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
 						<tr>
 							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '&mdash;' }}
+							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
 						<tr>
 							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score≥0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '&mdash;' }}
+							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '&mdash;' }}
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
