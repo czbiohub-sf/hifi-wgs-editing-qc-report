@@ -1,7 +1,7 @@
 FROM mambaorg/micromamba:1.5.10
 
 LABEL description="Container for CZB HiFi WGS CRISPR Edit QC Report Generation"
-LABEL version="0.4.0"
+LABEL version="0.4.1"
 
 # The report code shells out to bcftools, bedtools, bgzip, tabix, cnvpytor and
 # truvari. bedtools/cnvpytor/truvari are only reliably available via bioconda, so
@@ -9,6 +9,15 @@ LABEL version="0.4.0"
 # and the pinned Python libraries come from requirements.txt. htslib provides
 # bgzip and tabix.
 USER root
+
+# Headless Chromium for --pdf (wgs_qc_report/pdf_export.py finds `chromium` on PATH).
+# conda-forge has no chromium package, so use the Debian one; fonts are needed
+# because the base image ships none and Chromium would otherwise render blank glyphs.
+RUN export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends chromium fonts-dejavu-core fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
+
 RUN micromamba install -y -n base -c conda-forge -c bioconda \
         python=3.11 \
         pip \
