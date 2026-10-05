@@ -26,7 +26,22 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from wgs_qc_report.tp53_criteria import classify_tp53_lof
+# Load tp53_criteria without running wgs_qc_report/__init__.py, which imports
+# matplotlib/polars (absent from the host conda env; this script runs before the
+# container is built).
+import importlib.util
+import types
+
+_PKG_DIR = Path(__file__).resolve().parent / "wgs_qc_report"
+_pkg = types.ModuleType("wgs_qc_report")
+_pkg.__path__ = [str(_PKG_DIR)]
+sys.modules["wgs_qc_report"] = _pkg
+for _name in ("lof_analysis", "tp53_criteria"):
+    _spec = importlib.util.spec_from_file_location(f"wgs_qc_report.{_name}", _PKG_DIR / f"{_name}.py")
+    _mod = importlib.util.module_from_spec(_spec)
+    sys.modules[_spec.name] = _mod
+    _spec.loader.exec_module(_mod)
+classify_tp53_lof = sys.modules["wgs_qc_report.tp53_criteria"].classify_tp53_lof
 
 REFERENCE_DIR = Path("reference_data")
 
