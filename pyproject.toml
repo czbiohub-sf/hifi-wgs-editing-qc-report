@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hifi-wgs-qc-report"
-version = "0.4.2"
+version = "0.4.3"
 description = "HiFi WGS CRISPR Edit QC Report Generator"
 requires-python = ">=3.11"
 dependencies = [
