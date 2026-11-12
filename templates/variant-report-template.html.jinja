@@ -143,7 +143,7 @@
 						{% if variant.SYMBOL.startswith('LOC') %}
 						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.SYMBOL[3:] }}" target=_blank>{{ variant.SYMBOL }}</a>
 						{% else %}
-						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene }}" target=_blank>{{ variant.SYMBOL }}</a>
+						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ variant.SYMBOL }}" target=_blank>{{ variant.SYMBOL }}</a>
 						{% endif %}
 						{% else %}
 						{{ variant.Gene | default('N/A') }}
@@ -247,7 +247,7 @@
 						{% if variant.Gene_name.startswith('LOC') %}
 						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.Gene_name[3:] }}" target=_blank>{{ variant.Gene_name }}</a>
 						{% else %}
-						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ variant.Gene_name }}" target=_blank>{{ variant.Gene_name }}</a>
+						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ variant.Gene_name }}" target=_blank>{{ variant.Gene_name }}</a>
 						{% endif %}
 						{% else %}
 						{{ variant.Gene_name | default('N/A') }}
@@ -275,7 +275,7 @@
 						{% if detail.Gene_name.startswith('LOC') %}
 						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ detail.Gene_name[3:] }}" target=_blank>{{ detail.Gene_name }}</a>
 						{% else %}
-						<a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ detail.Gene_name }}" target=_blank>{{ detail.Gene_name }}</a>
+						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ detail.Gene_name }}" target=_blank>{{ detail.Gene_name }}</a>
 						{% endif %}
 						{% else %}
 						{{ detail.Gene_name | default('N/A') }}

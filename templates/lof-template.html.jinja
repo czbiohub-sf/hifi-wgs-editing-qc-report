@@ -181,7 +181,7 @@
 				<div class="tile-grid compact">
 				{% for gene in p53_pathway.gene_results %}
 				<div class=tile>
-					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
+					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
 						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
@@ -206,7 +206,7 @@
 				{% for gene in p53_pathway.gene_results %}
 				{% if gene.has_findings %}
 				<div class=gene-section id="p53-gene-{{ gene.symbol }}">
-					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Findings</h4>
+					<h4><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Findings</h4>
 
 					{% if gene.has_small %}
 					<details open>
@@ -428,7 +428,7 @@
 				<div class="tile-grid compact">
 				{% for gene in gene_lof.pathway_gene_results %}
 				<div class=tile>
-					<h3><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
+					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
 						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
@@ -453,7 +453,7 @@
 				{% for gene in gene_lof.pathway_gene_results %}
 				{% if gene.has_findings %}
 				<div class=gene-section id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
-					<h4><a href="https://www.ensembl.org/Homo_sapiens/Gene/Summary?g={{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
+					<h4><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
 
 					{% if gene.has_small %}
 					<details open>
