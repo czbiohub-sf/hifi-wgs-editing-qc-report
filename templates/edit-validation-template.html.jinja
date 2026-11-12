@@ -8,7 +8,7 @@
 {%- endif -%}
 {%- endmacro %}
 {% macro abbrev(seq) -%}
-{%- if seq | length > 20 -%}{{ seq[:8] }}…({{ seq | length }} bp)…{{ seq[-8:] }}{%- else -%}{{ seq }}{%- endif -%}
+{%- if seq | length > 20 -%}{{ seq[:8] }}…({{ seq | length - 16 }} bp omitted)…{{ seq[-8:] }}{%- else -%}{{ seq }}{%- endif -%}
 {%- endmacro %}
 <html lang=en>
 	<meta charset=utf-8>

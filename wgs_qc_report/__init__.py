@@ -1,6 +1,6 @@
 """WGS QC Report Generation Package"""
 
-__version__ = "0.4.0"
+__version__ = "0.4.2"
 
 from .core import ReportGenerator
 from .profiler import PhaseTimer
