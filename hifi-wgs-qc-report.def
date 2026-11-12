@@ -15,7 +15,7 @@ From: mambaorg/micromamba:1.5.10
 
 %labels
     description "Container for CZB HiFi WGS CRISPR Edit QC Report Generation"
-    version 0.4.2
+    version 0.4.3
 
 %files
     # NOTE: Apptainer %files copies each source INTO the destination directory
