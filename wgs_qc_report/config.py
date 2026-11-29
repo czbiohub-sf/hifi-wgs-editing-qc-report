@@ -15,6 +15,45 @@ THRESHOLDS = {
 # Integration and variant limits
 MIN_COVERAGE = 0.975  # Minimum coverage for "faithful" CRISPR integration
 INTEGRATION_PASS_THRESHOLD = 80  # Percent faithful integrations required for QC PASS
+# Percent faithful integrations below which the summary tile colours the row red
+# (between this and INTEGRATION_PASS_THRESHOLD the row is yellow). Matches the
+# thresholds already used by the edit-validation read-level table.
+INTEGRATION_CAUTION_THRESHOLD = 50
+
+# Reference genome, shown in the report header so coordinates are unambiguous.
+# The pipeline outputs carry no genome-build field, so this is a constant rather than a
+# value read from the run; it is GRCh38 everywhere else in this repo too (GRCH38_CHROM_SIZES,
+# the reference_data BEDs, the analysis-detail text). Change all of those together.
+REFERENCE_GENOME = "GRCh38"
+
+# Mean depth (x) a parent sample needs before it is usable as a comparison baseline.
+PARENT_MIN_DEPTH = 20.0
+
+# How close the correct- and incorrect-insertion read counts must be, as a fraction of the
+# reads covering the site, before the summary calls the result an even split between the two
+# copies of the gene rather than a mixture.
+MIXED_OUTCOME_BALANCE_TOLERANCE = 0.1
+
+# Fraction of parent-heterozygous marker SNPs that must still be heterozygous for a flank to
+# count as retained; below this the summary reports possible LOH. Matches the threshold stated
+# in the edit-validation LOH analysis detail.
+LOH_INTACT_MIN_FRACTION = 0.5
+
+# Plain-language labels for expected-edit types, used in the report header "Edit details" row.
+EDIT_TYPE_LABELS = {
+    "INS": "insertion",
+    "DEL": "deletion",
+    "SNV": "substitution",
+    "SUB": "substitution",
+    "DUP": "duplication",
+    "INV": "inversion",
+}
+
+# Plain-language descriptions of the sample sex, used in the report header.
+SEX_LABELS = {
+    "MALE": "Male (XY), one X chromosome expected",
+    "FEMALE": "Female (XX)",
+}
 
 MAX_SMALL_VARIANTS = 1000000  # Maximum small variants to parse
 MAX_STRUCTURAL_VARIANTS = 1000  # Maximum structural variants to parse

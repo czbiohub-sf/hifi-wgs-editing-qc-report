@@ -1,6 +1,9 @@
 {# Shared navbar + sample info header. Include in all report templates. #}
-{# Required context: sample, active_page, generation_date #}
-{# Optional context: edit_info, show_parent_warning, extra_info_rows (list of {label, value, class}) #}
+{# Required context: sample, active_page, generation_date, sex_label, reference_genome, report_version #}
+{# Optional context: edit_info, show_parent_warning, parent_warning, parent_min_depth,
+   extra_info_rows (list of {label, value, class}) #}
+{% import 'tooltip.html.jinja' as tt %}
+{% set tip_parent = 'The line this sample was derived from. Variants and copy-number changes also found in it are treated as inherited.' %}
 <nav class=site-nav>
 	<ul>
 		<li><a href=summary.html {% if active_page == 'summary' %}class=active{% endif %}>Summary</a>
@@ -16,11 +19,18 @@
 
 <article>
 <h1>{{ page_title | default('WGS Genome Integrity and CRISPR Edit QC Report') }}</h1>
+{% if active_page == 'summary' %}
+<p>Whole-genome sequencing check of an edited cell line: (1) Is the intended edit present and correct? (2) Did anything else change compared with the parental line?
+{% endif %}
 
 {% if show_parent_warning %}
 <div class=warning-box>
-	<strong>&#x26A0; Warning: No High-Quality Parent Sample</strong>
-	<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample.
+	<strong>&#x26A0; No parental line to compare against</strong>
+	{% if parent_warning and parent_warning.reason == 'low_depth' %}
+	<p>The parental sample{% if parent_warning.parent_id %} ({{ parent_warning.parent_id }}){% endif %} has only {{ "%.1f" | format(parent_warning.parent_depth | float) }}&times; coverage ({{ parent_min_depth | int }}&times; is needed), so the report cannot tell new changes from ones the line already carried. Every rare variant and every copy-number region is listed as if it were de novo. Expect long lists.
+	{% else %}
+	<p>No parental sample was supplied for this line. Without it the report cannot tell new changes from ones the line already carried, so every rare variant and every copy-number region is listed as if it were de novo. Expect long lists.
+	{% endif %}
 </div>
 {% endif %}
 
@@ -30,28 +40,39 @@
 		<td>{{ sample.sample_id }}
 	{% if sample.father_id %}
 	<tr>
-		<th>Parent Cell Line
+		<th>Parental line (comparison baseline){{ tt.tip(tip_parent) }}
 		<td>{{ sample.father_id }}
 	{% endif %}
 	<tr>
 		<th>Sex
-		<td>{{ sample.sex | default('N/A') }}
+		<td>{{ sex_label | default(sample.sex | default('N/A')) }}
 	{% if edit_info and edit_info.edit_id and edit_info.edit_id != 'N/A' %}
 	<tr>
-		<th>Expected CRISPR Edit
+		<th>Intended edit
 		<td>{{ edit_info.edit_id }}
 	<tr>
-		<th>Expected Edit
-		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} in {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}
+		<th>Edit details
+		<td>{{ "{:,}".format(edit_info.edit_length) }}-bp {{ edit_info.edit_type_label | default(edit_info.edit_type) }}{% if edit_info.target_gene %} in {{ edit_info.target_gene }}{% if edit_info.target_symbol and edit_info.target_symbol != edit_info.target_gene %} (transcript {{ edit_info.target_symbol }}){% endif %}{% endif %}{% if edit_info.target_chr %}; target region {{ edit_info.target_chr }}:{{ "{:,}".format(edit_info.target_start | int) }}&ndash;{{ "{:,}".format(edit_info.target_end | int) }} ({{ reference_genome }}){% endif %}
 	{% endif %}
 	<tr>
 		<th>Report Date
-		<td>{{ generation_date }}
+		<td>{{ generation_date }}{% if reference_genome %} &middot; reference genome {{ reference_genome }}{% endif %}{% if report_version %} &middot; report v{{ report_version }}{% endif %}
 	{% for row in extra_info_rows | default([]) %}
 	<tr>
 		<th>{{ row.label }}{% if row.tooltip %}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ row.tooltip }}{% endif %}
 		<td {% if row.class %}class="{{ row.class }}"{% endif %}>{{ row.value }}
 	{% endfor %}
 </table>
+{# Tooltips are dropped in print; repeat their text so the PDF keeps the definitions. #}
+{% if sample.father_id or extra_info_rows %}
+<dl class="print-only tile-notes">
+	{% if sample.father_id %}
+	<dt>Parental line (comparison baseline)<dd>{{ tip_parent }}
+	{% endif %}
+	{% for row in extra_info_rows | default([]) if row.tooltip %}
+	<dt>{{ row.label }}<dd>{{ row.tooltip }}
+	{% endfor %}
+</dl>
+{% endif %}
 
 <hr class=section-divider>

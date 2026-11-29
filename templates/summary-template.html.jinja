@@ -3,28 +3,51 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
+	{% import 'tooltip.html.jinja' as tt %}
+	{# Definitions are set once and used twice: in the on-screen tooltip and in the
+	   print-only <dl> at the end of each tile. Print drops tooltips, so both are needed. #}
+	{% set tip_depth = 'Average number of reads covering each base. At least ' ~ min_depth ~ '× is needed to detect variants present on one of the two chromosome copies.' %}
+	{% set tip_readlen = 'Half of the reads are longer than this. Long reads let the analysis span the whole insertion and read each chromosome copy separately.' %}
+	{% set tip_readqual = 'Accuracy of a read on the Phred scale: Q20 = 99%, Q30 = 99.9%, Q40 = 99.99% of bases correct.' %}
+	{% set tip_colours = 'Green: at least ' ~ integration_pass_threshold ~ '% of reads show the correct insertion. Yellow: ' ~ integration_caution_threshold ~ '–' ~ integration_pass_threshold ~ '%. Red: under ' ~ integration_caution_threshold ~ '%. Any incorrect-insertion reads are shown in red.' %}
+	{% set tip_inconclusive = 'These reads end inside the edit region, so they cannot show whether the insertion is complete. They are left out of the percentages above.' %}
+	{% set tip_ot_sites = 'Sites in the genome whose sequence resembles the guide RNA target (predicted with GuideScan2), where Cas9 could cut by mistake.' %}
+	{% set tip_ot_new = 'Variants absent from the parental line that lie where Cas9 would cut at a predicted off-target site: small variants (under 50 bp) within 20 bp of the cut position, or structural variants (50 bp or more) with an end within 100 bp of it.' %}
+	{% set tip_ot_review = 'The subset that is also on the review list of the Variants page: rare and predicted to change a protein, or, for structural variants, an AnnotSV score of 0.30 or more. A variant can be a real off-target edit without being in this subset.' %}
+	{% set tip_loh = 'Marker SNPs are positions where the parental line carries two different bases. If the edited line still shows both, both chromosome copies are present. Fewer than ' ~ loh_intact_min_pct | round | int ~ '% retained is flagged as possible LOH.' %}
+	{% set tip_lof = 'Counts variants in this gene that are recorded as non-functional in a reference database or predicted to be damaging. “To review” means: look at the reads in the genome browser before relying on the call.' %}
 	{% include 'header-info.html.jinja' %}
 
 	<div class=tile-grid>
 			<div class=tile>
 			<h3>Read QC</h3>
+			{% if sample.mean_depth_class %}
+			<p class="verdict result-bad">&#x26A0; Low coverage &mdash; some variants may be missed
+			{% else %}
+			<p class="verdict result-good">&#x2713; Sufficient for all analyses below
+			{% endif %}
 			<table class=info-table>
 				<tr>
-					<th>Mean Depth
-					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}x
+					<th>Coverage (mean depth){{ tt.tip(tip_depth) }}
+					<td class="{{ sample.mean_depth_class | default('') }}">{{ "%.1f" | format(sample.mean_depth | float) }}&times; <span class=text-note>(needs &ge; {{ min_depth }}&times;)</span>
 				<tr>
-					<th>Median Read Length
-					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}
+					<th>Median read length{{ tt.tip(tip_readlen) }}
+					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }} bp
 				<tr>
-					<th>Median Read Quality
-					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}
+					<th>Mean read quality{{ tt.tip(tip_readqual) }}
+					<td class="{{ sample.read_quality_class | default('') }}">Q{{ "%.1f" | format(sample.read_quality_mean | float) }}
 			</table>
+			<dl class="print-only tile-notes">
+				<dt>Coverage (mean depth)<dd>{{ tip_depth }}
+				<dt>Median read length<dd>{{ tip_readlen }}
+				<dt>Mean read quality<dd>{{ tip_readqual }}
+			</dl>
 			<a class=tile-link href=read-qc.html>More details &#x25B8;</a>
 		</div>
 
 		{% if edit_info.has_expected_edit %}
 			<div class=tile>
-			<h3>On-Target Edit QC</h3>
+			<h3>Is the intended edit correct?</h3>
 			{% set ot = qc_status.on_target %}
 			{% if ot is mapping %}
 				{% if ot.multiple_variants_found %}
@@ -33,69 +56,122 @@
 				{% if ot.reads_covering == 0 %}
 				<p>No reads sufficiently covering edit site assessed.
 				{% else %}
-				<p>Out of <strong>{{ ot.reads_covering }}</strong> informative reads:
-				{% set max_count = [ot.faithful_count, ot.no_edit_count, ot.misintegration_count] | max %}
+				{% set faithful_pct = ot.faithful_pct if ot.faithful_pct is not none else 0 %}
+				{% if ot.faithful_count == ot.reads_covering %}
+				<p class="verdict result-good">&#x2713; All {{ ot.reads_covering }} reads spanning the edit site carry the correct insertion.
+				{% elif ot.misintegration_count > 0 %}
+				<p class="verdict result-bad">&#x26A0; {{ ot.faithful_count }} of {{ ot.reads_covering }} reads carry the correct insertion and {{ ot.misintegration_count }} carry an incorrect one.
+				{% else %}
+				<p class="verdict result-warning">&#x26A0; {{ ot.faithful_count }} of {{ ot.reads_covering }} reads spanning the edit site carry the correct insertion.
+				{% endif %}
 				<table class=info-table>
-					<tr {% if ot.faithful_count == max_count %}class=val-good{% endif %}>
+					<tr class="{% if faithful_pct >= integration_pass_threshold %}val-good{% elif faithful_pct >= integration_caution_threshold %}val-caution{% else %}val-bad{% endif %}">
 						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%
-						<td>faithful integration
+						<td>faithful integration{{ tt.tip(tip_colours) }}
 						<td>{{ ot.faithful_count }}
-					<tr {% if ot.no_edit_count == max_count %}class=val-bad{% endif %}>
+					<tr>
 						<td>{{ ot.no_edit_pct if ot.no_edit_pct is not none else 'N/A' }}%
-						<td>no-edit / wild type
+						<td>Unedited (parental sequence)
 						<td>{{ ot.no_edit_count }}
-					<tr {% if ot.misintegration_count == max_count %}class=val-bad{% endif %}>
+					<tr {% if ot.misintegration_count > 0 %}class=val-bad{% endif %}>
 						<td>{{ ot.misintegration_pct if ot.misintegration_pct is not none else 'N/A' }}%
 						<td>possible misintegration
 						<td>{{ ot.misintegration_count }}
 				</table>
+				{% if ot.no_edit_count == 0 and ot.misintegration_count == 0 %}
+				<p class=text-note>No unedited reads: consistent with every copy of the gene carrying the insertion.
+				{% elif ot.misintegration_count > 0 and (ot.faithful_count - ot.misintegration_count) | abs <= (ot.reads_covering * mixed_outcome_tolerance) %}
+				<p class=text-note>An even split usually means the two copies of the gene differ: one edited correctly, one not. See the read diagrams.
+				{% elif ot.misintegration_count > 0 %}
+				<p class=text-note>See the read diagrams for what the incorrect reads look like.
+				{% endif %}
 				{% if ot.inconclusive > 0 %}
-				<p class=text-note>{{ ot.inconclusive }} inconclusive<button class=tipbtn>ⓘ</button><span role=tooltip>Read only partially covers edit sequence, cannot infer outcome</span> reads excluded.
+				<p class=text-note>{{ ot.inconclusive }} further read{{ 's' if ot.inconclusive != 1 else '' }} only partly cover{{ '' if ot.inconclusive != 1 else 's' }} the site and {{ 'were' if ot.inconclusive != 1 else 'was' }} not counted.{{ tt.tip(tip_inconclusive) }}
 				{% endif %}
 				{% endif %}
 			{% else %}
 			<p>{{ ot }}
 			{% endif %}
+			<dl class="print-only tile-notes">
+				<dt>Row colours<dd>{{ tip_colours }}
+				<dt>Reads only partly covering the site<dd>{{ tip_inconclusive }}
+			</dl>
 			<a class=tile-link href=edit-validation.html#on-targets>More details &#x25B8;</a>
 		</div>
 
 			<div class=tile>
-			<h3>Off-Target Activity</h3>
+			<h3>Off-target editing check</h3>
 			{% set oft = qc_status.off_target %}
 			{% if oft is mapping %}
 				{% if oft.sites_checked == 0 %}
 				<p>No off-target binding sites checked.
 				{% else %}
+				{% if oft.total_variants == 0 %}
+				<p class="verdict result-good">&#x2713; No new variants at any predicted off-target site
+				{% elif oft.activity_suggested %}
+				<p class="verdict result-bad">&#x26A0; {{ oft.total_variants }} new variant{{ 's' if oft.total_variants != 1 else '' }} lie{{ '' if oft.total_variants != 1 else 's' }} next to predicted off-target cut sites
+				{% else %}
+				<p class="verdict result-warning">{{ oft.total_variants }} new variant{{ 's' if oft.total_variants != 1 else '' }} lie{{ '' if oft.total_variants != 1 else 's' }} next to predicted off-target cut sites
+				{% endif %}
 				<table class=info-table>
 					<tr>
 						<td>{{ oft.sites_checked }}
-						<td>predicted off-target binding (OTB) sites
-					<tr>
+						<td>predicted off-target sites checked{{ tt.tip(tip_ot_sites) }}
+					<tr {% if oft.total_variants > 0 %}class=val-bad{% endif %}>
 						<td>{{ oft.total_variants }}
-						<td>de novo variants in proximity to OTB sites<button class=tipbtn>ⓘ</button><span role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</span>
+						<td>new variants next to a predicted cut site{{ tt.tip(tip_ot_new) }}
 					<tr>
 						<td>{{ oft.concerning_count }}
-						<td>de novo variants for review<button class=tipbtn>ⓘ</button><span role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</span>
+						<td>of these predicted to disrupt a gene{{ tt.tip(tip_ot_review) }}
 				</table>
 				{% endif %}
 			{% else %}
 			<p>{{ oft }}
 			{% endif %}
+			<dl class="print-only tile-notes">
+				<dt>Predicted off-target sites<dd>{{ tip_ot_sites }}
+				<dt>New variants next to a predicted cut site<dd>{{ tip_ot_new }}
+				<dt>Predicted to disrupt a gene<dd>{{ tip_ot_review }}
+			</dl>
 			<a class=tile-link href=edit-validation.html#off-target-report>More details &#x25B8;</a>
 		</div>
 
 		{% if loh_data %}
 			<div class=tile>
-			<h3>Loss of Heterozygosity</h3>
-			<p>±100kb local neighborhood around edit site
+			<h3>Loss of heterozygosity (LOH) next to the edit</h3>
+			{# Upstream/downstream follow the guide strand; left/right follow the plot. #}
+			{% set loh_plus = (loh_data.cut_strand | default('+')) != '-' %}
+			{% set left_intact = loh_data.upstream_het_intact if loh_plus else loh_data.downstream_het_intact %}
+			{% set left_total = loh_data.upstream_het_total if loh_plus else loh_data.downstream_het_total %}
+			{% set left_pct = loh_data.upstream_pct if loh_plus else loh_data.downstream_pct %}
+			{% set right_intact = loh_data.downstream_het_intact if loh_plus else loh_data.upstream_het_intact %}
+			{% set right_total = loh_data.downstream_het_total if loh_plus else loh_data.upstream_het_total %}
+			{% set right_pct = loh_data.downstream_pct if loh_plus else loh_data.upstream_pct %}
+			{% set left_loh = left_total and left_pct is not none and left_pct < loh_intact_min_pct %}
+			{% set right_loh = right_total and right_pct is not none and right_pct < loh_intact_min_pct %}
+			{% if left_loh and right_loh %}
+			<p class="verdict result-bad">&#x26A0; Possible LOH on both sides of the cut site
+			{% elif left_loh %}
+			<p class="verdict result-bad">&#x26A0; Possible LOH left of the cut site
+			{% elif right_loh %}
+			<p class="verdict result-bad">&#x26A0; Possible LOH right of the cut site
+			{% else %}
+			<p class="verdict result-good">&#x2713; Both chromosome copies retained on each side of the cut
+			{% endif %}
+			<p>Checks that both parental copies of the chromosome are still present around the cut. Repair of a Cas9 cut can erase one copy over a long stretch.
+			{# Window comes from the pipeline's own counting regions; say "near" if it could not be read. #}
+			<p>Heterozygous marker SNPs retained {% if loh_data.window_bp %}within {{ (loh_data.window_bp / 1000) | round | int }} kb of{% else %}near{% endif %} the cut site{{ tt.tip(tip_loh) }}
 			<table class=info-table>
-				<tr>
-					<th>Upstream het intact
-					<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }} ({{ loh_data.upstream_pct }}%)
-				<tr>
-					<th>Downstream het intact
-					<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }} ({{ loh_data.downstream_pct }}%)
+				<tr {% if left_loh %}class=val-bad{% endif %}>
+					<th>Left of cut site
+					<td>{{ left_intact }} of {{ left_total }} ({{ left_pct | round | int if left_pct is not none else 'N/A' }}%)
+				<tr {% if right_loh %}class=val-bad{% endif %}>
+					<th>Right of cut site
+					<td>{{ right_intact }} of {{ right_total }} ({{ right_pct | round | int if right_pct is not none else 'N/A' }}%)
 			</table>
+			<dl class="print-only tile-notes">
+				<dt>Heterozygous marker SNPs<dd>{{ tip_loh }}
+			</dl>
 			<a class=tile-link href=edit-validation.html#loh-check>More details &#x25B8;</a>
 		</div>
 		{% endif %}
@@ -103,28 +179,45 @@
 
 		{% if p53_report %}
 			{% set lof = p53_report.tp53_lof_data %}
+			{# Gene list follows LOF_ADDITIONAL_GENES rather than naming TP53/BCOR in prose,
+			   so adding a gene to the config does not leave this heading stale. #}
+			{% set lof_genes = ['TP53'] + (p53_report.additional_gene_lof_data | default([]) | map(attribute='symbol') | list) %}
+			{% set lof_genes_and = lof_genes[:-1] | join(', ') ~ (' and ' if lof_genes | length > 1 else '') ~ lof_genes[-1] %}
+			{% set lof_genes_or = lof_genes[:-1] | join(', ') ~ (' or ' if lof_genes | length > 1 else '') ~ lof_genes[-1] %}
 			<div class=tile>
-			<h3>Loss of Function (LoF) Analysis</h3>
+			<h3>Culture-acquired mutations: {{ lof_genes_and }}</h3>
+			<p>Mutations that impair {{ lof_genes_or }} function can give human pluripotent stem cells a growth advantage in culture.
 			<table class=info-table>
 				<tr>
-					<th>TP53 LoF variants for Review
+					<th>TP53{{ tt.tip(tip_lof) }}
 					{% if not lof.db_available %}
 					<td>Database unavailable
 					{% else %}
-					{% set lof_count = lof.flagged_variants | length %}
-					<td {% if lof_count > 0 %}class="val-bad"{% endif %}>{{ lof_count }}
+					{% set tp53_flagged = lof.flagged_variants %}
+					{% if tp53_flagged | length == 0 %}
+					<td class=result-good>&#x2713; no inactivating variant found
+					{% else %}
+					<td class=val-bad>&#x26A0; {{ tp53_flagged | length }} inactivating variant{{ 's' if tp53_flagged | length != 1 else '' }}: {% for v in tp53_flagged %}{{ v.tp53_prot | default('') }}{% if v.vaf %}, in {{ (v.vaf | float * 100) | round | int }}% of reads{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}
+					{% endif %}
 					{% endif %}
 				{% for gene_lof in p53_report.additional_gene_lof_data | default([]) %}
 				<tr>
-					<th>{{ gene_lof.symbol }} LoF variants for Review
+					<th>{{ gene_lof.symbol }}{{ tt.tip(tip_lof) }}
 					{% if not gene_lof.tsv_available %}
 					<td>Data unavailable
 					{% else %}
-					{% set g_count = gene_lof.flagged_variants | length %}
-					<td {% if g_count > 0 %}class="val-bad"{% endif %}>{{ g_count }}
+					{% set gene_flagged = gene_lof.flagged_variants %}
+					{% if gene_flagged | length == 0 %}
+					<td class=result-good>&#x2713; no inactivating variant found
+					{% else %}
+					<td class=val-bad>&#x26A0; {{ gene_flagged | length }} inactivating variant{{ 's' if gene_flagged | length != 1 else '' }}: {% for v in gene_flagged %}{{ v.HGVSp | default('') }}{% if v.sample %}, in {{ (v.sample | float * 100) | round | int }}% of reads{% endif %}{% if not loop.last %}; {% endif %}{% endfor %}
+					{% endif %}
 					{% endif %}
 				{% endfor %}
 			</table>
+			<dl class="print-only tile-notes">
+				<dt>Inactivating variants<dd>{{ tip_lof }}
+			</dl>
 			<a class=tile-link href=lof.html>More details &#x25B8;</a>
 		</div>
 		{% endif %}

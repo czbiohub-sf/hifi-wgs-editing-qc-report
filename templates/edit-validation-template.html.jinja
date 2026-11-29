@@ -186,7 +186,7 @@
 					<td>{{ integration_stats.informative_reads }}
 				<tr>
 					<th>Faithful Edit
-					<td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
+					<td class="{% if integration_stats.faithful_percentage >= integration_pass_threshold %}val-good{% elif integration_stats.faithful_percentage >= integration_caution_threshold %}val-caution{% endif %}">
 						{{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.informative_reads * 100) }}%)
 				<tr>
 					<th>No Edit

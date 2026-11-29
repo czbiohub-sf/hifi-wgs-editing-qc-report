@@ -24,17 +24,25 @@ import polars as pl
 
 from . import __version__
 from .config import (
+    EDIT_TYPE_LABELS,
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
     GRCH38_CHROM_SIZES,
+    INTEGRATION_CAUTION_THRESHOLD,
+    INTEGRATION_PASS_THRESHOLD,
+    LOH_INTACT_MIN_FRACTION,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
+    MIXED_OUTCOME_BALANCE_TOLERANCE,
     LOF_ADDITIONAL_GENES,
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
     P53_PATHWAY_GENES,
+    PARENT_MIN_DEPTH,
+    REFERENCE_GENOME,
     REPORT_GENERATORS,
+    SEX_LABELS,
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
@@ -164,6 +172,19 @@ class ReportGenerator:
         self._expected_edit_cache[expect_edit_file] = data
         return data
 
+    # Ensembl-style transcript symbols look like "ATG101-201": gene name, hyphen, three digits.
+    _TRANSCRIPT_SYMBOL_RE = re.compile(r"^(?P<gene>.+)-\d{3}$")
+
+    @classmethod
+    def _gene_from_target_symbol(cls, symbol: str) -> str:
+        """Gene name from an Ensembl-style transcript symbol ("ATG101-201" -> "ATG101").
+
+        Returns the symbol unchanged when it does not carry a transcript suffix, so a
+        gene whose own name ends in digits is never truncated.
+        """
+        match = cls._TRANSCRIPT_SYMBOL_RE.match(symbol or "")
+        return match.group("gene") if match else (symbol or "")
+
     def _get_edit_info(self, sample_data: dict[str, Any]) -> dict[str, Any]:
         """Extract edit info from expected edit file for a sample."""
         edit_info: dict[str, Any] = {
@@ -171,7 +192,9 @@ class ReportGenerator:
             "edit_id": "N/A",
             "edit_length": 0,
             "edit_type": "",
+            "edit_type_label": "",
             "target_symbol": "",
+            "target_gene": "",
             "target_chr": "",
             "target_start": "",
             "target_end": "",
@@ -186,8 +209,12 @@ class ReportGenerator:
                 edit_data = first_edit.get("edit", {})
                 edit_info["edit_length"] = len(edit_data.get("payload", ""))
                 edit_info["edit_type"] = edit_data.get("type", "")
+                edit_info["edit_type_label"] = EDIT_TYPE_LABELS.get(
+                    edit_info["edit_type"].upper(), edit_info["edit_type"].lower()
+                )
                 target = first_edit.get("target", {})
                 edit_info["target_symbol"] = target.get("symbol", "")
+                edit_info["target_gene"] = self._gene_from_target_symbol(edit_info["target_symbol"])
                 edit_info["target_chr"] = target.get("chr", "")
                 edit_info["target_start"] = target.get("start", "")
                 edit_info["target_end"] = target.get("end", "")
@@ -199,12 +226,25 @@ class ReportGenerator:
             sample_data["_edit_info"] = self._get_edit_info(sample_data)
         if "_generation_date" not in sample_data:
             sample_data["_generation_date"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        parent_warning = self._parent_warning_detail(sample_data)
         return {
             "sample": sample_data,
             "active_page": active_page,
             "edit_info": sample_data["_edit_info"],
             "generation_date": sample_data["_generation_date"],
-            "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "show_parent_warning": parent_warning["show"],
+            "parent_warning": parent_warning,
+            "report_version": self.version,
+            "reference_genome": REFERENCE_GENOME,
+            "sex_label": SEX_LABELS.get(str(sample_data.get("sex", "")).upper(), sample_data.get("sex") or "N/A"),
+            # Display thresholds. Each is the same value the report colours by, so the text
+            # a reader sees cannot drift from the rule that was actually applied.
+            "min_depth": THRESHOLDS["mean_depth"]["good"],
+            "parent_min_depth": PARENT_MIN_DEPTH,
+            "integration_pass_threshold": INTEGRATION_PASS_THRESHOLD,
+            "integration_caution_threshold": INTEGRATION_CAUTION_THRESHOLD,
+            "loh_intact_min_pct": LOH_INTACT_MIN_FRACTION * 100,
+            "mixed_outcome_tolerance": MIXED_OUTCOME_BALANCE_TOLERANCE,
         }
 
     def _get_quality_class(self, value: float, metric: str) -> str:
@@ -1101,18 +1141,23 @@ class ReportGenerator:
                 return idx
         return None
 
-    def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
-        """Determine if parent quality warning should be shown.
+    def _parent_warning_detail(self, sample_data: dict[str, Any]) -> dict[str, Any]:
+        """Why (and whether) the no-usable-parent warning applies.
 
-        Warning is shown when:
-        - No parent sample is specified, OR
-        - Parent sample has mean depth < 20x
+        The two cases read very differently to a biologist, so the template needs to tell
+        them apart rather than print one combined sentence:
+          reason "no_parent"  - no parent sample was supplied at all
+          reason "low_depth"  - a parent exists but is too shallow to filter against
         """
+        detail: dict[str, Any] = {"show": False, "reason": None, "parent_id": None, "parent_depth": None}
         parent_sample_id = self._find_parent_sample_id(sample_data)
 
         # No parent specified
         if not parent_sample_id:
-            return True
+            detail.update(show=True, reason="no_parent")
+            return detail
+
+        detail["parent_id"] = parent_sample_id
 
         # Find parent sample index and check depth
         for idx, sample in enumerate(self.samples):
@@ -1121,13 +1166,23 @@ class ReportGenerator:
                 if parent_depth:
                     try:
                         depth_value = float(parent_depth)
-                        if depth_value < 20.0:
-                            return True
+                        detail["parent_depth"] = depth_value
+                        if depth_value < PARENT_MIN_DEPTH:
+                            detail.update(show=True, reason="low_depth")
                     except (ValueError, TypeError):
-                        return True
+                        detail.update(show=True, reason="low_depth")
                 break
 
-        return False
+        return detail
+
+    def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
+        """Determine if parent quality warning should be shown.
+
+        Warning is shown when:
+        - No parent sample is specified, OR
+        - Parent sample has mean depth < PARENT_MIN_DEPTH
+        """
+        return self._parent_warning_detail(sample_data)["show"]
 
     def _get_parent_cnv_bedgraph(self, sample_data: dict[str, Any]) -> Optional[str]:
         """Get parent CNV bedgraph file path using parent sample matching."""
@@ -1821,12 +1876,31 @@ class ReportGenerator:
         up_intact, up_total = parse_ratio(fields.get("upstream_het_intact_ratio"))
         dn_intact, dn_total = parse_ratio(fields.get("downstream_het_intact_ratio"))
 
+        def region_span(region: Optional[str]) -> Optional[int]:
+            """Width in bp of a 'chrom:start-end' region string, or None."""
+            try:
+                _, coords = str(region).split(":", 1)
+                start, end = coords.replace(",", "").split("-", 1)
+                return int(end) - int(start)
+            except (ValueError, AttributeError):
+                return None
+
+        # The counting window is set by the pipeline (check_loh window_size, default 200 kb),
+        # so read it back from the region strings rather than hard-coding it in the templates.
+        spans = [s for s in (region_span(fields.get("upstream_region")), region_span(fields.get("downstream_region"))) if s]
+        window_bp = max(spans) if spans else None
+
         # pct values are 0-1 floats in the new format; multiply to get display %
         def pct_display(v):
             f = safe_float(v)
             return round(f * 100, 1) if f is not None else None
 
         return {
+            # Overwritten with the real guide strand by generate_edit_validation_report.
+            # Upstream/downstream follow the guide strand, so the summary tile needs it to
+            # label the two windows "left of cut site" / "right of cut site".
+            "cut_strand": "+",
+            "window_bp": window_bp,
             "upstream_region": fields.get("upstream_region", "N/A"),
             "downstream_region": fields.get("downstream_region", "N/A"),
             "upstream_het_total": up_total or safe_int(fields.get("upstream_parent_het_total")),
@@ -2975,6 +3049,9 @@ class ReportGenerator:
                 "sites_checked": context.get("off_target_sites_checked", 0),
                 "total_variants": context.get("off_target_hits", 0),
                 "concerning_count": context.get("concerning_off_target_hits", 0),
+                # Carried to the summary tile so it states the same verdict as this page
+                # rather than leaving the reader to interpret the raw counts.
+                "activity_suggested": context.get("off_target_activity", False),
             }
         else:
             context = self._base_context(sample_data, "edit-validation")
@@ -3007,6 +3084,7 @@ class ReportGenerator:
             edit_chrom = first_edit_target.get("chr")
             edit_cut_pos = first_edit_target.get("start")
             edit_cut_strand = self._safe_get_output("humanwgs_family.predicted_cut_strand", sample_idx) or "+"
+            loh_data["cut_strand"] = edit_cut_strand
             if loh_bedgraph and file_exists(loh_bedgraph) and edit_chrom:
                 rainfall_rel = self._generate_loh_rainfall_plot(
                     loh_bedgraph, edit_chrom, edit_cut_pos, sample_report_dir,

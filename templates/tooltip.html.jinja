@@ -1,0 +1,15 @@
+{# Tooltip helper.
+
+   tip(text) renders the on-screen ⓘ button and its tooltip.
+
+   Tooltips are display:none in print (see @media print in base-styles.html.jinja), so a
+   definition that lives only in a tooltip is absent from the PDF export. Any page that
+   uses tip() must therefore repeat the same definitions in a print-only block:
+
+     <dl class="print-only tile-notes">
+       <dt>Term<dd>{{ the same text }}
+
+   Keep the text in a {% set %} variable and pass it to both, so the two cannot drift. #}
+{% macro tip(text) -%}
+<button class=tipbtn>&#x24D8;</button><span role=tooltip>{{ text }}</span>
+{%- endmacro %}
