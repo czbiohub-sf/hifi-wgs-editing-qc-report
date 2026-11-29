@@ -35,7 +35,9 @@ from .config import (
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
     MIXED_OUTCOME_BALANCE_TOLERANCE,
+    KNOCK_KNOCK_OUTCOME_LABELS,
     LOF_ADDITIONAL_GENES,
+    MSA_CATEGORY_LABELS,
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
     P53_PATHWAY_GENES,
@@ -57,6 +59,22 @@ from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
+
+
+def _thousands(value: Any) -> str:
+    """Format a count with thousands separators; pass non-numeric values through unchanged."""
+    try:
+        return f"{int(value):,}"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _round1(value: Any) -> str:
+    """Format a number to one decimal place; pass non-numeric values through unchanged."""
+    try:
+        return f"{float(value):.1f}"
+    except (TypeError, ValueError):
+        return str(value)
 
 
 class ReportGenerator:
@@ -1748,7 +1766,7 @@ class ReportGenerator:
                 annotation_clip=False,
             )
 
-        ax.set_xlabel("Read length change from unedited (bp)", fontsize=7)
+        ax.set_xlabel("Read length change compared with the unedited sequence (bp)", fontsize=7)
         ax.set_ylabel("% of reads", fontsize=7)
         ax.tick_params(labelsize=6)
         ax.legend(fontsize=5, loc="upper right", framealpha=0.7, borderpad=0.4,
@@ -1826,7 +1844,8 @@ class ReportGenerator:
             if rel_png or rel_html:
                 outcomes.append({
                     "category": cat_dir.name,
-                    "name": display_name,
+                    # Plain-language tab label; unmapped categories keep the pipeline's own name.
+                    "name": KNOCK_KNOCK_OUTCOME_LABELS.get(display_name, display_name),
                     "png_path": rel_png,
                     "html_path": rel_html,
                 })
@@ -2026,16 +2045,16 @@ class ReportGenerator:
             if cut_pos is not None:
                 ax.axvline(cut_pos / 1e6, color="#C0392B", linewidth=1.2, linestyle="-", zorder=3)
                 legend_handles.append(
-                    mlines.Line2D([], [], color="#C0392B", linewidth=1.2, label="Cut site")
+                    mlines.Line2D([], [], color="#C0392B", linewidth=1.2, label="Edit (cut) site")
                 )
             if low_depth_spans:
                 legend_handles.append(
-                    mpatches.Patch(facecolor="#DDDDDD", edgecolor="none", label="Low depth (>100kb)")
+                    mpatches.Patch(facecolor="#DDDDDD", edgecolor="none", label="Low coverage")
                 )
 
             x_min_mb, x_max_mb = min(positions_mb), max(positions_mb)
             ax.set_xlabel(f"{chrom} position (Mbp)")
-            ax.set_ylabel("% het intact")
+            ax.set_ylabel("% still heterozygous")
             ax.set_ylim(0, 115)
             ax.set_xlim(x_min_mb, x_max_mb)
 
@@ -2047,7 +2066,10 @@ class ReportGenerator:
 
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("% of intact parent-heterozygous SNV\n(100kbp bins across chromosome)", fontsize=14)
+            ax.set_title(
+                f"Percentage of parent-heterozygous SNV still heterozygous along {chrom}\n(100-kb windows)",
+                fontsize=14,
+            )
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
@@ -2104,6 +2126,10 @@ class ReportGenerator:
             else:
                 x_lo = max(1, cut_pos - window_bp)
                 x_hi = cut_pos + window_bp
+
+            # Half the plotted span is the per-side counting window; stated in the title so the
+            # label follows the pipeline's window_size rather than a hard-coded number.
+            window_kb = max(1, round((x_hi - x_lo) / 2 / 1000))
 
             region = f"{chrom}:{x_lo}-{x_hi}"
             vcf_arg = joint_vcf
@@ -2179,33 +2205,44 @@ class ReportGenerator:
 
             ax.axvline(cut_pos, color="#C62828", linewidth=1.0, linestyle="--", zorder=5)
             ax.axhline(0.5, color="#888888", linewidth=0.6, linestyle=":", zorder=1)
+            ax.text(x_hi, 0.5, " 0.5 = both copies present", va="center", ha="left",
+                    fontsize=6, color="#888888", clip_on=False)
 
             sc = ax.scatter(pos_arr, vaf_arr, c=depth_arr, cmap=depth_cmap, norm=depth_norm,
                             s=6, linewidths=0, zorder=3)
             cbar = fig.colorbar(sc, ax=ax, orientation="vertical", pad=0.02, shrink=0.85)
-            cbar.set_label("Depth", fontsize=7)
+            cbar.set_label("Read depth", fontsize=7)
             cbar.ax.tick_params(labelsize=6)
 
             ax.set_xlim(x_lo, x_hi)
             ax.set_ylim(-0.02, 1.02)
-            ax.set_ylabel("VAF", fontsize=8)
+            ax.set_ylabel("Variant allele frequency (VAF,\nfraction of reads with the non-reference base)", fontsize=7)
             ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
             plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
             ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
-            ax.set_title("VAF of parent-heterozygous SNVs\n(±100kbp local neighborhood)", fontsize=11, pad=3)
+            ax.set_title(f"Variant allele frequency of parent-heterozygous SNV near the cut site\n({window_kb} kb each side)",
+                         fontsize=11, pad=3)
 
             _lk = [("upstream_het_intact", "?"), ("upstream_het_total", "?"), ("upstream_pct", ""),
                    ("downstream_het_intact", "?"), ("downstream_het_total", "?"), ("downstream_pct", "")]
             up_n, up_tot, up_pct, dn_n, dn_tot, dn_pct = (loh_data.get(k, d) for k, d in _lk)
+            # Upstream/downstream follow the guide strand; readers expect left/right on a plot.
+            def _side_label(side: str, n, tot, pct) -> str:
+                try:
+                    flagged = float(pct) < LOH_INTACT_MIN_FRACTION * 100
+                except (TypeError, ValueError):
+                    flagged = False
+                return f"{side} of cut: {n} of {tot} retained" + (": possible LOH" if flagged else "")
+
             if cut_strand == "+":
-                left_label  = f"← upstream  {up_n}/{up_tot} ({up_pct}%)"
-                right_label = f"downstream →  {dn_n}/{dn_tot} ({dn_pct}%)"
+                left_label = _side_label("left", up_n, up_tot, up_pct)
+                right_label = _side_label("right", dn_n, dn_tot, dn_pct)
             else:
-                left_label  = f"← downstream  {dn_n}/{dn_tot} ({dn_pct}%)"
-                right_label = f"upstream →  {up_n}/{up_tot} ({up_pct}%)"
+                left_label = _side_label("left", dn_n, dn_tot, dn_pct)
+                right_label = _side_label("right", up_n, up_tot, up_pct)
             label_x_off = (x_hi - x_lo) * 0.02
             ax.text(cut_pos - label_x_off, 0.02, left_label,
                     transform=ax.get_xaxis_transform(),
@@ -2315,16 +2352,29 @@ class ReportGenerator:
         context = self._base_context(sample_data, "read-qc")
         context.update({
             "page_title": "Read QC Report",
+            # Tooltips quote the thresholds that actually drive the highlighting (THRESHOLDS)
+            # rather than a separate "optimal range", which used to disagree with them.
             "extra_info_rows": [
-                {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
+                {"label": "Number of reads", "value": _thousands(sample_data.get("num_reads", "N/A"))},
                 {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
-                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range (PacBio HiFi): 9000\u201318000"},
-                {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
-                 "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
-                {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
-                 "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
-                {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
-                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 22+"},
+                 "class": sample_data.get("read_length_class", ""),
+                 "tooltip": ("Half of the reads are longer than this. Typical PacBio HiFi libraries: "
+                             "9,000\u201318,000 bp. Shorter reads still work; the value turns yellow below "
+                             f"{_thousands(THRESHOLDS['read_length']['good'])} bp.")},
+                {"label": "Mean read quality (Phred Q)", "value": _round1(sample_data.get("read_quality_mean", "N/A")),
+                 "class": sample_data.get("read_quality_class", ""),
+                 "tooltip": ("Average accuracy of a read on the Phred scale: Q20 = 99%, Q30 = 99.9%, "
+                             "Q40 = 99.99% of bases correct. HiFi reads are typically Q30 or better; "
+                             f"yellow below Q{THRESHOLDS['read_quality']['good']}.")},
+                {"label": "Reads placed on the human genome", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
+                 "class": sample_data.get("mapped_percent_class", ""),
+                 "tooltip": (f"Share of reads that align to the {REFERENCE_GENOME} reference. Expect 99% or more; "
+                             "a lower value points to contamination or a poor library. Yellow below "
+                             f"{THRESHOLDS['mapped_percent']['good']}%.")},
+                {"label": "Coverage (mean depth)", "value": f"{_round1(sample_data.get('mean_depth', 'N/A'))}\u00d7",
+                 "class": sample_data.get("mean_depth_class", ""),
+                 "tooltip": ("Average number of reads covering each base, yellow below "
+                             f"{THRESHOLDS['mean_depth']['good']}\u00d7, red below {THRESHOLDS['mean_depth']['caution']}\u00d7.")},
             ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
@@ -2647,22 +2697,26 @@ class ReportGenerator:
             return default_summary
 
     @staticmethod
-    def _expand_msa_seq_name(name: str) -> str:
+    def _expand_msa_seq_name(name: str, child_prefix: Optional[str] = None) -> str:
         """Expand abbreviated MAFFT/CLUSTAL sequence names to human-readable form.
 
         Pipeline encodes names as {prefix}_{cat_short}{groupnum}{hap}{singleton}x{nreads}.
-        e.g. czML1152_h1Ax10 → czML1152_HDR 1A (10)
-             czML1175_w2x32  → czML1175_WT 2 (32)
-             czML1152_h3sx24 → czML1152_HDR 3s (24)
+        e.g. czML1152_h1Ax10 → Edited line · correct insertion · copy A (10 reads)
+             czML1175_w2x32  → Parental · unedited · copy 2 (32 reads)
+
+        child_prefix names the edited sample, so each row can say whether it is the edited
+        line or the parental one instead of repeating the raw sample prefix.
         """
-        cat_map = {"h": "HDR", "w": "WT", "m": "mis", "p": "partial"}
         m = re.match(r"^(.+)_(h|w|m|p)(\d+)([A-Za-z]*)(s?)x(\d+)$", name)
         if not m:
             return name
         prefix, cat_short, groupnum, hap, singleton, nreads = m.groups()
-        cat = cat_map.get(cat_short, cat_short)
-        suffix = hap + singleton
-        return f"{prefix}_{cat} {groupnum}{suffix} ({nreads})"
+        cat = MSA_CATEGORY_LABELS.get(cat_short, cat_short)
+        # The haplotype letter identifies the allele; fall back to the group number when absent.
+        copy_label = hap or groupnum
+        who = "Edited line" if child_prefix and prefix.startswith(child_prefix) else "Parental"
+        singleton_note = " · single read group" if singleton else ""
+        return f"{who} · {cat} · copy {copy_label}{singleton_note} ({nreads} reads)"
 
     def _render_msa_html(
         self,
@@ -2723,9 +2777,9 @@ class ReportGenerator:
         display_names: list[str] = []
         for name in raw_names:
             if name == "HDR_expected":
-                display_names.append("expected outcome")
+                display_names.append("Designed sequence")
             else:
-                expanded = self._expand_msa_seq_name(name)
+                expanded = self._expand_msa_seq_name(name, child_prefix=child_prefix)
                 if name_counts[name] > 1:
                     seen[name] = seen.get(name, 0) + 1
                     display_names.append(f"{expanded} [{seen[name]}]")

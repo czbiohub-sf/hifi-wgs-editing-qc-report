@@ -11,9 +11,11 @@
 	{% set tip_readqual = 'Accuracy of a read on the Phred scale: Q20 = 99%, Q30 = 99.9%, Q40 = 99.99% of bases correct.' %}
 	{% set tip_colours = 'Green: at least ' ~ integration_pass_threshold ~ '% of reads show the correct insertion. Yellow: ' ~ integration_caution_threshold ~ '–' ~ integration_pass_threshold ~ '%. Red: under ' ~ integration_caution_threshold ~ '%. Any incorrect-insertion reads are shown in red.' %}
 	{% set tip_inconclusive = 'These reads end inside the edit region, so they cannot show whether the insertion is complete. They are left out of the percentages above.' %}
-	{% set tip_ot_sites = 'Sites in the genome whose sequence resembles the guide RNA target (predicted with GuideScan2), where Cas9 could cut by mistake.' %}
-	{% set tip_ot_new = 'Variants absent from the parental line that lie where Cas9 would cut at a predicted off-target site: small variants (under 50 bp) within 20 bp of the cut position, or structural variants (50 bp or more) with an end within 100 bp of it.' %}
-	{% set tip_ot_review = 'The subset that is also on the review list of the Variants page: rare and predicted to change a protein, or, for structural variants, an AnnotSV score of 0.30 or more. A variant can be a real off-target edit without being in this subset.' %}
+	{# Off-target definitions come from tooltip.html.jinja so this tile and the
+	   edit-validation page always state them identically. #}
+	{% set tip_ot_sites = tt.OT_SITES %}
+	{% set tip_ot_new = tt.OT_NEW %}
+	{% set tip_ot_review = tt.OT_REVIEW %}
 	{% set tip_loh = 'Marker SNPs are positions where the parental line carries two different bases. If the edited line still shows both, both chromosome copies are present. Fewer than ' ~ loh_intact_min_pct | round | int ~ '% retained is flagged as possible LOH.' %}
 	{% set tip_lof = 'Counts variants in this gene that are recorded as non-functional in a reference database or predicted to be damaging. “To review” means: look at the reads in the genome browser before relying on the call.' %}
 	{% include 'header-info.html.jinja' %}

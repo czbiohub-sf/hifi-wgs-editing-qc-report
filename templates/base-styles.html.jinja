@@ -273,6 +273,16 @@
 	dl.tile-notes dt { font-weight: 600; margin-top: 3px; }
 	dl.tile-notes dd { margin: 0 0 0 10px; }
 
+	/* Rows that are a breakdown of the row above them (e.g. the read-level outcome
+	   counts under the total of reads spanning the edit site). */
+	table.info-table th.subrow {
+		padding-left: 18px;
+		font-weight: normal;
+		color: #555;
+	}
+	table.info-table tr.toplevel-row th,
+	table.info-table tr.toplevel-row td { border-top: 1px solid #ccc; }
+
 	/* Gene Section (P53 page) */
 	.gene-section { margin-bottom: 20px; }
 	.gene-section h3 { margin-bottom: 5px; }

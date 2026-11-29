@@ -55,6 +55,21 @@ SEX_LABELS = {
     "FEMALE": "Female (XX)",
 }
 
+# Display names for knock-knock outcome categories. The raw names come from the <title> of each
+# diagrams.html in the pipeline tarball; anything not listed here is shown unchanged.
+KNOCK_KNOCK_OUTCOME_LABELS = {
+    "HDR": "Correct insertion (HDR)",
+    "incomplete HDR": "Incorrect insertion (incomplete HDR)",
+}
+
+# Display names for the consensus-alignment row categories (see _expand_msa_seq_name).
+MSA_CATEGORY_LABELS = {
+    "h": "correct insertion",
+    "w": "unedited",
+    "m": "incorrect insertion",
+    "p": "partial",
+}
+
 MAX_SMALL_VARIANTS = 1000000  # Maximum small variants to parse
 MAX_STRUCTURAL_VARIANTS = 1000  # Maximum structural variants to parse
 

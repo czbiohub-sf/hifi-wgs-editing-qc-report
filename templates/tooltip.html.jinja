@@ -1,4 +1,4 @@
-{# Tooltip helper.
+{# Tooltip helper and the definitions that are shared between pages.
 
    tip(text) renders the on-screen ⓘ button and its tooltip.
 
@@ -9,7 +9,26 @@
      <dl class="print-only tile-notes">
        <dt>Term<dd>{{ the same text }}
 
-   Keep the text in a {% set %} variable and pass it to both, so the two cannot drift. #}
+   The {% set %} values below are exported, so a definition used on more than one page is
+   written once here and imported (`{% import 'tooltip.html.jinja' as tt %}`) rather than
+   copied, which is how the summary and edit-validation wording used to drift apart. #}
 {% macro tip(text) -%}
 <button class=tipbtn>&#x24D8;</button><span role=tooltip>{{ text }}</span>
 {%- endmacro %}
+
+{# Genotype legend: a macro rather than a string so the &#10; line breaks stay raw markup. #}
+{% macro genotype_legend() -%}
+<button class=tipbtn>&#x24D8;</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)&#10;1/1 or 1|1 = homozygous variant&#10;0/1 or 0|1 = heterozygous variant.
+{%- endmacro %}
+{% set GENOTYPE_LEGEND_TEXT = 'Genotype legend. 0 = reference (non-variant) allele; 1 = alternate (variant) allele; . = missing or undetermined allele call; / = unphased genotype (haplotype membership unknown, e.g. 0/1); | = phased genotype (haplotype membership specified, e.g. 1|0). 1/1 or 1|1 = homozygous variant; 0/1 or 0|1 = heterozygous variant.' %}
+
+{# Off-target definitions, shared by the summary tile and the edit-validation page. #}
+{% set OT_SITES = 'Sites in the genome whose sequence resembles the guide RNA target (predicted with GuideScan2), where Cas9 could cut by mistake.' %}
+{% set OT_NEW = 'Variants absent from the parental line that lie where Cas9 would cut at a predicted off-target site: small variants (under 50 bp) within 20 bp of the cut position, or structural variants (50 bp or more) with an end within 100 bp of it.' %}
+{% set OT_REVIEW = 'The subset that is also on the review list of the Variants page: rare and predicted to change a protein, or, for structural variants, an AnnotSV score of 0.30 or more. A variant can be a real off-target edit without being in this subset.' %}
+{% set OT_SMALL_COUNT = 'Number of small variants (under 50 bp), absent from the parental line, within 20 bp of where Cas9 would cut at this site. 0 is the normal result.' %}
+{% set OT_SV_COUNT = 'Number of structural variants (SV, 50 bp or more), absent from the parental line, with an end within 100 bp of the predicted cut position.' %}
+{% set OT_DISTANCE = 'How far the variant, or its nearest end, lies from the position where Cas9 is predicted to cut. Edits made by Cas9 usually start within a few bp of the cut.' %}
+{% set DEPTH = 'Number of reads covering the position.' %}
+{% set VAF = 'Fraction of those reads carrying the variant. About 0.5 = one of two copies; about 1 = both; much lower = only some of the cells, or an artefact.' %}
+{% set OTHER_SAMPLES = 'How many other samples sequenced in the same batch carry the same variant. 0 = unique to this line, so more likely a real new event. 1 or more = shared, so more likely inherited background or a recurring artefact.' %}

@@ -10,7 +10,7 @@
 		{% if read_length_plot_path %}
 		<div class=tile>
 			<h3>Read Length Distribution</h3>
-			<p>(if multiple movies are combined in input, stacked distribution is shown)
+			<p>if multiple movies are combined in input, stacked distribution is shown. Each &ldquo;movie&rdquo; refers to data from one SMRT Cell
 			<img src="{{ read_length_plot_path }}" alt="Read Length Distribution"/>
 		</div>
 		{% endif %}
@@ -19,7 +19,8 @@
 		{% if read_quality_plot_path %}
 		<div class=tile>
 			<h3>Read Quality Distribution</h3>
-			<p>(if multiple movies are combined in input, stacked distribution is shown)
+			<p>if multiple movies are combined in input, stacked distribution is shown. Each &ldquo;movie&rdquo; refers to data from one SMRT Cell
+			<p>Accuracy of each read on the Phred scale (Q20 = 99%, Q30 = 99.9%, Q40 = 99.99%). The tall bar at the right-hand end holds reads at the maximum reported quality.
 			<img src="{{ read_quality_plot_path }}" alt="Read Quality Distribution"/>
 		</div>
 		{% endif %}
@@ -28,7 +29,8 @@
 	{# ── Positional Coverage ── #}
 	<div class=tile-grid>
 		<div class="tile tile-wide">
-			<h3>Positional Coverage</h3>
+			<h3>Coverage along the genome</h3>
+			<p>Each dot is the average depth in a 1-Mb window.
 			{% if depth_plot_path %}
 			<img src="{{ depth_plot_path }}" alt="Genome-wide read depth"/>
 			{% endif %}
