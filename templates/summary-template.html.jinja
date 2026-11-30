@@ -34,7 +34,7 @@
 					<td class="{{ sample.mean_depth_class | default('') }}">{{ "%.1f" | format(sample.mean_depth | float) }}&times; <span class=text-note>(needs &ge; {{ min_depth }}&times;)</span>
 				<tr>
 					<th>Median read length{{ tt.tip(tip_readlen) }}
-					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }} bp
+					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') | thousands }} bp
 				<tr>
 					<th>Mean read quality{{ tt.tip(tip_readqual) }}
 					<td class="{{ sample.read_quality_class | default('') }}">Q{{ "%.1f" | format(sample.read_quality_mean | float) }}

@@ -57,13 +57,13 @@
 	<table>
 		<tr>
 			<th>ZMWs P1
-			<td>{{ sample.ccs_stats.zmw_input | default('N/A') }}
+			<td>{{ sample.ccs_stats.zmw_input | default('N/A') | thousands }}
 		<tr>
 			<th>Passed CCS Filters
-			<td>{{ sample.ccs_stats.zmw_passed | default('N/A') }}
+			<td>{{ sample.ccs_stats.zmw_passed | default('N/A') | thousands }}
 		<tr>
 			<th>Failed CCS Filters
-			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') }}
+			<td>{{ sample.ccs_stats.zmw_failed | default('N/A') | thousands }}
 		<tr>
 			<th>Yield Percentage<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 95+%
 			<td class="{{ sample.ccs_stats.yield_class | default('') }}">{{ sample.ccs_stats.yield_percent | default('N/A') }}%
@@ -72,7 +72,7 @@
 			<td class="{{ sample.ccs_stats.passes_class | default('') }}">{{ sample.ccs_stats.mean_hifi_passes | default('N/A') | round(1) }}
 		<tr>
 			<th>Q20+ Mean Length<button class=tipbtn>&#x24D8;</button><p role=tooltip>optimal range (PacBio HiFi): 10000+ bp
-			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') }} bp
+			<td class="{{ sample.ccs_stats.length_class | default('') }}">{{ sample.ccs_stats.mean_hifi_read_length | default('N/A') | thousands }} bp
 	</table>
 	{% endif %}
 	{% include 'igv_integration.html.jinja' %}

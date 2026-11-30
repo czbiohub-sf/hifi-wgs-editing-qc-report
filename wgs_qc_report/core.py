@@ -124,6 +124,9 @@ class ReportGenerator:
         template_dir = Path(__file__).parent.parent / "templates"
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir),
             autoescape=True, trim_blocks=True, lstrip_blocks=True)
+        # Read lengths, coordinates and region sizes run to seven digits; group them so they can
+        # be read at a glance. Non-numeric values ("N/A", "") pass through unchanged.
+        self.jinja_env.filters["thousands"] = _thousands
 
     def _load_json(self, filename: str) -> dict:
         """Load and parse JSON file."""
@@ -2363,7 +2366,7 @@ class ReportGenerator:
             # rather than a separate "optimal range", which used to disagree with them.
             "extra_info_rows": [
                 {"label": "Number of reads", "value": _thousands(sample_data.get("num_reads", "N/A"))},
-                {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
+                {"label": "Median Read Length (bp)", "value": _thousands(sample_data.get("read_length_median", "N/A")),
                  "class": sample_data.get("read_length_class", ""),
                  "tooltip": ("Half of the reads are longer than this. Typical PacBio HiFi libraries: "
                              "9,000\u201318,000 bp. Shorter reads still work; the value turns yellow below "
@@ -2457,7 +2460,7 @@ class ReportGenerator:
         _snv_tooltip = (
             "New, rare, protein-changing small variants. To be listed a variant must be (1) absent from the "
             "parental line, (2) a confident call seen in more than 10% of reads, (3) rare in the population "
-            "(under 0.1% in gnomAD) and (4) predicted to change a protein and not predicted harmless. "
+            "(under 0.1% in gnomAD) and (4) predicted to change a protein and not predicted harmless.\n"
             "Exact filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; "
             "parent-filtered (truvari); GQ≥20; VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; "
             "SIFT tolerated / PolyPhen benign excluded"
@@ -2465,7 +2468,7 @@ class ReportGenerator:
         _sv_tooltip = (
             "New insertions, deletions, duplications, inversions or rearrangements of 50 bp or more with an "
             "AnnotSV score of 0.30 or higher, meaning they overlap genes or regulatory elements in a way that "
-            "could matter. Exact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; "
+            "could matter.\nExact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; "
             "parent-filtered (truvari); GQ≥20; AnnotSV score≥0.30"
         )
 

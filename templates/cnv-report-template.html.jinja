@@ -74,7 +74,7 @@
 			<th>Genes<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-coding genes overlapping this CNV from Sawfish/AnnotSV BCSQ annotation
 			<th>% of Chr<button class=tipbtn>&#x24D8;</button><p role=tooltip>Percentage of chromosome length affected by this CNV call
 			{% if parent_sample_id %}
-			<th>Parent CN<button class=tipbtn>&#x24D8;</button><p role=tooltip>Copy number of the parental line&rsquo;s most overlapping CNV, if it has one that shows the same change (both gains or both losses). Blank = the parental line has 2 copies here.
+			<th>Parent CN<button class=tipbtn>&#x24D8;</button><p role=tooltip>Copy number of the parental line&rsquo;s most overlapping CNV, if it has one, and show the same change (both gains or both losses). Blank = the parental line has 2 copies here.
 			{% endif %}
 		<tbody>
 		{% for call in cnv_calls %}

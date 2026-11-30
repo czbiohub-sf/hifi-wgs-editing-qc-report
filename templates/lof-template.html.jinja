@@ -64,8 +64,8 @@
 	{% set lof_tip_13 = 'Grades how unlike the new amino acid is at a conserved position, from C0 (probably harmless) to C65 (most likely damaging). LoF if AGVGDClass ∉ {C0, NA} (Tavtigian et al. 2006).' %}
 	{% set lof_tip_14 = 'Probability (0 to 1) that the variant disrupts mRNA splicing. LoF if max SpliceAI DS score ≥ 0.5 (Jaganathan et al. 2019).' %}
 	{% set lof_tip_15 = 'Does the variant cut the protein short (frameshift, premature stop or splice-site loss)? LoF if Effect ∈ {fs, splice, nonsense} or EffectGroup3 = 4.' %}
-	{% set small_tip = 'De novo small variants in this gene that are rare (under 0.1% in gnomAD) and predicted to change the protein. ‘none’ = no such variant was found. Exact filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; parent-filtered (truvari); GQ≥20; VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded.' %}
-	{% set sv_tip = 'New insertions, deletions or rearrangements of 50 bp or more that overlap this gene and score 0.30 or higher in AnnotSV. Exact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari); GQ≥20; AnnotSV score≥0.30.' %}
+	{% set small_tip = 'De novo small variants in this gene that are rare (under 0.1% in gnomAD) and predicted to change the protein. ‘none’ = no such variant was found.\nExact filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; parent-filtered (truvari); GQ≥20; VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded.' %}
+	{% set sv_tip = 'New insertions, deletions or rearrangements of 50 bp or more that overlap this gene and score 0.30 or higher in AnnotSV.\nExact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari); GQ≥20; AnnotSV score≥0.30.' %}
 	{% set cnv_tip = 'Sawfish copy number calls (assuming diploid baseline). One copy of chrX or chrY in a male line is the expected state, not a finding.' %}
 	{% include 'header-info.html.jinja' %}
 
@@ -300,9 +300,9 @@
 							{% for c in gene.cnv_overlaps %}
 							<tr>
 								<td>{{ c.chrom }}
-								<td>{{ c.start }}
-								<td>{{ c.end }}
-								<td>{{ c.size }}
+								<td>{{ c.start | thousands }}
+								<td>{{ c.end | thousands }}
+								<td>{{ c.size | thousands }}
 								<td>{{ c.copy_number }}
 							{% endfor %}
 						</table>
@@ -554,9 +554,9 @@
 							{% for c in gene.cnv_overlaps %}
 							<tr>
 								<td>{{ c.chrom }}
-								<td>{{ c.start }}
-								<td>{{ c.end }}
-								<td>{{ c.size }}
+								<td>{{ c.start | thousands }}
+								<td>{{ c.end | thousands }}
+								<td>{{ c.size | thousands }}
 								<td>{{ c.copy_number }}
 							{% endfor %}
 						</table>

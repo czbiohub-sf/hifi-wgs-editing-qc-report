@@ -168,9 +168,9 @@
 						</button>
 					{% endif %}
 					<td>{{ variant.chrom }}
-					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos }}</a>
+					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos | thousands }}</a>
 					<td class=change-col>{{ change(variant.ref, variant.alt) }}
-					<td>{{ variant.length }}
+					<td>{{ variant.length | thousands }}
 					{% if edit_info and edit_info.edit_length %}
 					{% set size_diff = (variant.length | int) - edit_info.edit_length %}
 					<td>{% if size_diff | abs < 5 %}&#x2713; designed size{% else %}&#x2717; {{ size_diff | abs }} bp {{ 'longer' if size_diff > 0 else 'shorter' }} than designed{% endif %}
@@ -438,8 +438,8 @@
 				  site.start|int - 1000 }}, {{ site.end|int + 1000 }}, 'Predicted Off-Target Binding Site: {{ site.chrom }}:{{ site.start }}-{{ site.end }}')">&#x1F441;&#xFE0E;</button>
 			  {% endif %}
 			  <td>{{ site.chrom }}
-			  <td>{{ site.start }}
-			  <td>{{ site.end }}
+			  <td>{{ site.start | thousands }}
+			  <td>{{ site.end | thousands }}
 			  <td class="{% if site.small_variant_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.small_variant_count }}
 			  <td class="{% if site.sv_count > 0 %}val-bad{% else %}val-good{% endif %}">{{ site.sv_count }}
 		  {% endfor %}
@@ -476,9 +476,9 @@
 				  </button>
 			  {% endif %}
 			  <td>{{ variant.chrom }}
-			  <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos }}</a>
+			  <td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos | thousands }}</a>
 			  <td class=change-col>{{ change(variant.ref, variant.alt) }}
-			  <td>{{ variant.length }}
+			  <td>{{ variant.length | thousands }}
 			  <td>{{ variant.type }}
 			  <td>{{ variant.genotype }}
 			  <td>{{ variant.depth }}
