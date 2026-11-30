@@ -43,9 +43,31 @@
 			font-weight: bold;
 		}
 	</style>
+	{% import 'tooltip.html.jinja' as tt %}
+	{% set exp_met_tip = 'Number of experimental data-supported criteria met (of ' ~ tp53_exp_criteria_total ~ ')' %}
+	{% set comp_met_tip = 'Number of computational prediction criteria met (of ' ~ tp53_comp_criteria_total ~ ')' %}
+	{% set tp53_rule_tip = 'A TP53 variant is flagged when the NCI TP53 Database (formerly IARC), release R21, records it as functionally impaired in a laboratory assay (experimental evidence), or when prediction tools score it as damaging (computational evidence). Known harmless polymorphisms are ignored.' %}
+	{% set lof_tip_1 = 'DNA change: reference base > base found in this line.' %}
+	{% set lof_tip_2 = 'Amino-acid change: p.R248Q = arginine 248 replaced by glutamine. The link opens the variant in COSMIC.' %}
+	{% set lof_tip_3 = 'Type of change: missense (one amino acid replaced), nonsense (premature stop), fs (frameshift), splice.' %}
+	{% set lof_tip_4 = 'Fraction of reads carrying the variant. 0.5 = every cell, on one of its two copies. 0.2 = a minority of cells: about 40% of them if each carries it on one copy.' %}
+	{% set lof_tip_5 = 'Can this p53 variant still switch on its target genes? Measured in yeast on 8 p53-responsive promoters (Kato 2003). LoF if Transactivation classification = non-functional (median of the 8 promoter-specific activities is ≤ 20%).' %}
+	{% set lof_tip_6 = 'Does the variant inactivate p53, and does it also block the normal protein made from the other gene copy (dominant-negative effect)? From a screen of all TP53 variants in human cells (Giacomelli 2018). LoF if DNE_LOFclass ∈ {DNE_LOF, notDNE_LOF} or DNEclass = Yes.' %}
+	{% set lof_tip_7 = 'Functional class from a growth screen of p53 DNA-binding-domain variants in human cells (Kotler 2018). LoF if Structure/function class = non-functional.' %}
+	{% set lof_tip_8 = 'Activity as a percentage of normal p53 in three assay panels: N1 = yeast reporters, N2 = reporters in Saos-2 cells, N3 = apoptosis in Saos-2 cells. LoF if mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay activity ≤ 20% WT.' %}
+	{% set lof_tip_9 = 'Predicts from evolutionary conservation whether the amino-acid change is tolerated. LoF if SIFTClass = Damaging (Ng & Henikoff 2003).' %}
+	{% set lof_tip_10 = 'Predicts damage from protein structure and conservation: D = probably damaging, P = possibly damaging, B = benign. LoF if Polyphen2 ∈ {D, P} (Adzhubei et al. 2010).' %}
+	{% set lof_tip_11 = 'Combined score from several prediction tools. LoF if BayesDel ≥ 0.16 (Feng 2017).' %}
+	{% set lof_tip_12 = 'Combined score (0 to 1) for rare missense variants. LoF if REVEL > 0.5 (Ioannidis et al. 2016).' %}
+	{% set lof_tip_13 = 'Grades how unlike the new amino acid is at a conserved position, from C0 (probably harmless) to C65 (most likely damaging). LoF if AGVGDClass ∉ {C0, NA} (Tavtigian et al. 2006).' %}
+	{% set lof_tip_14 = 'Probability (0 to 1) that the variant disrupts mRNA splicing. LoF if max SpliceAI DS score ≥ 0.5 (Jaganathan et al. 2019).' %}
+	{% set lof_tip_15 = 'Does the variant cut the protein short (frameshift, premature stop or splice-site loss)? LoF if Effect ∈ {fs, splice, nonsense} or EffectGroup3 = 4.' %}
+	{% set small_tip = 'De novo small variants in this gene that are rare (under 0.1% in gnomAD) and predicted to change the protein. ‘none’ = no such variant was found. Exact filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; parent-filtered (truvari); GQ≥20; VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded.' %}
+	{% set sv_tip = 'New insertions, deletions or rearrangements of 50 bp or more that overlap this gene and score 0.30 or higher in AnnotSV. Exact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari); GQ≥20; AnnotSV score≥0.30.' %}
+	{% set cnv_tip = 'Sawfish copy number calls (assuming diploid baseline). One copy of chrX or chrY in a male line is the expected state, not a finding.' %}
 	{% include 'header-info.html.jinja' %}
 
-	<h2 id=lof-analysis>Loss of Function Analysis</h2>
+	<p id=lof-analysis>Pluripotent stem cells in culture repeatedly acquire mutations that inactivate TP53 (p53) and, less often, BCOR. Cells carrying them outgrow the rest and can change how a line behaves. This page asks whether loss of function variant(s) are observed in TP53 and BCOR genes.
 
 	<ul class=tabs>
 
@@ -58,9 +80,10 @@
 				{# TP53 LoF check #}
 				<h3 id=tp53-lof>TP53 Loss of Function Check</h3>
 
-				<details open><summary>Show analysis criteria</summary>
+				<details><summary>How a variant is classified as loss of function (criteria and references)</summary>
+					<p>{{ tp53_rule_tip }}
 					<p>Variants in the TP53 locus are cross-referenced against the
-					<a href=https://tp53.cancer.gov target=_blank>IARC TP53 Database</a>
+					<a href=https://tp53.cancer.gov target=_blank>NCI TP53 Database (formerly IARC), release R21</a>
 					(MutationView r21). A variant is flagged if it meets <em>any</em> experimental
 					or computational LoF criterion.
 					<p><strong>Experimentally-validated</strong> criteria (any one met):
@@ -89,7 +112,7 @@
 				</div>
 				{% else %}
 					{% if tp53_lof.flagged_variants | length == 0 %}
-					<p class=result-good>&#x2713; No TP53 LoF variants detected.
+					<p class="verdict result-good">&#x2713; No TP53 variant classified as loss-of-function was found.
 					{% else %}
 					<p class=result-bad><strong>{{ tp53_lof.flagged_variants | length }} TP53 LoF variant(s) flagged for review.</strong>
 
@@ -99,14 +122,14 @@
 							{% if has_igv %}<th class=igv-view-col>View{% endif %}
 							<th>Chrom
 							<th>Pos
-							<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele
-							<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database
-							<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database
+							<th>Change{{ tt.tip(lof_tip_1) }}
+							<th>Protein{{ tt.tip(lof_tip_2) }}
+							<th>Effect{{ tt.tip(lof_tip_3) }}
 							<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
-							<th>Depth
-							<th>VAF
-							<th>Exp. met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of experimentally-validated criteria met (of 4)
-							<th>Comp. met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of computationally-predicted criteria met (of 7)
+							<th>Depth{{ tt.tip(tt.DEPTH) }}
+							<th>VAF{{ tt.tip(lof_tip_4) }}
+							<th>Exp. met{{ tt.tip(exp_met_tip) }}
+							<th>Comp. met{{ tt.tip(comp_met_tip) }}
 						{% for v in tp53_lof.flagged_variants %}
 						<tbody>
 						<tr>
@@ -121,19 +144,19 @@
 							<td>{{ v.genotype }}
 							<td>{{ v.depth }}
 							<td>{{ v.vaf }}
-							<td>{{ v.tp53_exp_criteria_count }}/4
-							<td>{{ v.tp53_comp_criteria_count }}/7
+							<td>{{ v.tp53_exp_criteria_count }}/{{ tp53_exp_criteria_total }}
+							<td>{{ v.tp53_comp_criteria_count }}/{{ tp53_comp_criteria_total }}
 						{% if v.tp53_exp_lof %}
 						<tr class=genedetails>
 							{% if has_igv %}<td class=cell-hide>{% endif %}
 							<td colspan=10>
 								<table class=criteria-subtable>
-									<caption>Experimentally-Validated Criteria</caption>
+									<caption>Experimental evidence <span class=text-note>(pink = criterion met, supports loss of function)</span></caption>
 									<thead><tr>
-										<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Transactivation classification = non-functional (median of the 8 promoter-specific activities is <= 20%) (Kato et al. 2003)
-										<th>DNE<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} or DNEclass = Yes (Giacomelli et al. 2018)
-										<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Structure/function class = non-functional (Kotler et al. 2018)
-										<th>TAssay<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay activity &le;20% WT
+										<th>TransactClass{{ tt.tip(lof_tip_5) }}
+										<th>DNE{{ tt.tip(lof_tip_6) }}
+										<th>SFClass{{ tt.tip(lof_tip_7) }}
+										<th>TAssay{{ tt.tip(lof_tip_8) }}
 									<tbody><tr>
 									{% for c in v.tp53_exp_criteria %}
 										<td class="{{ 'crit-pass' if c.passed }}">{{ c.value }}
@@ -145,15 +168,15 @@
 							{% if has_igv %}<td class=cell-hide>{% endif %}
 							<td colspan=10>
 								<table class=criteria-subtable>
-									<caption>Computationally-Predicted Criteria</caption>
+									<caption>Computational predictions <span class=text-note>(pink = criterion met, supports loss of function)</span></caption>
 									<thead><tr>
-										<th>SIFT<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if SIFTClass = Damaging (Ng &amp; Henikoff 2003)
-										<th>PolyPhen<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Polyphen2 &isin; {D, P} (Adzhubei et al. 2010)
-										<th>BayesDel<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if BayesDel &ge; 0.16 (Feng 2017)
-										<th>REVEL<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if REVEL &gt; 0.5 (Ioannidis et al. 2016)
-										<th>AGVGD<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if AGVGDClass &notin; {C0, NA} (Tavtigian et al. 2006)
-										<th>SpliceAI<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Max SpliceAI DS score &ge; 0.5 (Jaganathan et al. 2019)
-										<th>Truncating<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Effect &isin; {fs, splice, nonsense} or EffectGroup3 = 4
+										<th>SIFT{{ tt.tip(lof_tip_9) }}
+										<th>PolyPhen{{ tt.tip(lof_tip_10) }}
+										<th>BayesDel{{ tt.tip(lof_tip_11) }}
+										<th>REVEL{{ tt.tip(lof_tip_12) }}
+										<th>AGVGD{{ tt.tip(lof_tip_13) }}
+										<th>SpliceAI{{ tt.tip(lof_tip_14) }}
+										<th>Truncating{{ tt.tip(lof_tip_15) }}
 									<tbody><tr>
 									{% for c in v.tp53_comp_criteria %}
 										<td class="{{ 'crit-pass' if c.passed }}">{{ c.value }}
@@ -168,7 +191,7 @@
 				{% endif %}{# /db_available #}
 
 				{# p53 Pathway Integrity — tile grid + details, nested within TP53 tab #}
-				<h3 id=p53-pathway>Other Variants for Review in p53 Pathway</h3>
+				<h3 id=p53-pathway>Other genes in the p53 pathway</h3>
 				<details><summary>Show analysis detail</summary>
 					<p><strong>Scope &amp; Limitations</strong>
 					<ul>
@@ -184,16 +207,23 @@
 					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
-						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
+						<tr><th>Location ({{ reference_genome }})<td>{{ gene.chrom }}:{{ "{:,}".format(gene.start) }}&ndash;{{ "{:,}".format(gene.end) }}
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
+							<th>Small variants (&lt;50 bp){{ tt.tip(small_tip) }}
+							<td>{{ gene.small_variants | length if gene.has_small else 'none' }}
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score&ge;0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
+							<th>Structural variants (&ge;50 bp){{ tt.tip(sv_tip) }}
+							<td>{{ gene.sv_variants | length if gene.has_sv else 'none' }}
 						<tr>
-							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
+							<th>Copy-number variation{{ tt.tip(cnv_tip) }}
+							{% set expected_cnv = gene.cnv_overlaps | selectattr('expected_hemizygous') | list %}
+							{% if gene.has_cnv %}
+							<td>{{ gene.cnv_overlaps | length }}
+							{% elif expected_cnv %}
+							<td>{{ expected_cnv[0].copy_number }} &mdash; expected (one {{ expected_cnv[0].chrom | replace('chr','') }} chromosome in a male line)
+							{% else %}
+							<td>none
+							{% endif %}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#p53-gene-{{ gene.symbol }}">View details &#x25B8;</a>
@@ -291,7 +321,8 @@
 
 				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
 
-				<details open><summary>Show analysis criteria</summary>
+				<p>{% if gene_lof.symbol == 'BCOR' %}BCOR, on chrX, encodes a transcriptional co-repressor that is part of the Polycomb complex PRC1.1. Inactivating BCOR mutations recur in induced pluripotent stem cell lines. This tab asks whether this sample carries a rare {{ gene_lof.symbol }} variant that is known or predicted to inactivate the gene.{% else %}This tab asks whether this sample carries a rare {{ gene_lof.symbol }} variant that is known or predicted to inactivate the gene.{% endif %}
+				<details><summary>How a variant is classified as loss of function (criteria and references)</summary>
 					<p>Variants in {{ gene_lof.symbol }}{% if gene_lof.gene_config.note %} ({{ gene_lof.gene_config.note }}){% endif %}
 					are read from the VEP-annotated ranked variant table, prefiltered to gnomAD genome AF &lt;
 					{{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15, then evaluated against the criteria below.
@@ -318,11 +349,10 @@
 				</div>
 				{% else %}
 
-				<p class=text-note>Prefilter: gnomAD AF &lt; {{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15.
-				{{ gene_lof.all_variants | length }} variant(s) passed prefilters.
+				<p class=text-note>Rare {{ gene_lof.symbol }} variants examined: {{ gene_lof.all_variants | length }} (rare = under {{ "%g" | format(gene_lof.gnomad_af_threshold * 100) }}% in gnomAD; present in at least 15% of reads).
 
 				{% if gene_lof.flagged_variants | length == 0 %}
-				<p class=result-good>&#x2713; No {{ gene_lof.symbol }} LoF variants detected with available annotations.
+				<p class="verdict result-good">&#x2713; No {{ gene_lof.symbol }} variant classified as loss-of-function was found.
 				{% else %}
 				<p class=result-bad><strong>{{ gene_lof.flagged_variants | length }} {{ gene_lof.symbol }} LoF variant(s) flagged for review.</strong>
 
@@ -431,16 +461,23 @@
 					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
-						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
+						<tr><th>Location ({{ reference_genome }})<td>{{ gene.chrom }}:{{ "{:,}".format(gene.start) }}&ndash;{{ "{:,}".format(gene.end) }}
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
+							<th>Small variants (&lt;50 bp){{ tt.tip(small_tip) }}
+							<td>{{ gene.small_variants | length if gene.has_small else 'none' }}
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score≥0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
+							<th>Structural variants (&ge;50 bp){{ tt.tip(sv_tip) }}
+							<td>{{ gene.sv_variants | length if gene.has_sv else 'none' }}
 						<tr>
-							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
+							<th>Copy-number variation{{ tt.tip(cnv_tip) }}
+							{% set expected_cnv = gene.cnv_overlaps | selectattr('expected_hemizygous') | list %}
+							{% if gene.has_cnv %}
+							<td>{{ gene.cnv_overlaps | length }}
+							{% elif expected_cnv %}
+							<td>{{ expected_cnv[0].copy_number }} &mdash; expected (one {{ expected_cnv[0].chrom | replace('chr','') }} chromosome in a male line)
+							{% else %}
+							<td>none
+							{% endif %}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
@@ -533,6 +570,32 @@
 
 	</ul>
 
+	{# Tooltips are dropped in print; the PDF keeps the definitions here. #}
+	<dl class="print-only tile-notes">
+		<dt><strong>Definitions of the terms above</strong><dd>
+		<dt>How a TP53 variant is classified as loss of function<dd>{{ tp53_rule_tip }}
+		<dt>Exp. met<dd>{{ exp_met_tip }}
+		<dt>Comp. met<dd>{{ comp_met_tip }}
+		<dt>Small variants (&lt;50 bp)<dd>{{ small_tip }}
+		<dt>Structural variants (&ge;50 bp)<dd>{{ sv_tip }}
+		<dt>Copy-number variation<dd>{{ cnv_tip }}
+		<dt>Depth<dd>{{ tt.DEPTH }}
+		<dt>Change<dd>{{ lof_tip_1 }}
+		<dt>Protein<dd>{{ lof_tip_2 }}
+		<dt>Effect<dd>{{ lof_tip_3 }}
+		<dt>VAF<dd>{{ lof_tip_4 }}
+		<dt>TransactClass<dd>{{ lof_tip_5 }}
+		<dt>DNE<dd>{{ lof_tip_6 }}
+		<dt>SFClass<dd>{{ lof_tip_7 }}
+		<dt>TAssay<dd>{{ lof_tip_8 }}
+		<dt>SIFT<dd>{{ lof_tip_9 }}
+		<dt>PolyPhen<dd>{{ lof_tip_10 }}
+		<dt>BayesDel<dd>{{ lof_tip_11 }}
+		<dt>REVEL<dd>{{ lof_tip_12 }}
+		<dt>AGVGD<dd>{{ lof_tip_13 }}
+		<dt>SpliceAI<dd>{{ lof_tip_14 }}
+		<dt>Truncating<dd>{{ lof_tip_15 }}
+	</dl>
 </article>
 
 {% include 'igv_integration.html.jinja' %}

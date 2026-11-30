@@ -24,6 +24,7 @@ import polars as pl
 
 from . import __version__
 from .config import (
+    ACMG_CLASS_LABELS,
     EDIT_TYPE_LABELS,
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
@@ -55,7 +56,13 @@ from .edit_integration_analysis import categorize_integration
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
-from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
+from .tp53_criteria import (
+    COMP_CRITERIA_COUNT,
+    EXP_CRITERIA_COUNT,
+    check_p53_pathway,
+    find_tp53_lof_variants,
+    load_tp53_db,
+)
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
@@ -2448,14 +2455,18 @@ class ReportGenerator:
         sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
 
         _snv_tooltip = (
-            "Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; \n"
-            "parent-filtered (truvari); GQ≥20; \n"
-            "VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded"
+            "New, rare, protein-changing small variants. To be listed a variant must be (1) absent from the "
+            "parental line, (2) a confident call seen in more than 10% of reads, (3) rare in the population "
+            "(under 0.1% in gnomAD) and (4) predicted to change a protein and not predicted harmless. "
+            "Exact filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; "
+            "parent-filtered (truvari); GQ≥20; VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; "
+            "SIFT tolerated / PolyPhen benign excluded"
         )
         _sv_tooltip = (
-            "Filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; \n"
-            "parent-filtered (truvari); GQ≥20; \n"
-            "AnnotSV score≥0.30"
+            "New insertions, deletions, duplications, inversions or rearrangements of 50 bp or more with an "
+            "AnnotSV score of 0.30 or higher, meaning they overlap genes or regulatory elements in a way that "
+            "could matter. Exact filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; "
+            "parent-filtered (truvari); GQ≥20; AnnotSV score≥0.30"
         )
 
         snv_report_count = len(sample_data.get("small_variants", []))
@@ -2466,18 +2477,19 @@ class ReportGenerator:
             sv_stats["report_count"] = sv_report_count
 
         context = self._base_context(sample_data, "variants")
-        context["page_title"] = "Genomic Variants"
+        context["page_title"] = "De novo variants in this line (absent from the parental line)"
         context.update({
             "extra_info_rows": [
-                {"label": "Small Variants for Review",
+                {"label": "Small variants (<50 bp) to review",
                  "value": snv_report_count,
                  "tooltip": _snv_tooltip},
-                {"label": "Structural Variants for Review",
+                {"label": "Structural variants (\u226550 bp) to review",
                  "value": sv_report_count,
                  "tooltip": _sv_tooltip},
             ],
             "snv_pipeline_stats": snv_stats,
             "sv_pipeline_stats": sv_stats,
+            "acmg_class_labels": ACMG_CLASS_LABELS,
             **self._build_igv_context(igv_data),
         })
         return self._write_html_report(template, context, sample_report_dir / "variant-report.html")
@@ -3841,6 +3853,8 @@ class ReportGenerator:
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
             "additional_gene_lof": additional_gene_lof,
+            "tp53_exp_criteria_total": EXP_CRITERIA_COUNT,
+            "tp53_comp_criteria_total": COMP_CRITERIA_COUNT,
             **self._build_igv_context(igv_data),
         })
         output_file = self._write_html_report(template, context, sample_report_dir / "lof.html")

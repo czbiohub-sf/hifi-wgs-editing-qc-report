@@ -18,26 +18,28 @@
 	// so we wrap initInteractiveTable with a patched countEl update after the fact.
 	initInteractiveTable('snv-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
-			'ALWAYS show HIGH impact', null,
+			'ALWAYS show HIGH impact',
+			'Keeps variants that truncate or remove a protein (stop, frameshift, splice site) visible even when another filter would hide them.',
 			showHighImpact, function (v) { showHighImpact = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show difficult mapping',
-			'Show variants in GIAB low-mappability or segmental duplication regions',
+			'Show hard-to-map regions',
+			'Show variants in GIAB low-mappability or segmental duplication regions, where reads are easily misplaced',
 			showDifficult, function (v) { showDifficult = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show pseudogenes', null,
+			'Show pseudogenes',
+			'Pseudogenes are non-functional copies of genes; variants in them may matter less.',
 			showPseudo, function (v) { showPseudo = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show VAF < 0.2',
+			'Show variants in under 20% of reads',
 			'Show variants with variant allele fraction below 0.2 (may indicate low-level mosaic or artifact)',
 			showLowVAF, function (v) { showLowVAF = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show non-ref parent GT',
-			'Show variants where the parent sample carries a non-reference genotype (parent GT ≠ 0/0)',
+			'Show sites where the parent also differs from the reference',
+			'Show variants at sites where the unedited parental line carries a non-reference allele and the edited clone has a different genotype.',
 			showNonRefParentGT, function (v) { showNonRefParentGT = v; }
 		));
 		return function (row) {
@@ -55,6 +57,30 @@
 			if (showHighImpact && impact === 'HIGH') show = true;
 			return show;
 		};
-	}, HIDDEN_DEFAULT);
+	}, HIDDEN_DEFAULT, function (hiddenRows) {
+		// Why is the table empty? Count hidden rows by the filter that removed them, so the
+		// count line can name it (the "Difficult mapping" column is itself hidden by default).
+		var reasons = [
+			{key: 'difficult', text: 'in hard-to-map regions', filterLabel: 'Show hard-to-map regions', count: 0},
+			{key: 'pseudo',    text: 'in pseudogenes',         filterLabel: 'Show pseudogenes',          count: 0},
+			{key: 'lowvaf',    text: 'in under 20% of reads',  filterLabel: 'Show variants in under 20% of reads', count: 0},
+			{key: 'parent',    text: 'where the parent also differs from the reference',
+			 filterLabel: 'Show sites where the parent also differs from the reference', count: 0}
+		];
+		var by = {};
+		for (var i = 0; i < reasons.length; i++) by[reasons[i].key] = reasons[i];
+		for (var r = 0; r < hiddenRows.length; r++) {
+			var row = hiddenRows[r];
+			var bio = (row.getAttribute('data-biotype') || '').toLowerCase();
+			var vafRaw = row.getAttribute('data-vaf') || '';
+			var vaf = vafRaw !== '' ? parseFloat(vafRaw) : NaN;
+			var pgt = (row.getAttribute('data-parent-gt') || '').replace(/[|]/g, '/');
+			if (row.getAttribute('data-difficult-mapping') === 'true' && !showDifficult) by.difficult.count++;
+			else if (bio.indexOf('pseudogene') !== -1 && !showPseudo) by.pseudo.count++;
+			else if (!isNaN(vaf) && vaf < 0.2 && !showLowVAF) by.lowvaf.count++;
+			else if (pgt !== '' && pgt !== '0/0' && pgt !== './.' && pgt !== '.' && !showNonRefParentGT) by.parent.count++;
+		}
+		return reasons.filter(function (x) { return x.count > 0; });
+	});
 }());
 </script>

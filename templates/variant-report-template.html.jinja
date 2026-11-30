@@ -74,6 +74,27 @@
 			min-width: 60px;
 		}
 	</style>
+	{% import 'tooltip.html.jinja' as tt %}
+	{% set var_tip_1 = 'DNA change: reference base(s) > base(s) in this line. A>G = an A replaced by a G.' %}
+	{% set var_tip_2 = 'Predicted effect of the variant on the gene: missense = one amino acid changed; stop_gained = premature stop; frameshift = reading frame shifted; splice_donor or splice_acceptor = splice site destroyed. (Ensembl VEP)' %}
+	{% set var_tip_3 = 'Has this variant been catalogued before? rs… = listed in dbSNP; COSV… = seen in tumours (COSMIC). A dot = not previously reported.' %}
+	{% set var_tip_4 = 'Number of reads covering this position (read depth, DP).' %}
+	{% set var_tip_5 = 'Fraction of reads carrying the variant. About 0.5 = one of two copies; about 1 = both; much lower = only some of the cells, or an artefact.' %}
+	{% set var_tip_6 = 'How common the variant is in the general population (gnomAD genomes). 0.001 = 1 in 1,000 chromosomes. A dot = never observed.' %}
+	{% set var_tip_7 = 'Predicted severity (Ensembl VEP). HIGH = protein truncated or lost; MODERATE = amino acid changed, inserted or deleted. LOW (synonymous) and MODIFIER (non-coding) variants are not listed.' %}
+	{% set var_tip_8 = 'Amino acid in the reference / amino acid in this line. S/L = serine replaced by leucine.' %}
+	{% set var_tip_9 = 'Type of gene affected: protein_coding, pseudogene (a non-functional gene copy), lncRNA and so on.' %}
+	{% set var_tip_10 = 'Position overlaps GIAB low-mappability or segmental duplication regions. Variants here may have reduced reliability.' %}
+	{% set var_tip_11 = 'SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious).' %}
+	{% set var_tip_12 = 'PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses.' %}
+	{% set var_tip_13 = 'Sequence Ontology variant class (e.g. SNV, insertion, deletion). From Ensembl VEP.' %}
+	{% set var_tip_14 = 'Genotype Quality: Phred-scaled confidence in the genotype call, 20 = 99% confident, 30 = 99.9%. Calls below 20 are not listed.' %}
+	{% set var_tip_15 = 'Genotype of the parental line at this position. 0/0 = not called there, so the variant counts as new. Anything else = possibly inherited.' %}
+	{% set var_tip_16 = 'Allelic depths (ref,alt) of the parental line at this position. For example 29,14 means 14 of 43 parental reads already carry the variant, so it is probably inherited although the parental genotype was called 0/0.' %}
+	{% set var_tip_17 = 'Number of chromosome copies in the parental line called as carrying the variant (0, 1 or 2).' %}
+	{% set var_tip_18 = 'Classification by AnnotSV using the ACMG/ClinGen rules: 5 = pathogenic, 4 = likely pathogenic, 3 = uncertain, 2 = likely benign, 1 = benign. The rules were written for inherited disease in patients; for a cell line, use them as a rough guide to which genes are affected.' %}
+	{% set var_tip_19 = 'AnnotSV pathogenicity ranking score. 0.99 or more = pathogenic; 0.90–0.98 = likely pathogenic; between −0.89 and 0.89 = uncertain; lower = benign. Variants scoring 0.30 or more are listed.' %}
+	{% set var_tip_20 = 'How well the gene tolerates losing one copy, judged from population data (gnomAD). Bin 0 = least tolerant, most likely to matter. Bin 9 = most tolerant.' %}
 	{% include 'header-info.html.jinja' %}
 
 		<section id=variant-report class=result>
@@ -82,25 +103,24 @@
 			<li><input id=tab-snv type=radio name=variant-tabs checked>
 			<label for=tab-snv>Small Variants</label>
 			<div id=tab-content-snv class=tab-content>
-				<details><summary>Show analysis detail</summary>
+				<details><summary>Show analysis detail (how millions of variants became just a few)</summary>
 					<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase. Variants are annotated by Ensembl VEP and Slivar. HIGH or MODERATE impact rare variants are shown for review.
 					{% if snv_pipeline_stats %}
 					<table class=filter-stats-table>
 					<thead><tr><th>Step<th>Description<th>Count
 					<tbody>
-					<tr><td>Caller Output<td>DeepVariant calls <50bp, VAF&ge;0.1, GLnexus joint calling, HiPhase<td>{{ snv_pipeline_stats.raw if snv_pipeline_stats.raw is not none else '—' }}
-					<tr><td>Basic+Tertiary Filter<td>FILTER=PASS, bcftools norm; Slivar AC/AF/nhomalt thresholds<td>{{ snv_pipeline_stats.quality_filtered if snv_pipeline_stats.quality_filtered is not none else '—' }}
+					<tr><td>Variant Caller Output<td>DeepVariant calls <50bp, VAF&ge;0.1, GLnexus joint calling, HiPhase<td>{{ "{:,}".format(snv_pipeline_stats.raw) if snv_pipeline_stats.raw is not none else "—" }}
+					<tr><td>Basic+Tertiary Filter (not common in the population)<td>FILTER=PASS, bcftools norm; Slivar AC/AF/nhomalt thresholds<td>{{ "{:,}".format(snv_pipeline_stats.quality_filtered) if snv_pipeline_stats.quality_filtered is not none else "—" }}
 					{% if snv_pipeline_stats.parent_filtered is not none %}
-					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ snv_pipeline_stats.parent_filtered }}
+					<tr><td>Parent Filter (not in the parental line)<td>Variants also present in the parental line removed<td>{{ "{:,}".format(snv_pipeline_stats.parent_filtered) }}
 					{% endif %}
-					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1, FILTER="PASS"/"."<td>{{ snv_pipeline_stats.qual_filtered if snv_pipeline_stats.qual_filtered is not none else '—' }}
-					<tr><td>Consequence Filter<td>VEP IMPACT&ge;MODERATE, gnomAD MAX_AF&lt;0.001<td>{{ snv_pipeline_stats.concern_filtered if snv_pipeline_stats.concern_filtered is not none else '—' }}
-					<tr><td>Variants for Review<td>Excluding SIFT tolerated / PolyPhen benign<td>{{ snv_pipeline_stats.report_count if snv_pipeline_stats.report_count is not none else '—' }}
+					<tr><td>Quality Filter (confidently called)<td>GQ&ge;20, VAF&gt;0.1, FILTER="PASS"/"."<td>{{ "{:,}".format(snv_pipeline_stats.qual_filtered) if snv_pipeline_stats.qual_filtered is not none else "—" }}
+					<tr><td>Consequence Filter (rare and predicted to change a protein)<td>Predicted to change a protein (VEP impact HIGH or MODERATE) and under 0.1% in gnomAD<td>{{ "{:,}".format(snv_pipeline_stats.concern_filtered) if snv_pipeline_stats.concern_filtered is not none else "—" }}
+					<tr><td>Variants for Review (listed below)<td>Excluding SIFT tolerated / PolyPhen benign<td>{{ "{:,}".format(snv_pipeline_stats.report_count) if snv_pipeline_stats.report_count is not none else "—" }}
 					</table>
 					{% endif %}
 				</details>
-				<p><em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen (in addition to those with "LOW" or "MODIFIER" VEP IMPACT). This filtering is limited by variant database completeness and may not reflect all benign variants.</em>
-				Variants in difficult-to-map reference regions (GIAB low-mappability or segmental duplications) are shaded <span style="background-color:#eee;opacity:0.7;padding:0 3px;">gray</span> and may have reduced reliability.
+				<p>Variants predicted to be harmless (SIFT &lsquo;tolerated&rsquo; or PolyPhen &lsquo;benign&rsquo;) are left out. Prediction tools are imperfect, so absence from this list does not prove that a variant is harmless. <span style="background-color:#eee;opacity:0.7;padding:0 3px;">Grey</span> rows lie in hard-to-map regions and are less reliable.
 				<table id=snv-table>
 				<thead>
 					<tr>
@@ -110,25 +130,25 @@
 					<th>Chrom
 					<th>Pos
 					<th>Gene
-					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)
-					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP
-					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)
+					<th>Change{{ tt.tip(var_tip_1) }}
+					<th>Consequence{{ tt.tip(var_tip_2) }}
+					<th>Existing variation{{ tt.tip(var_tip_3) }}
 					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
-					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)
-					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele
-					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants
-					<th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)
-					<th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT
-					<th>Biotype<button class=tipbtn>ⓘ</button><p role=tooltip>Transcript biotype of the affected feature (e.g., protein_coding, pseudogene). From Ensembl VEP
-					<th>Difficult mapping<button class=tipbtn>ⓘ</button><p role=tooltip>Position overlaps GIAB low-mappability or segmental duplication regions. Variants here may have reduced reliability
-					<th>SIFT<button class=tipbtn>ⓘ</button><p role=tooltip>SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious)
-					<th>PolyPhen<button class=tipbtn>ⓘ</button><p role=tooltip>PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses
-					<th>Variant class<button class=tipbtn>ⓘ</button><p role=tooltip>Sequence Ontology variant class (e.g., SNV, insertion, deletion). From Ensembl VEP
-					<th>GQ<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Quality: Phred-scaled confidence in the genotype call. Values below 20 indicate lower confidence
-					<th>Parent GT<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype of the parent sample at this position. Non-reference calls may indicate a shared germline variant.
-					<th>Parent AD<button class=tipbtn>ⓘ</button><p role=tooltip>Allelic depths (ref,alt) of the parent sample at this position
-					<th>Parent AC<button class=tipbtn>ⓘ</button><p role=tooltip>Alternate allele count in the parent sample
-					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence). Hidden by default; high recurrence suggests common background rather than a unique de novo event.
+					<th>Depth{{ tt.tip(var_tip_4) }}
+					<th>VAF{{ tt.tip(var_tip_5) }}
+					<th>gnomAD AF{{ tt.tip(var_tip_6) }}
+					<th>Impact{{ tt.tip(var_tip_7) }}
+					<th>Amino acid change{{ tt.tip(var_tip_8) }}
+					<th>Biotype{{ tt.tip(var_tip_9) }}
+					<th>Difficult mapping{{ tt.tip(var_tip_10) }}
+					<th>SIFT{{ tt.tip(var_tip_11) }}
+					<th>PolyPhen{{ tt.tip(var_tip_12) }}
+					<th>Variant class{{ tt.tip(var_tip_13) }}
+					<th>GQ{{ tt.tip(var_tip_14) }}
+					<th>Parent GT{{ tt.tip(var_tip_15) }}
+					<th>Parent AD{{ tt.tip(var_tip_16) }}
+					<th>Parent AC{{ tt.tip(var_tip_17) }}
+					<th>Also seen in other lines{{ tt.tip(tt.OTHER_SAMPLES) }}
 					<tbody>
 					{% for variant in sample.small_variants %}
 					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}" data-gq="{{ variant.gq | default('') }}" data-vaf="{{ variant.vaf | default('') }}" data-parent-gt="{{ variant.parent_GT | default('') }}">
@@ -195,20 +215,20 @@
 					<table class=filter-stats-table>
 					<thead><tr><th>Step<th>Description<th>Count
 					<tbody>
-					<tr><td>Caller Output<td>Sawfish+PAV calls, merged and phased<td>{{ sv_pipeline_stats.raw if sv_pipeline_stats.raw is not none else '—' }}
-					<tr><td>Basic+Tertiary Filter<td>svpack FILTER=PASS, length&ge;50bp; high-frequency population SVs removed<td>{{ sv_pipeline_stats.quality_filtered if sv_pipeline_stats.quality_filtered is not none else '—' }}
+					<tr><td>Variant Caller Output<td>Sawfish+PAV calls, merged and phased<td>{{ "{:,}".format(sv_pipeline_stats.raw) if sv_pipeline_stats.raw is not none else "—" }}
+					<tr><td>Basic+Tertiary Filter (not common in the population)<td>svpack FILTER=PASS, length&ge;50bp; high-frequency population SVs removed<td>{{ "{:,}".format(sv_pipeline_stats.quality_filtered) if sv_pipeline_stats.quality_filtered is not none else "—" }}
 					{% if sv_pipeline_stats.parent_filtered is not none %}
-					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ sv_pipeline_stats.parent_filtered }}
+					<tr><td>Parent Filter (not in the parental line)<td>Variants also present in the parental line removed<td>{{ "{:,}".format(sv_pipeline_stats.parent_filtered) }}
 					{% endif %}
 					{% if sv_pipeline_stats.qual_filtered is not none %}
-					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1 (PAV: COV_PROP&gt;0.1), FILTER="PASS"/"."<td>{{ sv_pipeline_stats.qual_filtered }}
+					<tr><td>Quality Filter (confidently called)<td>GQ&ge;20, VAF&gt;0.1 (PAV: COV_PROP&gt;0.1), FILTER="PASS"/"."<td>{{ "{:,}".format(sv_pipeline_stats.qual_filtered) }}
 					{% endif %}
-					<tr><td>Consequence Filter<td>AnnotSV score&ge;0.30<td>{{ sv_pipeline_stats.concern_filtered if sv_pipeline_stats.concern_filtered is not none else '—' }}
-					<tr><td>Variants for Review<td>Shown in table below<td>{{ sv_pipeline_stats.report_count if sv_pipeline_stats.report_count is not none else '—' }}
+					<tr><td>Consequence Filter (overlaps genes or regulatory elements)<td>AnnotSV score&ge;0.30<td>{{ "{:,}".format(sv_pipeline_stats.concern_filtered) if sv_pipeline_stats.concern_filtered is not none else "—" }}
+					<tr><td>Variants for Review (listed below)<td>Shown in table below<td>{{ "{:,}".format(sv_pipeline_stats.report_count) if sv_pipeline_stats.report_count is not none else "—" }}
 					</table>
 					{% endif %}
 				</details>
-				<p>Variants are ranked according to <a href=https://www.lbgi.fr/AnnotSV/ranking target=_blank>AnnotSV score</a> and variants with score &ge; 0.30 are shown.
+				<p>De novo structural variants (50 bp or more) that overlap genes or regulatory elements, most concerning first. Listed if the <a href=https://www.lbgi.fr/AnnotSV/ranking target=_blank>AnnotSV score</a> is 0.30 or higher.
 				<table>
 				<thead>
 					<tr>
@@ -221,10 +241,10 @@
 					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls
 					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant
 					<th>Gene
-					<th>ACMG Class<button class=tipbtn>ⓘ</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign
-					<th>AnnotSV Score<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown
-					<th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)
-					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this SV (proxy for sibling recurrence). High recurrence suggests common background rather than a unique de novo event.
+					<th>ACMG class{{ tt.tip(var_tip_18) }}
+					<th>AnnotSV Score{{ tt.tip(var_tip_19) }}
+					<th>LOEUF Bin{{ tt.tip(var_tip_20) }}
+					<th>Also seen in other lines{{ tt.tip(tt.OTHER_SAMPLES) }}
 					{% for variant in sample.structural_variants %}
 					<tbody>
 					<tr>
@@ -252,7 +272,7 @@
 						{% else %}
 						{{ variant.Gene_name | default('N/A') }}
 						{% endif %}
-						<td>{{ variant.ACMG_class | default('N/A') }}
+						<td>{% set acmg = variant.ACMG_class | default('') | string %}{{ acmg }}{% if acmg in acmg_class_labels %} &ndash; {{ acmg_class_labels[acmg] }}{% endif %}{{ 'N/A' if not acmg }}
 						<td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
 						<td>{{ variant.LOEUF_bin | default('N/A') }}
 						<td>{{ variant.family_other_count if variant.family_other_count is not none else '' }}
@@ -297,6 +317,31 @@
 			</div>
 		</ul>
 		</section>
+	{# Tooltips are dropped in print; the PDF keeps the definitions here. #}
+	<dl class="print-only tile-notes">
+		<dt><strong>Definitions of the terms above</strong><dd>
+		<dt>Also seen in other lines<dd>{{ tt.OTHER_SAMPLES }}
+		<dt>Change<dd>{{ var_tip_1 }}
+		<dt>Consequence<dd>{{ var_tip_2 }}
+		<dt>Existing variation<dd>{{ var_tip_3 }}
+		<dt>Depth<dd>{{ var_tip_4 }}
+		<dt>VAF<dd>{{ var_tip_5 }}
+		<dt>gnomAD AF<dd>{{ var_tip_6 }}
+		<dt>Impact<dd>{{ var_tip_7 }}
+		<dt>Amino acid change<dd>{{ var_tip_8 }}
+		<dt>Biotype<dd>{{ var_tip_9 }}
+		<dt>Difficult mapping<dd>{{ var_tip_10 }}
+		<dt>SIFT<dd>{{ var_tip_11 }}
+		<dt>PolyPhen<dd>{{ var_tip_12 }}
+		<dt>Variant class<dd>{{ var_tip_13 }}
+		<dt>GQ<dd>{{ var_tip_14 }}
+		<dt>Parent GT<dd>{{ var_tip_15 }}
+		<dt>Parent AD<dd>{{ var_tip_16 }}
+		<dt>Parent AC<dd>{{ var_tip_17 }}
+		<dt>ACMG class<dd>{{ var_tip_18 }}
+		<dt>AnnotSV Score<dd>{{ var_tip_19 }}
+		<dt>LOEUF Bin<dd>{{ var_tip_20 }}
+	</dl>
 	</article>
 
 {% include 'snv-table-interactive.html.jinja' %}

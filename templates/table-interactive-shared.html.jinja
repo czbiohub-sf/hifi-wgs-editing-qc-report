@@ -10,7 +10,7 @@
 	.tbl-sortable-th.sort-desc::after { content: ' \2193'; }
 </style>
 <script>
-function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
+function initInteractiveTable(tableId, setupFilters, hiddenDefaults, explainHidden) {
 	var tbl = document.getElementById(tableId);
 	if (!tbl) return;
 
@@ -109,20 +109,47 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 	ctrl.className = 'tbl-controls';
 
 	var countEl = document.createElement('span');
-	countEl.style.cssText = 'font-size:0.875em;color:#555;white-space:nowrap;flex-shrink:0';
+	countEl.style.cssText = 'font-size:0.875em;color:#555;flex-shrink:0';
 	ctrl.appendChild(countEl);
 
 	var shouldShow = setupFilters(ctrl, addFilter);
 
+	// Turn on the filter whose chip carries this label, so "Show them" works from the count line.
+	function enableFilterByLabel(labelText) {
+		var labels = ctrl.querySelectorAll('.tbl-filter-check label');
+		for (var i = 0; i < labels.length; i++) {
+			if (labels[i].textContent.indexOf(labelText) !== -1) {
+				var cb = labels[i].querySelector('input[type=checkbox]');
+				if (cb && !cb.checked) cb.click();
+				return;
+			}
+		}
+	}
+
 	applyFilter = function () {
 		var rows = tbl.querySelectorAll('tbody tr');
-		var shown = 0, total = rows.length;
+		var shown = 0, total = rows.length, hidden = [];
 		for (var i = 0; i < rows.length; i++) {
 			var show = shouldShow(rows[i]);
 			rows[i].hidden = !show;
-			if (show) shown++;
+			if (show) shown++; else hidden.push(rows[i]);
 		}
-		if (countEl) countEl.textContent = '(Showing ' + shown + '/' + total + ')';
+		if (!countEl) return;
+		// A row count alone does not say why a table is empty; explainHidden names the filter
+		// responsible and offers a link that switches it on.
+		countEl.textContent = 'Showing ' + shown + ' of ' + total + '.';
+		var reasons = (explainHidden && hidden.length) ? explainHidden(hidden) : [];
+		for (var r = 0; r < reasons.length; r++) {
+			(function (reason) {
+				countEl.appendChild(document.createTextNode(' Hidden: ' + reason.count + ' ' + reason.text + '. '));
+				var a = document.createElement('a');
+				a.href = '#';
+				a.textContent = 'Show them';
+				a.addEventListener('click', function (e) { e.preventDefault(); enableFilterByLabel(reason.filterLabel); });
+				countEl.appendChild(a);
+				countEl.appendChild(document.createTextNode('.'));
+			}(reasons[r]));
+		}
 	};
 
 	var colWrap = document.createElement('div');

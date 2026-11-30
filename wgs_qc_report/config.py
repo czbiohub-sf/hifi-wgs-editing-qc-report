@@ -55,6 +55,15 @@ SEX_LABELS = {
     "FEMALE": "Female (XX)",
 }
 
+# ACMG/ClinGen class numbers as AnnotSV reports them, with the word they stand for.
+ACMG_CLASS_LABELS = {
+    "5": "pathogenic",
+    "4": "likely pathogenic",
+    "3": "uncertain",
+    "2": "likely benign",
+    "1": "benign",
+}
+
 # Display names for knock-knock outcome categories. The raw names come from the <title> of each
 # diagrams.html in the pipeline tarball; anything not listed here is shown unchanged.
 KNOCK_KNOCK_OUTCOME_LABELS = {

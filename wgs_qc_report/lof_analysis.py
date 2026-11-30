@@ -32,11 +32,16 @@ def gene_variant_overlap(
     all_small: list[dict[str, Any]],
     all_sv: list[dict[str, Any]],
     all_cnv: list[dict[str, Any]],
+    sex: str = "",
 ) -> tuple[list[dict], list[dict], list[dict]]:
     """Filter already-parsed small variants/SVs/CNV calls to those overlapping a gene region.
 
     Returns (small_variants, sv_variants, cnv_overlaps), each normalized to the field
     names expected by the LoF/p53-pathway report templates.
+
+    Each CNV overlap carries `expected_hemizygous`: one copy of chrX/chrY in a male sample
+    is the normal state, not a finding. Without it every male line reports its single X as
+    a BCOR "variant for review".
     """
     small_variants = [
         {
@@ -57,8 +62,12 @@ def gene_variant_overlap(
         for v in all_sv if symbol in v.get("Gene_name", "").split("/")
     ]
 
+    is_male = str(sex).upper() == "MALE"
     cnv_overlaps = [
-        c for c in all_cnv
+        {**c, "expected_hemizygous": bool(
+            is_male and c["chrom"] in ("chrX", "chrY") and c.get("copy_number") == 1
+        )}
+        for c in all_cnv
         if c["chrom"] == chrom and c["start"] < end and c["end"] > start
     ]
 
@@ -86,12 +95,14 @@ def check_additional_gene_pathway(
         pg_end = pg["end"]
 
         pg_small, pg_sv, pg_cnv = gene_variant_overlap(
-            pg_symbol, pg_chrom, pg_start, pg_end, all_small, all_sv, all_cnv
+            pg_symbol, pg_chrom, pg_start, pg_end, all_small, all_sv, all_cnv,
+            sex=sample_data.get("sex", ""),
         )
 
         has_small = len(pg_small) > 0
         has_sv = len(pg_sv) > 0
-        has_cnv = len(pg_cnv) > 0
+        # An expected single X/Y in a male line is not a finding to review.
+        has_cnv = any(not c.get("expected_hemizygous") for c in pg_cnv)
         pg_level = 1 if (has_small or has_sv or has_cnv) else 0
         pathway_gene_results.append({
             "symbol": pg_symbol,

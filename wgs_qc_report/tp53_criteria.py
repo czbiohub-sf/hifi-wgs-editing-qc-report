@@ -156,6 +156,13 @@ def classify_tp53_detail(row: dict) -> dict:
     }
 
 
+# Size of each criteria panel, taken from the classifier itself so the report never quotes
+# a count that disagrees with the table it prints.
+_EMPTY_DETAIL = classify_tp53_detail({})
+EXP_CRITERIA_COUNT = len(_EMPTY_DETAIL["exp_criteria"])
+COMP_CRITERIA_COUNT = len(_EMPTY_DETAIL["comp_criteria"])
+
+
 def classify_tp53_lof(row: dict) -> tuple[bool, bool]:
     """(exp_lof, comp_lof) booleans — thin wrapper over classify_tp53_detail for callers
     (e.g. prepare_tp53_db.py) that only need the overall flags, not the per-criterion detail.
@@ -386,7 +393,8 @@ def check_p53_pathway(
         end = gene["end"]
 
         small_variants, sv_variants, cnv_overlaps = gene_variant_overlap(
-            symbol, chrom, start, end, all_small, all_sv, all_cnv_calls
+            symbol, chrom, start, end, all_small, all_sv, all_cnv_calls,
+            sex=sample_data.get("sex", ""),
         )
 
         gene_level = 0  # per-gene status level
@@ -419,7 +427,8 @@ def check_p53_pathway(
 
         has_small = len(small_variants) > 0
         has_sv = len(sv_variants) > 0
-        has_cnv = len(cnv_overlaps) > 0
+        # An expected single X/Y in a male line is not a finding to review.
+        has_cnv = any(not c.get("expected_hemizygous") for c in cnv_overlaps)
 
         gene_results.append({
             "symbol": symbol,
