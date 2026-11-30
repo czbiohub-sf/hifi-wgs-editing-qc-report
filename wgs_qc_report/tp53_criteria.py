@@ -156,13 +156,6 @@ def classify_tp53_detail(row: dict) -> dict:
     }
 
 
-# Size of each criteria panel, taken from the classifier itself so the report never quotes
-# a count that disagrees with the table it prints.
-_EMPTY_DETAIL = classify_tp53_detail({})
-EXP_CRITERIA_COUNT = len(_EMPTY_DETAIL["exp_criteria"])
-COMP_CRITERIA_COUNT = len(_EMPTY_DETAIL["comp_criteria"])
-
-
 def classify_tp53_lof(row: dict) -> tuple[bool, bool]:
     """(exp_lof, comp_lof) booleans — thin wrapper over classify_tp53_detail for callers
     (e.g. prepare_tp53_db.py) that only need the overall flags, not the per-criterion detail.
@@ -399,21 +392,26 @@ def check_p53_pathway(
 
         gene_level = 0  # per-gene status level
 
+        # One copy of chrX/chrY in a male sample is the normal state. It is excluded from
+        # has_cnv below, so the status loops must skip it too or a gene would be flagged
+        # CAUTION while its tile reports no copy-number change.
+        reportable_cnv = [c for c in cnv_overlaps if not c.get("expected_hemizygous")]
+
         # Evaluate FAIL conditions
         if symbol == "TP53":
-            for c in cnv_overlaps:
+            for c in reportable_cnv:
                 if c["copy_number"] == 0:
                     gene_level = max(gene_level, 2)  # FAIL: homozygous deletion
                 elif c["copy_number"] <= del_cn_threshold:
                     gene_level = max(gene_level, 1)  # CAUTION: hemizygous deletion
         if symbol in ("MDM2", "MDM4"):
-            for c in cnv_overlaps:
+            for c in reportable_cnv:
                 if c["copy_number"] > 8:
                     gene_level = max(gene_level, 2)  # FAIL: high-level amplification
                 elif c["copy_number"] > amp_cn_threshold:
                     gene_level = max(gene_level, 1)  # CAUTION: gain
         if symbol in ("ATM", "CDKN2A", "CHEK2"):
-            for c in cnv_overlaps:
+            for c in reportable_cnv:
                 if c["copy_number"] <= del_cn_threshold:
                     gene_level = max(gene_level, 1)  # CAUTION: deletion
 
@@ -428,7 +426,7 @@ def check_p53_pathway(
         has_small = len(small_variants) > 0
         has_sv = len(sv_variants) > 0
         # An expected single X/Y in a male line is not a finding to review.
-        has_cnv = any(not c.get("expected_hemizygous") for c in cnv_overlaps)
+        has_cnv = len(reportable_cnv) > 0
 
         gene_results.append({
             "symbol": symbol,

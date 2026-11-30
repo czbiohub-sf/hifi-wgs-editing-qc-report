@@ -57,8 +57,6 @@ from .igv_builder import merge_overlapping_regions
 from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
 from .tp53_criteria import (
-    COMP_CRITERIA_COUNT,
-    EXP_CRITERIA_COUNT,
     check_p53_pathway,
     find_tp53_lof_variants,
     load_tp53_db,
@@ -3853,8 +3851,6 @@ class ReportGenerator:
             "p53_pathway": p53_data,
             "tp53_lof": tp53_lof_data,
             "additional_gene_lof": additional_gene_lof,
-            "tp53_exp_criteria_total": EXP_CRITERIA_COUNT,
-            "tp53_comp_criteria_total": COMP_CRITERIA_COUNT,
             **self._build_igv_context(igv_data),
         })
         output_file = self._write_html_report(template, context, sample_report_dir / "lof.html")

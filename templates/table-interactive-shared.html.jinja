@@ -1,8 +1,11 @@
 {# Shared factory for interactive tables: sortable columns, row filters, column show/hide.
-   Usage: initInteractiveTable(tableId, setupFilters [, hiddenDefaults])
+   Usage: initInteractiveTable(tableId, setupFilters [, hiddenDefaults [, explainHidden]])
    - tableId: id of the <table> element
    - setupFilters(ctrl, addFilter): adds filter controls to ctrl, returns shouldShow(row) function
+     addFilter returns the chip element; it carries .enableFilter() for explainHidden to reuse
    - hiddenDefaults: optional array of lowercase column header strings to hide by default
+   - explainHidden(hiddenRows): optional; returns [{text, count, filter}] naming why rows are
+     hidden, where filter is the chip element addFilter returned (omit it for no "Show them" link)
    Progressively enhanced — table remains fully readable without JS. #}
 <style>
 	.tbl-sortable-th { cursor: pointer; user-select: none; }
@@ -80,6 +83,9 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults, explainHidd
 		lbl.appendChild(icon);
 		lbl.appendChild(document.createTextNode(labelText));
 		wrap.appendChild(lbl);
+		// Expose the toggle on the element so callers can switch the filter on without having to
+		// repeat its label text, which would silently stop matching the day the label is reworded.
+		wrap.enableFilter = function () { if (!cb.checked) cb.click(); };
 		return wrap;
 	}
 
@@ -114,18 +120,6 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults, explainHidd
 
 	var shouldShow = setupFilters(ctrl, addFilter);
 
-	// Turn on the filter whose chip carries this label, so "Show them" works from the count line.
-	function enableFilterByLabel(labelText) {
-		var labels = ctrl.querySelectorAll('.tbl-filter-check label');
-		for (var i = 0; i < labels.length; i++) {
-			if (labels[i].textContent.indexOf(labelText) !== -1) {
-				var cb = labels[i].querySelector('input[type=checkbox]');
-				if (cb && !cb.checked) cb.click();
-				return;
-			}
-		}
-	}
-
 	applyFilter = function () {
 		var rows = tbl.querySelectorAll('tbody tr');
 		var shown = 0, total = rows.length, hidden = [];
@@ -141,11 +135,15 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults, explainHidd
 		var reasons = (explainHidden && hidden.length) ? explainHidden(hidden) : [];
 		for (var r = 0; r < reasons.length; r++) {
 			(function (reason) {
-				countEl.appendChild(document.createTextNode(' Hidden: ' + reason.count + ' ' + reason.text + '. '));
+				countEl.appendChild(document.createTextNode(' Hidden: ' + reason.count + ' ' + reason.text + '.'));
+				// Offer the link only when there is a chip to toggle, so the reader never meets a
+				// "Show them" that does nothing.
+				if (!reason.filter || !reason.filter.enableFilter) return;
+				countEl.appendChild(document.createTextNode(' '));
 				var a = document.createElement('a');
 				a.href = '#';
 				a.textContent = 'Show them';
-				a.addEventListener('click', function (e) { e.preventDefault(); enableFilterByLabel(reason.filterLabel); });
+				a.addEventListener('click', function (e) { e.preventDefault(); reason.filter.enableFilter(); });
 				countEl.appendChild(a);
 				countEl.appendChild(document.createTextNode('.'));
 			}(reasons[r]));

@@ -44,8 +44,10 @@
 		}
 	</style>
 	{% import 'tooltip.html.jinja' as tt %}
-	{% set exp_met_tip = 'Number of experimental data-supported criteria met (of ' ~ tp53_exp_criteria_total ~ ')' %}
-	{% set comp_met_tip = 'Number of computational prediction criteria met (of ' ~ tp53_comp_criteria_total ~ ')' %}
+	{# The 4 and 7 below are the sizes of the two criteria tables in tp53_criteria.classify_tp53_detail;
+	   update them here if a criterion is ever added or removed there. #}
+	{% set exp_met_tip = 'Number of experimental data-supported criteria met (of 4)' %}
+	{% set comp_met_tip = 'Number of computational prediction criteria met (of 7)' %}
 	{% set tp53_rule_tip = 'A TP53 variant is flagged when the NCI TP53 Database (formerly IARC), release R21, records it as functionally impaired in a laboratory assay (experimental evidence), or when prediction tools score it as damaging (computational evidence). Known harmless polymorphisms are ignored.' %}
 	{% set lof_tip_1 = 'DNA change: reference base > base found in this line.' %}
 	{% set lof_tip_2 = 'Amino-acid change: p.R248Q = arginine 248 replaced by glutamine. The link opens the variant in COSMIC.' %}
@@ -144,8 +146,8 @@
 							<td>{{ v.genotype }}
 							<td>{{ v.depth }}
 							<td>{{ v.vaf }}
-							<td>{{ v.tp53_exp_criteria_count }}/{{ tp53_exp_criteria_total }}
-							<td>{{ v.tp53_comp_criteria_count }}/{{ tp53_comp_criteria_total }}
+							<td>{{ v.tp53_exp_criteria_count }}/4
+							<td>{{ v.tp53_comp_criteria_count }}/7
 						{% if v.tp53_exp_lof %}
 						<tr class=genedetails>
 							{% if has_igv %}<td class=cell-hide>{% endif %}

@@ -16,32 +16,34 @@
 
 	// SNV filter has custom count logic (skip placeholder rows without data-impact)
 	// so we wrap initInteractiveTable with a patched countEl update after the fact.
+	var chips = {};
 	initInteractiveTable('snv-table', function (ctrl, addFilter) {
-		ctrl.appendChild(addFilter(
+		// Register each chip under a key. The hidden-row reporter below reaches the chip through
+		// that key, so rewording a label cannot break the "Show them" links.
+		function chip(key, labelText, tooltip, checked, onChange) {
+			chips[key] = addFilter(labelText, tooltip, checked, onChange);
+			ctrl.appendChild(chips[key]);
+		}
+		chip('highImpact',
 			'ALWAYS show HIGH impact',
 			'Keeps variants that truncate or remove a protein (stop, frameshift, splice site) visible even when another filter would hide them.',
-			showHighImpact, function (v) { showHighImpact = v; }
-		));
-		ctrl.appendChild(addFilter(
+			showHighImpact, function (v) { showHighImpact = v; });
+		chip('difficult',
 			'Show hard-to-map regions',
 			'Show variants in GIAB low-mappability or segmental duplication regions, where reads are easily misplaced',
-			showDifficult, function (v) { showDifficult = v; }
-		));
-		ctrl.appendChild(addFilter(
+			showDifficult, function (v) { showDifficult = v; });
+		chip('pseudo',
 			'Show pseudogenes',
 			'Pseudogenes are non-functional copies of genes; variants in them may matter less.',
-			showPseudo, function (v) { showPseudo = v; }
-		));
-		ctrl.appendChild(addFilter(
+			showPseudo, function (v) { showPseudo = v; });
+		chip('lowvaf',
 			'Show variants in under 20% of reads',
 			'Show variants with variant allele fraction below 0.2 (may indicate low-level mosaic or artifact)',
-			showLowVAF, function (v) { showLowVAF = v; }
-		));
-		ctrl.appendChild(addFilter(
+			showLowVAF, function (v) { showLowVAF = v; });
+		chip('parent',
 			'Show sites where the parent also differs from the reference',
 			'Show variants at sites where the unedited parental line carries a non-reference allele and the edited clone has a different genotype.',
-			showNonRefParentGT, function (v) { showNonRefParentGT = v; }
-		));
+			showNonRefParentGT, function (v) { showNonRefParentGT = v; });
 		return function (row) {
 			var bio      = (row.getAttribute('data-biotype') || '').toLowerCase();
 			var diff     = row.getAttribute('data-difficult-mapping') === 'true';
@@ -61,11 +63,11 @@
 		// Why is the table empty? Count hidden rows by the filter that removed them, so the
 		// count line can name it (the "Difficult mapping" column is itself hidden by default).
 		var reasons = [
-			{key: 'difficult', text: 'in hard-to-map regions', filterLabel: 'Show hard-to-map regions', count: 0},
-			{key: 'pseudo',    text: 'in pseudogenes',         filterLabel: 'Show pseudogenes',          count: 0},
-			{key: 'lowvaf',    text: 'in under 20% of reads',  filterLabel: 'Show variants in under 20% of reads', count: 0},
+			{key: 'difficult', text: 'in hard-to-map regions',  filter: chips.difficult, count: 0},
+			{key: 'pseudo',    text: 'in pseudogenes',          filter: chips.pseudo,    count: 0},
+			{key: 'lowvaf',    text: 'in under 20% of reads',   filter: chips.lowvaf,    count: 0},
 			{key: 'parent',    text: 'where the parent also differs from the reference',
-			 filterLabel: 'Show sites where the parent also differs from the reference', count: 0}
+			 filter: chips.parent, count: 0}
 		];
 		var by = {};
 		for (var i = 0; i < reasons.length; i++) by[reasons[i].key] = reasons[i];
