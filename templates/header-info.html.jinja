@@ -20,7 +20,7 @@
 <article>
 <h1>{{ page_title | default('WGS Genome Integrity and CRISPR Edit QC Report') }}</h1>
 {% if active_page == 'summary' %}
-<p>Whole-genome sequencing check of an edited cell line: (1) Is the intended edit present and correct? (2) Did anything else change compared with the parental line?
+<p>This report uses PacBio HiFi whole-genome sequencing to answer two questions about the edited cell line. (1) Is the intended edit present and correct? (2) What other genomic differences do we detect compared with the parental line?
 {% elif active_page == 'variants' %}
 <p>Almost all of the millions of differences from the reference genome are inherited from the parental line. This page lists only the new ones that are rare and predicted to change a protein.
 {% endif %}
@@ -58,7 +58,7 @@
 	{% endif %}
 	<tr>
 		<th>Report details
-		<td>Date {{ generation_date }}{% if reference_genome %} &middot; Reference genome {{ reference_genome }}{% endif %}{% if report_version %} &middot; Version v{{ report_version }}{% endif %}
+		<td>Generated {{ generation_date }}{% if reference_genome %} &middot; Reference genome {{ reference_genome }}{% endif %}{% if report_version %} &middot; Version v{{ report_version }}{% endif %}
 	{% for row in extra_info_rows | default([]) %}
 	<tr>
 		<th>{{ row.label }}{% if row.tooltip %}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ row.tooltip }}{% endif %}
