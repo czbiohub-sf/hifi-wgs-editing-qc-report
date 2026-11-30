@@ -302,6 +302,12 @@ IGV_DEPTH_LOWRES_WINDOW = 100000  # Window size (bp) for low-resolution depth ou
 IGV_CNV_SIZE_THRESHOLD = 1000000  # CNVs >= 1Mb included in bookmarks
 IGV_CNV_PERCENT_THRESHOLD = 5.0  # CNVs affecting >= 5% of chromosome included in bookmarks
 
+# CNV report highlighting. A chromosome-scale gain or loss is often reported as many adjacent
+# calls (a trisomy can arrive as ~30 rows), so the threshold is applied to the total of all
+# same-copy-number regions on a chromosome, not to a single row.
+CNV_KARYOTYPE_PCT_THRESHOLD = 15.0  # % of a chromosome at one copy number -> red
+CNV_WHOLE_CHROM_PCT = 80.0  # at or above this, call it a whole-chromosome rather than segmental change
+
 # P53 pathway integrity gene panel (GRCh38 coordinates)
 P53_PATHWAY_GENES = [
     {"symbol": "TP53",   "chrom": "chr17", "start": 7661779,   "end": 7687546,

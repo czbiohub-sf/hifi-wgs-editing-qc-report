@@ -28,6 +28,8 @@ from .config import (
     EDIT_TYPE_LABELS,
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
+    CNV_KARYOTYPE_PCT_THRESHOLD,
+    CNV_WHOLE_CHROM_PCT,
     GRCH38_CHROM_SIZES,
     INTEGRATION_CAUTION_THRESHOLD,
     INTEGRATION_PASS_THRESHOLD,
@@ -49,7 +51,7 @@ from .config import (
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
 )
-from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes
+from .cnv_analysis import annotate_cnv_calls, mark_expected_hemizygous, parse_annotsv_genes, parse_cnvpytor_calls, parse_gff3_protein_coding_genes, parse_phased_sv_vcf, parse_tertiary_sv_vcf_genes, summarize_chromosomes
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .depth_plot import generate_depth_plot
 from .edit_integration_analysis import categorize_integration
@@ -4296,6 +4298,15 @@ class ReportGenerator:
             midpoint = (call["start"] + call["end"]) // 2
             call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
 
+        # The single X/Y of a male line is normal, so it is neither highlighted nor counted
+        # towards a chromosome total.
+        mark_expected_hemizygous(cnv_calls, sample_data.get("sex", ""))
+        chrom_summaries, karyotype_flagged = summarize_chromosomes(
+            cnv_calls, GRCH38_CHROM_SIZES, CNV_KARYOTYPE_PCT_THRESHOLD, CNV_WHOLE_CHROM_PCT
+        )
+        for call in cnv_calls:
+            call["karyotype_flag"] = (call["chrom"], call["copy_number"]) in karyotype_flagged
+
         sample_data["cnv_calls"] = cnv_calls
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
@@ -4305,9 +4316,10 @@ class ReportGenerator:
         if cnv_summary:
             extra_info_rows = [
                 {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
-                {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
-                {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
-                {"label": "Total Autosome Length Affected", "value": f"{cnv_summary.get('total_autosome_bp', 0):,} bp"},
+                {"label": "CNV: deletions", "value": cnv_summary.get("deletions", 0)},
+                {"label": "CNV: duplications", "value": cnv_summary.get("duplications", 0)},
+                {"label": "Total Autosome (chr1-22) Length Affected",
+                 "value": f"{cnv_summary.get('total_autosome_bp', 0):,} bp"},
             ]
 
         context = self._base_context(sample_data, "cnv")
@@ -4317,6 +4329,8 @@ class ReportGenerator:
             "parent_sample_id": parent_sample_id,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
             "cnv_calls": cnv_calls,
+            "chrom_cnv_summaries": chrom_summaries,
+            "karyotype_pct_threshold": CNV_KARYOTYPE_PCT_THRESHOLD,
             **self._build_igv_context(igv_data),
         })
 

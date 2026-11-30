@@ -9,24 +9,40 @@
 <script>
 (function () {
 	var showInherited = false, showDifficult = false;
+	var chips = {};
 	initInteractiveTable('cnv-table', function (ctrl, addFilter) {
-		ctrl.appendChild(addFilter(
-			'Show inherited CNVs',
+		// Registered under a key so the hidden-row reporter below can switch a filter on without
+		// having to repeat its label text.
+		function chip(key, labelText, tooltip, checked, onChange) {
+			chips[key] = addFilter(labelText, tooltip, checked, onChange);
+			ctrl.appendChild(chips[key]);
+		}
+		chip('inherited',
+			'Show regions shared with the parental line (inherited CNVs)',
 			'Show CNVs where the parent has a same-direction CNV with ≥50% overlap (likely inherited from parent cell line)',
-			showInherited,
-			function (v) { showInherited = v; }
-		));
-		ctrl.appendChild(addFilter(
+			showInherited, function (v) { showInherited = v; });
+		chip('difficult',
 			'Show difficult regions',
 			'Show CNVs whose midpoint falls in GIAB low-mappability or segmental duplication regions',
-			showDifficult,
-			function (v) { showDifficult = v; }
-		));
+			showDifficult, function (v) { showDifficult = v; });
 		return function (row) {
 			var isInherited = row.getAttribute('data-inherited') === 'true';
 			var isDifficult = row.getAttribute('data-difficult-mapping') === 'true';
 			return (!isInherited || showInherited) && (!isDifficult || showDifficult);
 		};
+	}, null, function (hiddenRows) {
+		// Most rows of a CNV table are hidden by default, so the count on its own ("2 of 70")
+		// cannot be reconciled with the numbers above it. Name the filter that removed them.
+		// Each row is attributed to one reason only, so the counts add up to the hidden total.
+		var reasons = [
+			{key: 'inherited', text: 'shared with the parental line', filter: chips.inherited, count: 0},
+			{key: 'difficult', text: 'in hard-to-map regions',        filter: chips.difficult, count: 0}
+		];
+		for (var r = 0; r < hiddenRows.length; r++) {
+			if (hiddenRows[r].getAttribute('data-inherited') === 'true' && !showInherited) reasons[0].count++;
+			else if (hiddenRows[r].getAttribute('data-difficult-mapping') === 'true' && !showDifficult) reasons[1].count++;
+		}
+		return reasons.filter(function (x) { return x.count > 0; });
 	});
 }());
 </script>

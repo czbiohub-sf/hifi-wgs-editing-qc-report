@@ -493,3 +493,73 @@ def annotate_cnv_calls(
         call["inherited"] = max_parent_overlap >= _OVERLAP_THRESHOLD
 
     return calls
+
+
+def mark_expected_hemizygous(calls: list[dict[str, Any]], sex: str) -> list[dict[str, Any]]:
+    """Flag the single copy of chrX/chrY a male line is expected to have.
+
+    One copy there is the normal state, not a deletion, so these rows must not be highlighted
+    as a karyotype abnormality. Sets ``expected_hemizygous`` on every call (False elsewhere).
+    """
+    is_male = str(sex).upper() == "MALE"
+    for call in calls:
+        call["expected_hemizygous"] = bool(
+            is_male and call["chrom"] in ("chrX", "chrY") and call["copy_number"] == 1
+        )
+    return calls
+
+
+def summarize_chromosomes(
+    calls: list[dict[str, Any]],
+    chrom_sizes: dict[str, int],
+    threshold_pct: float,
+    whole_chrom_pct: float,
+) -> tuple[list[dict[str, Any]], set[tuple[str, int]]]:
+    """Total up each chromosome's regions by copy number and report the substantial ones.
+
+    A chromosome-scale gain or loss reaches the report as many adjacent regions — a trisomy can
+    arrive as ~30 rows, none of them individually large — so a per-row size threshold never fires
+    on the one finding that matters. Adding the regions up per (chromosome, copy number) catches it.
+
+    Returns (summaries, flagged) where summaries are display-ready dicts ordered by chromosome and
+    flagged holds the (chrom, copy_number) pairs whose rows should be highlighted.
+    """
+    totals: dict[tuple[str, int], dict[str, Any]] = {}
+    for call in calls:
+        if call.get("expected_hemizygous"):
+            continue  # the normal single X/Y of a male line is not a copy-number finding
+        key = (call["chrom"], call["copy_number"])
+        agg = totals.setdefault(key, {"bp": 0, "regions": 0})
+        agg["bp"] += call["size"]
+        agg["regions"] += 1
+
+    def _chrom_order(chrom: str) -> tuple[int, str]:
+        body = chrom[3:]
+        return (int(body), "") if body.isdigit() else (99, body)
+
+    summaries = []
+    flagged = set()
+    for (chrom, cn), agg in sorted(totals.items(), key=lambda kv: (_chrom_order(kv[0][0]), kv[0][1])):
+        chrom_size = chrom_sizes.get(chrom)
+        if not chrom_size:
+            continue
+        pct = agg["bp"] / chrom_size * 100
+        if pct < threshold_pct:
+            continue
+        flagged.add((chrom, cn))
+        direction = "gain" if cn > 2 else "loss"
+        scale = "whole-chromosome" if pct >= whole_chrom_pct else "large segmental"
+        summaries.append({
+            "chrom": chrom,
+            "copy_number": cn,
+            "pct": pct,
+            "regions": agg["regions"],
+            "bp": agg["bp"],
+            "text": (
+                f"{chrom}: {pct:.1f}% of the chromosome at {cn} "
+                f"cop{'y' if cn == 1 else 'ies'} ({agg['regions']} "
+                f"region{'' if agg['regions'] == 1 else 's'}) "
+                f"— consistent with a {scale} {direction}."
+            ),
+        })
+    return summaries, flagged
