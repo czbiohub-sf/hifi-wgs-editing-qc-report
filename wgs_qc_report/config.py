@@ -241,6 +241,15 @@ IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB se
 # Download using: ./download_giab_segdup.sh
 # Then set path: IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"
 LOWMAP_SEGDUP_BED = "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"
+# A CNV segment is "difficult mapping" when at least this fraction of it lies in LOWMAP_SEGDUP_BED.
+CNV_DIFFICULT_MIN_FRACTION = 0.5
+# Reference tables for hiding depth-outlier bins in the CNVpytor plot (download_giab_segdup.sh).
+CNV_PLOT_TRACKS = {
+    "satellite": "reference_data/GRCh38_satellites.bed.gz",
+    "segdup": "reference_data/GRCh38_segdups.bed.gz",
+    "gap": "reference_data/UCSC_hg38_gap.bed.gz",
+    "repeat": "reference_data/UCSC_hg38_rmsk.merged.bed.gz",
+}
 ENSEMBL_GFF3 = "reference_data/ensembl.GRCh38.101.reformatted.gff3.gz"  # Ensembl GRCh38 gene annotations (protein-coding gene fallback for CNV gene overlap)  # GIAB low-map + segdup regions for difficult mapping annotation
 IGV_LOWMAP_SEGDUP_URL = (
     "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"  # URL for Low Map + SegDup reference

@@ -27,6 +27,8 @@ from .config import (
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
     GRCH38_CHROM_SIZES,
+    CNV_DIFFICULT_MIN_FRACTION,
+    CNV_PLOT_TRACKS,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
     MAX_STRUCTURAL_VARIANTS,
@@ -447,6 +449,22 @@ class ReportGenerator:
         )
         self._difficult_mapping_intervals = result
         return result
+
+    def _difficult_fraction(self, chrom: str, start: int, end: int, intervals: dict) -> float:
+        """Fraction of [start, end) inside merged difficult-mapping intervals for chrom."""
+        region = intervals.get(chrom)
+        if region is None:
+            alt = chrom[3:] if chrom.startswith("chr") else "chr" + chrom
+            region = intervals.get(alt)
+        if not region or end <= start:
+            return 0.0
+        starts, ends = region
+        i = max(0, bisect.bisect_right(starts, start) - 1)
+        covered = 0
+        while i < len(starts) and starts[i] < end:
+            covered += max(0, min(ends[i], end) - max(starts[i], start))
+            i += 1
+        return covered / (end - start)
 
     def _is_difficult_mapping(self, chrom: str, pos: int, intervals: dict) -> bool:
         """Return True if pos (1-based) overlaps any difficult-mapping interval for chrom."""
@@ -4074,6 +4092,7 @@ class ReportGenerator:
         # Generate custom CNVpytor manhattan plot from pytor file
         sample_id = sample_data["sample_id"]
         cnvpytor_manhattan = ""
+        cnv_plot = None
         pytor_file = sample_data.get("cnvpytor_pytor_file")
         if pytor_file and file_exists(pytor_file):
             # Parse edit target for annotation line
@@ -4089,13 +4108,16 @@ class ReportGenerator:
                     self.logger.warning(f"Could not parse expected edit for manhattan annotation: {e}")
 
             difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
-            cnvpytor_manhattan = CNVpytorManhattanPlot(pytor_file).generate(
+            cnv_plot = CNVpytorManhattanPlot(pytor_file)
+            cnvpytor_manhattan = cnv_plot.generate(
                 sample_id=sample_id,
                 output_dir=sample_report_dir,
-                sex=sample_data.get("sex", "FEMALE"),
+                sex=sample_data.get("sex") if sample_data.get("sex") in ("MALE", "FEMALE") else "FEMALE",
                 edit_chrom=edit_chrom,
                 edit_pos=edit_pos,
                 difficult_intervals=difficult_intervals or None,
+                tracks=CNV_PLOT_TRACKS,
+                chrom_sizes=GRCH38_CHROM_SIZES,
             )
         elif sample_data.get("cnvpytor_manhattan_plot"):
             # Fall back to copying the upstream-generated plot
@@ -4134,8 +4156,10 @@ class ReportGenerator:
         # Add difficult-mapping flag
         difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
-            midpoint = (call["start"] + call["end"]) // 2
-            call["difficult_mapping"] = self._is_difficult_mapping(call["chrom"], midpoint, difficult_intervals)
+            call["difficult_mapping"] = (
+                self._difficult_fraction(call["chrom"], call["start"], call["end"], difficult_intervals)
+                >= CNV_DIFFICULT_MIN_FRACTION
+            )
 
         sample_data["cnv_calls"] = cnv_calls
 

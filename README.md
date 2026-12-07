@@ -51,6 +51,9 @@ wgs-qc-report/
 │   ├── utils.py                  # VCF utilities & helpers
 │   ├── core.py                   # ReportGenerator orchestration
 │   ├── cnv_analysis.py           # CNV report analysis
+│   ├── cnv_outliers.py           # outlier-bin hiding for the CNVpytor plot
+│   ├── cnvpytor_plot.py          # CNVpytor depth plot
+│   ├── expected_cn.py            # expected copy number by sex, hemizygous regions
 │   ├── edit_integration_analysis.py  # on-target HDR/WT/misintegration classification
 │   ├── igv_builder.py            # IGV browser link construction
 │   ├── lof_analysis.py           # loss-of-function gene analysis
@@ -140,6 +143,8 @@ This repo depends on the following externally-hosted reference datasets:
   downloaded via `download_giab_segdup.sh` from the
   [NCBI GIAB FTP release](https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/),
   used for IGV tracks and difficult-mapping annotation.
+- **Satellite repeats (GIAB), UCSC hg38 assembly gaps and RepeatMasker**: downloaded by the same script,
+  used to hide depth-outlier bins in the CNVpytor plot.
 - **TP53 mutation/polymorphism database**: downloaded via `prepare_tp53_db.py` from the
   [IARC TP53 Database](https://tp53.cancer.gov/), used to build `tp53_flaggable.csv.gz`
   for LoF classification in `lof.html`.
