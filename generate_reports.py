@@ -44,6 +44,12 @@ def main():
         action="store_true",
         help="Also export each sample's reports to PDF with headless Chrome (CHROME_BIN overrides discovery)",
     )
+    parser.add_argument(
+        "--censor-contigs",
+        nargs="+",
+        metavar="CONTIG",
+        help="Remove these contigs (e.g. chrY) from all tables, plots, IGV tracks, and copied data files",
+    )
     parser.add_argument("--profile", action="store_true", help="Enable performance profiling (pyinstrument + per-phase timing)")
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging")
     parser.add_argument(
@@ -64,6 +70,7 @@ def main():
             base_path_rewrite=args.rewrite_base_path,
             force_regenerate_plots=args.force_regenerate_plots,
             version=__version__,
+            censor_contigs=args.censor_contigs,
             profile=args.profile,
         )
 

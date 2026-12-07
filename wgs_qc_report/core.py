@@ -56,6 +56,7 @@ from .verdicts import (
     cnv_hidden_text,
 )
 from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
+from .censor import ContigCensor
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
 csv.field_size_limit(10000000)
@@ -69,6 +70,7 @@ class ReportGenerator:
         base_path_rewrite: Optional[str] = None,
         force_regenerate_plots: bool = False,
         version: Optional[str] = None,
+        censor_contigs: Optional[list[str]] = None,
         profile: bool = False,
     ):
         """
@@ -80,6 +82,7 @@ class ReportGenerator:
             base_path_rewrite: New base path to rewrite absolute paths
             force_regenerate_plots: Force regeneration of depth plots even if they exist
             version: Version string for reports (defaults to package version)
+            censor_contigs: Contigs (e.g. chrY) to remove from every data file, table, plot, and IGV track
         """
         self.pipeline_dir = Path(pipeline_dir)
         self.output_dir = Path(output_dir)
@@ -97,6 +100,11 @@ class ReportGenerator:
         self.inputs = self._load_json("inputs.json")
         self.outputs = self._load_json("outputs.json")
         self.samples = self.inputs["humanwgs_family.family"]["samples"]
+
+        self.censor: Optional[ContigCensor] = None
+        if censor_contigs:
+            self.censor = ContigCensor(censor_contigs, self.output_dir / ".censored", self.logger)
+            self.censor.apply_to_module_lists()
 
         template_dir = Path(__file__).parent.parent / "templates"
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir),
@@ -259,7 +267,12 @@ class ReportGenerator:
     def _get_output(self, key: str, sample_idx: int) -> Optional[str]:
         """Get pipeline output value and rewrite path if needed."""
         value = self._safe_get_output(key, sample_idx)
-        return self._rewrite_path(value) if value else None
+        path = self._rewrite_path(value) if value else None
+        if path and self.censor:
+            path = self.censor.stage(
+                key, path, lambda k: self._rewrite_path(self._safe_get_output(k, sample_idx) or "") or None
+            )
+        return path
 
     def extract_sample_data(self, sample_idx: int) -> dict[str, Any]:
         """Extract all relevant data for a sample."""
@@ -1217,6 +1230,7 @@ class ReportGenerator:
             "igv_regions": igv_data.get("regions", []),
             "igv_roi": igv_data.get("roi", []),
             "has_igv": igv_data.get("has_tracks", False),
+            "igv_censored_contigs": sorted(self.censor.contigs) if self.censor else [],
             "igv_js_cdn": IGV_JS_CDN,
         }
 
@@ -2336,6 +2350,12 @@ class ReportGenerator:
             snv_stats["report_count"] = snv_report_count
         if sv_stats:
             sv_stats["report_count"] = sv_report_count
+        if self.censor:
+            # the pipeline's prioritized counts include the removed contigs
+            if snv_stats:
+                snv_stats["prioritized"] = snv_report_count
+            if sv_stats:
+                sv_stats["prioritized"] = sv_report_count
 
         context = self._base_context(sample_data, "variants")
         context["page_title"] = "Genomic Variants"
@@ -2970,6 +2990,7 @@ class ReportGenerator:
                 if parent_sample_id else None
             )
             if (joint_vcf and file_exists(joint_vcf) and edit_chrom and edit_cut_pos is not None
+                    and (not self.censor or self.censor.allows_region(edit_chrom))
                     and parent_idx_for_loh is not None):
                 local_rel = self._generate_loh_local_plot(
                     joint_vcf, joint_vcf_idx, edit_chrom, edit_cut_pos,
