@@ -394,7 +394,7 @@ def annotate_cnv_calls(
       - parent_copy_number: int | None
 
     Gene lookup order:
-      1. tertiary_sv_filtered_vcf BCSQ (most reliable, includes inherited SVs)
+      1. annotated_sv_vcf BCSQ (most reliable, includes inherited SVs)
       2. AnnotSV annotated TSV (covers qual-filtered SVs not in tertiary)
       3. GFF3 protein-coding gene index (position overlap fallback for depth-only calls)
 

@@ -86,16 +86,13 @@
 					<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase. Variants are annotated by Ensembl VEP and Slivar. HIGH or MODERATE impact rare variants are shown for review.
 					{% if snv_pipeline_stats %}
 					<table class=filter-stats-table>
-					<thead><tr><th>Step<th>Description<th>Count
+					<thead><tr><th>Step<th>Count<th>Filter parameters
 					<tbody>
-					<tr><td>Caller Output<td>DeepVariant calls <50bp, VAF&ge;0.1, GLnexus joint calling, HiPhase<td>{{ snv_pipeline_stats.raw if snv_pipeline_stats.raw is not none else '—' }}
-					<tr><td>Basic+Tertiary Filter<td>FILTER=PASS, bcftools norm; Slivar AC/AF/nhomalt thresholds<td>{{ snv_pipeline_stats.quality_filtered if snv_pipeline_stats.quality_filtered is not none else '—' }}
-					{% if snv_pipeline_stats.parent_filtered is not none %}
-					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ snv_pipeline_stats.parent_filtered }}
-					{% endif %}
-					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1, FILTER="PASS"/"."<td>{{ snv_pipeline_stats.qual_filtered if snv_pipeline_stats.qual_filtered is not none else '—' }}
-					<tr><td>Consequence Filter<td>VEP IMPACT&ge;MODERATE, gnomAD MAX_AF&lt;0.001<td>{{ snv_pipeline_stats.concern_filtered if snv_pipeline_stats.concern_filtered is not none else '—' }}
-					<tr><td>Variants for Review<td>Excluding SIFT tolerated / PolyPhen benign<td>{{ snv_pipeline_stats.report_count if snv_pipeline_stats.report_count is not none else '—' }}
+					<tr><td>Annotated<td>{{ '{:,}'.format(snv_pipeline_stats.annotated) if snv_pipeline_stats.annotated is not none else '—' }}<td>Non-reference, non-missing sample genotypes after splitting multiallelic sites; VEP and population allele frequency annotation only (none removed).
+					<tr><td>Parent subtracted<td>{{ '{:,}'.format(snv_pipeline_stats.parent_subtracted) if snv_pipeline_stats.parent_subtracted is not none else '—' }}<td>Normalization, and variants also present in the parental line removed (truvari consistency)
+					<tr><td>High quality<td>{{ '{:,}'.format(snv_pipeline_stats.high_quality) if snv_pipeline_stats.high_quality is not none else '—' }}<td>FILTER=PASS, GQ&ge;{{ defs.gq_min }}, alt allele fraction &ge;{{ defs.vaf_min }}
+					<tr><td>Prioritized<td>{{ '{:,}'.format(snv_pipeline_stats.prioritized) if snv_pipeline_stats.prioritized is not none else '—' }}<td>VEP IMPACT is HIGH or MODERATE, gnomAD MAX_AF&lt;{{ defs.gnomad_af_max }} or absent
+					<tr><td>Variants for review<td>{{ '{:,}'.format(snv_pipeline_stats.report_count) if snv_pipeline_stats.report_count is not none else '—' }}<td>Excluding SIFT tolerated / PolyPhen benign
 					</table>
 					{% endif %}
 				</details>
@@ -193,18 +190,13 @@
 					<p>Structural variants (&ge;50bp) were called by Sawfish (joint) and PAV (&ge;1000bp, assembly-based), merged and phased with HiPhase. Annotated by AnnotSV with CCG gene overlap.
 					{% if sv_pipeline_stats %}
 					<table class=filter-stats-table>
-					<thead><tr><th>Step<th>Description<th>Count
+					<thead><tr><th>Step<th>Count<th>Filter parameters
 					<tbody>
-					<tr><td>Caller Output<td>Sawfish+PAV calls, merged and phased<td>{{ sv_pipeline_stats.raw if sv_pipeline_stats.raw is not none else '—' }}
-					<tr><td>Basic+Tertiary Filter<td>svpack FILTER=PASS, length&ge;50bp; high-frequency population SVs removed<td>{{ sv_pipeline_stats.quality_filtered if sv_pipeline_stats.quality_filtered is not none else '—' }}
-					{% if sv_pipeline_stats.parent_filtered is not none %}
-					<tr><td>Parent Filter<td>Variants shared with parent removed (truvari consistency)<td>{{ sv_pipeline_stats.parent_filtered }}
-					{% endif %}
-					{% if sv_pipeline_stats.qual_filtered is not none %}
-					<tr><td>Quality Filter<td>GQ&ge;20, VAF&gt;0.1 (PAV: COV_PROP&gt;0.1), FILTER="PASS"/"."<td>{{ sv_pipeline_stats.qual_filtered }}
-					{% endif %}
-					<tr><td>Consequence Filter<td>AnnotSV score&ge;0.30<td>{{ sv_pipeline_stats.concern_filtered if sv_pipeline_stats.concern_filtered is not none else '—' }}
-					<tr><td>Variants for Review<td>Shown in table below<td>{{ sv_pipeline_stats.report_count if sv_pipeline_stats.report_count is not none else '—' }}
+					<tr><td>Annotated<td>{{ '{:,}'.format(sv_pipeline_stats.annotated) if sv_pipeline_stats.annotated is not none else '—' }}<td>Non-reference, non-missing sample genotypes after splitting multiallelic sites; AnnotSV and population SV frequency annotation only (none removed).
+					<tr><td>Parent subtracted<td>{{ '{:,}'.format(sv_pipeline_stats.parent_subtracted) if sv_pipeline_stats.parent_subtracted is not none else '—' }}<td>Normalization, and variants also present in the parental line removed (truvari consistency)
+					<tr><td>High quality<td>{{ '{:,}'.format(sv_pipeline_stats.high_quality) if sv_pipeline_stats.high_quality is not none else '—' }}<td>FILTER=PASS, GQ&ge;{{ defs.gq_min }}, alt allele fraction &ge;{{ defs.vaf_min }} (PAV assembly SVs: COV_PROP&gt;0.1, no GQ check)
+					<tr><td>Prioritized<td>{{ '{:,}'.format(sv_pipeline_stats.prioritized) if sv_pipeline_stats.prioritized is not none else '—' }}<td>AnnotSV ACMG class {{ defs.sv_review_classes }}
+					<tr><td>Variants for review<td>{{ '{:,}'.format(sv_pipeline_stats.report_count) if sv_pipeline_stats.report_count is not none else '—' }}<td>Shown in table below
 					</table>
 					{% endif %}
 				</details>

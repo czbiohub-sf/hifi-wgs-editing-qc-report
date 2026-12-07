@@ -91,10 +91,14 @@ important outputs
 | `humanwgs_family.stat_small_variant_INDEL_count`             | count of small variant INDELs                                                  |
 | `humanwgs_family.stat_small_variant_TSTV_ratio`              | SNV transition/transversion ratio                                              |
 | `humanwgs_family.stat_small_variant_HETHOM_ratio`            | het/hom ratio for small variants                                               |
-| `humanwgs_family.stat_concerning_SNV_count`                  | count of concerning small variants after filtering                             |
-| `humanwgs_family.stat_concerning_SV_count`                   | count of concerning SVs after filtering                                        |
-| `humanwgs_family.stat_parent_filtered_SNV_count`             | count of small variants remaining after parent filtering                       |
-| `humanwgs_family.stat_parent_filtered_SV_count`              | count of SVs remaining after parent filtering                                  |
+| `humanwgs_family.stat_small_variant_high_impact_rare_count`  | count of prioritized (high impact, rare) small variants                        |
+| `humanwgs_family.stat_sv_acmg_class_4_5_count`               | count of prioritized SVs (AnnotSV ACMG class 4-5)                              |
+| `humanwgs_family.stat_small_variant_parent_subtracted_count` | count of small variants remaining after parent subtraction                     |
+| `humanwgs_family.stat_small_variant_annotated_count`         | count of annotated small variants (annotation only, no filtering)              |
+| `humanwgs_family.stat_small_variant_high_quality_count`      | count of small variants passing the high-quality filter                        |
+| `humanwgs_family.stat_sv_parent_subtracted_count`            | count of SVs remaining after parent subtraction                                |
+| `humanwgs_family.stat_sv_annotated_count`                    | count of annotated SVs (annotation only, no filtering)                         |
+| `humanwgs_family.stat_sv_high_quality_count`                 | count of SVs passing the high-quality filter                                   |
 | `humanwgs_family.stat_phase_block_ng50`                      | phase block NG50                                                               |
 | `humanwgs_family.stat_phased_basepairs`                      | total phased base pairs                                                        |
 | `humanwgs_family.inferred_sex`                               | sex inferred from sequencing data                                              |
@@ -106,9 +110,9 @@ important outputs
 | `humanwgs_family.read_length_plot`                           | PNG read length histogram                                                      |
 | `humanwgs_family.read_quality_plot`                          | PNG read quality histogram                                                     |
 | `humanwgs_family.snv_distribution_plot`                      | SNV type counts plot                                                           |
-| `humanwgs_family.sv_annotated_concerning_tsv`                | SV annotated and filtered to rare/concerning only                              |
+| `humanwgs_family.sv_acmg_class_4_5_tsv`                      | SVs prioritized to AnnotSV ACMG class 4-5                                      |
 | `humanwgs_family.sv_annotated_ccg_ranked_tsv`                | SV annotated with Compendium of Cancer Genes information                       |
-| `humanwgs_family.small_variant_annotated_filtered_tsv`       | small variants annotated and filtered to rare/concerning only                  |
+| `humanwgs_family.small_variant_high_impact_rare_tsv`         | small variants prioritized to VEP HIGH/MODERATE and rare                       |
 | `humanwgs_family.small_variant_annotated_ranked_tsv`         | all small variants annotated and ranked                                        |
 | `humanwgs_family.truvari_sv_consistency_tsv`                 | SV variant consistency (overlap) between samples                               |
 | `humanwgs_family.truvari_small_variant_consistency_tsv`      | small variant consistency between samples                                      |
@@ -117,7 +121,6 @@ important outputs
 | `humanwgs_family.cnvpytor_manhattan_plot`                    | Copy Number rainfall plot                                                      |
 | `humanwgs_family.cnvpytor_calls_tsv`                         | CNVpytor CNV calls table                                                       |
 | `humanwgs_family.sv_copynum_bedgraph`                        | Sawfish copy number calls by region (bedgraph)                                 |
-| `humanwgs_family.sv_copynum_summary`                         | Sawfish copy number call summary                                               |
 | `humanwgs_family.cpg_combined_bed`                           | CpG frequency annotated bed regions (non-phased)                               |
 | `humanwgs_family.edit_consensus_genbank`                     | CRISPR edit site consensus sequence annotation                                 |
 | `humanwgs_family.parent_consensus_genbank`                   | CRISPR edit site consensus sequence annotation in parent                       |
@@ -139,8 +142,11 @@ important outputs
 | `humanwgs_family.loh_het_intact_downstream_pct`              | percent heterozygous sites intact downstream of edit                           |
 | `humanwgs_family.loh_het_intact_downstream_ratio`            | ratio of intact het sites downstream of edit (used for LOH pass/fail)          |
 | `humanwgs_family.offtarget_bed`                              | Guidescan2-predicted CRISPR off-target regions +/- 20bp                        |
-| `humanwgs_family.parent_filtered_small_variant_vcf`          | normalized small variants after removing shared parent variants                |
-| `humanwgs_family.parent_filtered_sv_vcf`                     | normalized structural variants after removing shared parent variants           |
+| `humanwgs_family.parent_subtracted_small_variant_vcf`        | normalized small variants after removing shared parent variants                |
+| `humanwgs_family.high_quality_small_variant_vcf`             | parent-subtracted small variants passing FILTER=PASS, GQ and VAF thresholds    |
+| `humanwgs_family.parent_subtracted_sv_vcf`                   | normalized structural variants after removing shared parent variants           |
+| `humanwgs_family.high_quality_sv_vcf`                        | parent-subtracted SVs passing FILTER=PASS, GQ and VAF thresholds               |
+| `humanwgs_family.annotated_sv_vcf`                           | all SVs, annotated (gene lists for CNV annotation)                             |
 | `humanwgs_family.stats_file`                                 | post-upstream basic stats table                                                |
 
 Use other outputs where needed to construct reports. This table lists keys the report generator
@@ -203,15 +209,15 @@ The report directory structure is as in the following example:
     ├── offtarget/
     │   └── <sample_id>-offtarget-sites.bed
     └── variant/
-        ├── <sample_id>.parent_filtered.small_variant.concerning.tsv
-        ├── <sample_id>.parent_filtered.sv.annotsv_CCG.ranked.tsv
-        ├── <sample_id>.parent_filtered.sv.annotsv.ranked_concerning.tsv
+        ├── <sample_id>.parent_subtracted.small_variant.high_impact_rare.tsv
+        ├── <sample_id>.parent_subtracted.sv.annotsv_CCG.ranked.tsv
+        ├── <sample_id>.parent_subtracted.sv.annotsv.ranked_acmg_class_4_5.tsv
         ├── small_variant/
-        │   ├── <sample_id>.parent_filtered.small_variant.vcf.gz
-        │   └── <sample_id>.parent_filtered.small_variant.vcf.gz.tbi
+        │   ├── <sample_id>.parent_subtracted.small_variant.vcf.gz
+        │   └── <sample_id>.parent_subtracted.small_variant.vcf.gz.tbi
         └── sv/
-            ├── <sample_id>.parent_filtered.sv.vcf.gz
-            └── <sample_id>.parent_filtered.sv.vcf.gz.tbi
+            ├── <sample_id>.parent_subtracted.sv.vcf.gz
+            └── <sample_id>.parent_subtracted.sv.vcf.gz.tbi
 ```
 
 
@@ -342,7 +348,7 @@ floor are classified as experimentally-validated or computationally-predicted Lo
 polymorphisms are excluded.
 
 Also contains the **p53 Pathway Gene Check**: tile summary and variant/CNV details for
-TP53, MDM2, MDM4, ATM, CDKN2A, and CHEK2, drawn from parent-filtered VCFs.
+TP53, MDM2, MDM4, ATM, CDKN2A, and CHEK2, drawn from parent-subtracted VCFs.
 
 #### Additional gene tabs (e.g. BCOR)
 Per-gene LoF classification using available VEP annotations from the annotated ranked TSV,
@@ -382,12 +388,12 @@ whether the CNV is likely inherited or de novo.
 Reports rare and potentially concerning variants (both small variants and structural variants).
 
 #### Summary Statistics
-Table showing counts for both variant types and the number of variants omitted by parent filtering
-(calculated by subtracting parent-filtered counts from truvari consistency summary input numbers).
+Table showing counts at each stage for both variant types (annotated, parent subtracted, high quality,
+prioritized, shown in report), read from the `stats_file` rows.
 
 #### Concerning Variants Tables
-Displays entries from `humanwgs_family.sv_annotated_concerning_tsv` and
-`humanwgs_family.small_variant_annotated_filtered_tsv`.
+Displays entries from `humanwgs_family.sv_acmg_class_4_5_tsv` and
+`humanwgs_family.small_variant_high_impact_rare_tsv`.
 
 Includes variant annotations such as:
 - Genomic location (chromosome, position)
@@ -399,18 +405,21 @@ Includes variant annotations such as:
 
 Links to relevant NCBI Variation Viewer for detailed variant visualization.
 
-**Small variant filter chain**: DeepVariant+GLnexus caller (DeepVariant internal VAF≥0.1); FILTER=PASS,
-bcftools norm; parent-filtered (truvari); quality filter GQ≥20 and VAF>0.1.
+**Small variant stages**: DeepVariant+GLnexus caller; annotated (no filtering); parent subtracted
+(truvari); high quality (FILTER=PASS, GQ≥20, alt allele fraction ≥0.12); prioritized (VEP IMPACT HIGH or
+MODERATE, gnomAD MAX_AF<0.001 or absent).
 
-**SV filter chain**: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; parent-filtered (truvari);
-quality filter GQ≥20 and VAF>0.1 (PAV assembly SVs: COV_PROP>0.1, no GQ check).
+**SV stages**: Sawfish+PAV caller; annotated (no filtering); parent subtracted (truvari); high quality
+(FILTER=PASS, GQ≥20, alt allele fraction ≥0.12; PAV assembly SVs: COV_PROP>0.1, no GQ check);
+prioritized (AnnotSV ACMG class 4 or 5).
 
-(This mirrors the filter chain this pipeline applies upstream — if it changes there, update
-the description strings near `generate_variant_report` in `core.py` and this section together.)
+(This mirrors the stages this pipeline applies upstream. Thresholds quoted in the report come from
+`REPORT_DEFINITIONS` in `wgs_qc_report/config.py` and the table in `variant-report-template.html.jinja`;
+if the pipeline changes them, update both together.)
 
 The summary statistics table shows counts at each filter stage plus `report_count` (variants shown in
 this report). Small variant table includes `parent_GT`, `parent_AD`, `parent_AC` columns loaded from
-INFO fields of the parent-filtered VCF.
+INFO fields of the parent-subtracted VCF.
 
 **Parent Filtering**: Variants consistently present in parent samples are filtered out to focus on
 potentially novel or de novo variants. Parent selection follows same logic as CNV report (prefers

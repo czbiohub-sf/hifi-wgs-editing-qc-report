@@ -34,6 +34,7 @@ from .config import (
     P53_AMP_CN_THRESHOLD,
     P53_DEL_CN_THRESHOLD,
     P53_PATHWAY_GENES,
+    REPORT_DEFINITIONS,
     REPORT_GENERATORS,
     THRESHOLDS,
     TP53_FLAGGABLE_DB,
@@ -205,6 +206,7 @@ class ReportGenerator:
             "edit_info": sample_data["_edit_info"],
             "generation_date": sample_data["_generation_date"],
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "defs": REPORT_DEFINITIONS,
         }
 
     def _get_quality_class(self, value: float, metric: str) -> str:
@@ -298,14 +300,15 @@ class ReportGenerator:
             "read_quality_plot": "humanwgs_family.read_quality_plot",
             "mosdepth_region_bed": "humanwgs_family.mosdepth_region_bed",
             "small_variants_ranked": "humanwgs_family.small_variant_annotated_ranked_tsv",
-            "small_variants_concerning": "humanwgs_family.small_variant_annotated_filtered_tsv",
-            "structural_variants_concerning": "humanwgs_family.sv_annotated_concerning_tsv",
+            "small_variants_prioritized": "humanwgs_family.small_variant_high_impact_rare_tsv",
+            "structural_variants_prioritized": "humanwgs_family.sv_acmg_class_4_5_tsv",
             "sv_annotated_ccg_ranked": "humanwgs_family.sv_annotated_ccg_ranked_tsv",
-            "parent_filtered_small_variant_vcf": "humanwgs_family.parent_filtered_small_variant_vcf",
-            "parent_filtered_sv_vcf": "humanwgs_family.parent_filtered_sv_vcf",
+            "parent_subtracted_small_variant_vcf": "humanwgs_family.parent_subtracted_small_variant_vcf",
+            "parent_subtracted_sv_vcf": "humanwgs_family.parent_subtracted_sv_vcf",
+            "high_quality_small_variant_vcf": "humanwgs_family.high_quality_small_variant_vcf",
+            "high_quality_sv_vcf": "humanwgs_family.high_quality_sv_vcf",
             "cnv_bedgraph": "humanwgs_family.sv_copynum_bedgraph",
             "phased_sv_vcf": "humanwgs_family.phased_sv_vcf",
-            "tertiary_sv_filtered_vcf": "humanwgs_family.tertiary_sv_filtered_vcf",
             "cnvpytor_calls_tsv": "humanwgs_family.cnvpytor_calls_tsv",
             "sv_annotated_tsv": "humanwgs_family.sv_annotated_tsv",
         }
@@ -378,51 +381,6 @@ class ReportGenerator:
         combined_stats["length_class"] = self._get_quality_class(combined_stats["mean_hifi_read_length"], "read_length")
 
         return combined_stats
-
-    def _calculate_parent_filtering_stats(self, sample_data: dict[str, Any]) -> dict[str, Any]:
-        """Calculate statistics about parent variant filtering."""
-        sample_id = sample_data.get("sample_id", "")
-
-        original_sv_count = self._get_truvari_variant_count(sample_data.get("truvari_sv_consistency_report"), sample_id)
-        original_small_count = self._get_truvari_variant_count(
-            sample_data.get("truvari_small_variant_consistency_report"), sample_id
-        )
-
-        remaining_sv_count = BcftoolsHelper.count_variants(sample_data.get("parent_filtered_sv_vcf"))
-        remaining_small_count = BcftoolsHelper.count_variants(sample_data.get("parent_filtered_small_variant_vcf"))
-
-        return {
-            "parent_sv_filtered": max(0, original_sv_count - remaining_sv_count),
-            "parent_small_variants_filtered": max(0, original_small_count - remaining_small_count),
-        }
-
-    def _get_truvari_variant_count(self, report_file: str, sample_id: str) -> int:
-        """Extract variant count for a sample from truvari consistency report txt file."""
-        if not file_exists(report_file):
-            return 0
-
-        try:
-            with open(report_file) as f:
-                in_file_section = False
-                for line in f:
-                    if line.startswith("#File\tNumCalls"):
-                        in_file_section = True
-                        continue
-
-                    if in_file_section and line.startswith("#"):
-                        break
-
-                    if in_file_section and sample_id in line and ".vcf.gz" in line:
-                        parts = line.strip().split("\t")
-                        if len(parts) >= 2:
-                            try:
-                                return int(parts[-1])
-                            except ValueError:
-                                continue
-        except Exception as e:
-            self.logger.warning(f"Error reading truvari report {report_file}: {e}")
-
-        return 0
 
     def _load_difficult_mapping_regions(self, bed_file: str) -> dict:
         """Load a BED file of difficult-mapping regions into per-chrom sorted interval arrays.
@@ -1192,8 +1150,8 @@ class ReportGenerator:
             Dictionary with IGV-required data keys
         """
         return {
-            "small_variant_vcf": sample_data.get("parent_filtered_small_variant_vcf"),
-            "sv_vcf": sample_data.get("parent_filtered_sv_vcf"),
+            "small_variant_vcf": sample_data.get("parent_subtracted_small_variant_vcf"),
+            "sv_vcf": sample_data.get("parent_subtracted_sv_vcf"),
             "depth_bed": sample_data.get("mosdepth_region_bed"),
             "cnv_bedgraph": sample_data.get("cnv_bedgraph"),
             "parent_cnv_bedgraph": sample_data.get("parent_cnv_bedgraph"),
@@ -2290,17 +2248,17 @@ class ReportGenerator:
                     return {
                         "snv": {
                             "raw": snv_raw,
-                            "quality_filtered": _int(row.get("quality_filtered_SNV_count")),
-                            "parent_filtered": _int(row.get("parent_filtered_SNV_count")),
-                            "qual_filtered": _int(row.get("qual_filtered_small_variant_count")),
-                            "concern_filtered": _int(row.get("concerning_SNV_count")),
+                            "annotated": _int(row.get("small_variant_annotated_count")),
+                            "parent_subtracted": _int(row.get("small_variant_parent_subtracted_count")),
+                            "high_quality": _int(row.get("small_variant_high_quality_count")),
+                            "prioritized": _int(row.get("small_variant_high_impact_rare_count")),
                         },
                         "sv": {
                             "raw": sv_raw,
-                            "quality_filtered": _int(row.get("quality_filtered_SV_count")),
-                            "parent_filtered": _int(row.get("parent_filtered_SV_count")),
-                            "qual_filtered": _int(row.get("qual_filtered_SV_count")),
-                            "concern_filtered": _int(row.get("concerning_SV_count")),
+                            "annotated": _int(row.get("sv_annotated_count")),
+                            "parent_subtracted": _int(row.get("sv_parent_subtracted_count")),
+                            "high_quality": _int(row.get("sv_high_quality_count")),
+                            "prioritized": _int(row.get("sv_acmg_class_4_5_count")),
                         },
                     }
         except Exception as e:
@@ -3268,9 +3226,9 @@ class ReportGenerator:
         edit_type = edit_info.get("type")
 
         if edit_type == "SNV" or (edit_type in ["INS", "DEL"] and payload_length < 50):
-            vcf_file_key = "parent_filtered_small_variant_vcf"
+            vcf_file_key = "parent_subtracted_small_variant_vcf"
         else:
-            vcf_file_key = "parent_filtered_sv_vcf"
+            vcf_file_key = "parent_subtracted_sv_vcf"
 
         # Search for on-target variants
         # we can get `None` length records if BND or complex SVs present
@@ -3589,7 +3547,7 @@ class ReportGenerator:
             return {"flagged_variants": [], "has_findings": False, "db_available": db_available}
 
         raw_variants = self._search_variants_in_region(
-            sample_data, "parent_filtered_small_variant_vcf",
+            sample_data, "parent_subtracted_small_variant_vcf",
             tp53_gene["chrom"], tp53_gene["start"], tp53_gene["end"],
         )
         tp53_variants = [v for v in raw_variants if vaf_float(v.get("vaf")) >= 0.15]
@@ -3737,8 +3695,9 @@ class ReportGenerator:
         import tempfile
         from collections import defaultdict
 
-        small_vcf = sample_data.get("parent_filtered_small_variant_vcf")
-        sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+        small_vcf = (sample_data.get("high_quality_small_variant_vcf")
+                     or sample_data.get("parent_subtracted_small_variant_vcf"))
+        sv_vcf = sample_data.get("high_quality_sv_vcf") or sample_data.get("parent_subtracted_sv_vcf")
 
         offtarget_sites = sample_data.get("offtarget_sites", [])
 
@@ -4128,7 +4087,7 @@ class ReportGenerator:
 
         # Parse annotation sources
         phased_sv_vcf = sample_data.get("phased_sv_vcf")
-        tertiary_vcf = self._get_output("humanwgs_family.tertiary_sv_filtered_vcf", -1)
+        tertiary_vcf = self._get_output("humanwgs_family.annotated_sv_vcf", -1)
         cnvpytor_tsv = sample_data.get("cnvpytor_calls_tsv")
 
         phased_svs = parse_phased_sv_vcf(phased_sv_vcf) if phased_sv_vcf else []
@@ -4264,10 +4223,10 @@ class ReportGenerator:
                     f"(abs: {os.path.abspath(LOWMAP_SEGDUP_BED)!r})"
                 )
                 difficult_mapping_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
-                parent_vcf = sample_data.get("parent_filtered_small_variant_vcf")
+                parent_vcf = sample_data.get("parent_subtracted_small_variant_vcf")
                 parent_genotypes = self._load_parent_genotypes(parent_vcf) if parent_vcf else {}
                 sample_data["small_variants"] = self._parse_small_variants(
-                    sample_data.get("small_variants_concerning"),
+                    sample_data.get("small_variants_prioritized"),
                     mosdepth_bed=mosdepth_bed,
                     difficult_mapping_intervals=difficult_mapping_intervals,
                     parent_genotypes=parent_genotypes,
@@ -4276,11 +4235,11 @@ class ReportGenerator:
                     sample_data.get("sv_annotated_ccg_ranked", ""), sample_idx=sample_idx
                 )
                 sample_data["structural_variants"] = self._parse_structural_variants(
-                    sample_data.get("structural_variants_concerning"),
+                    sample_data.get("structural_variants_prioritized"),
                     sample_idx=sample_idx,
                     mosdepth_bed=mosdepth_bed,
                 )
-                sv_vcf = sample_data.get("parent_filtered_sv_vcf")
+                sv_vcf = sample_data.get("parent_subtracted_sv_vcf")
                 sv_family_counts = self._load_sv_family_counts(sv_vcf) if sv_vcf else {}
                 for variant in sample_data["structural_variants"]:
                     annotsv_id = variant.get("AnnotSV_ID", "")
@@ -4292,7 +4251,6 @@ class ReportGenerator:
                         str(variant.get("SV_start", "")),
                     )
                     variant["family_other_count"] = sv_family_counts.get(sv_key)
-                sample_data.update(self._calculate_parent_filtering_stats(sample_data))
 
             # Pre-populate data needed for complete IGV notable regions so
             # the single cached _prepare_igv_tracks call has all region sources.

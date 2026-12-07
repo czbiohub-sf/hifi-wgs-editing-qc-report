@@ -12,6 +12,18 @@ THRESHOLDS = {
     "hifi_passes": {"good": 6, "caution": 4},
 }
 
+# Values quoted in report text and tooltips. Templates read them as `defs.<name>`.
+REPORT_DEFINITIONS = {
+    "vaf_min": 0.12,             # high-quality variant filter, alt allele fraction
+    "gq_min": 20,
+    "gnomad_af_max": 0.001,      # small-variant review list
+    "sv_review_classes": "4 or 5",  # AnnotSV ACMG classes on the SV review list
+    "offtarget_small_bp": 20,    # small variants within this distance of a predicted cut site
+    "offtarget_sv_bp": 100,      # SVs with an end within this distance of a predicted cut site
+    "parent_min_depth": 20,
+    "lof_min_vaf": 0.15,         # report-side VAF floor for TP53 and additional-gene LoF checks
+}
+
 # Integration and variant limits
 MIN_COVERAGE = 0.975  # Minimum coverage for "faithful" CRISPR integration
 INTEGRATION_PASS_THRESHOLD = 80  # Percent faithful integrations required for QC PASS
@@ -79,34 +91,34 @@ GRCH38_CHROM_SIZES = {
 FILE_COPY_CONFIG = [
     {
         "key": "small_variant_vcf",
-        "source_key": "parent_filtered_small_variant_vcf",
+        "source_key": "parent_subtracted_small_variant_vcf",
         "dest_pattern": "data/variant/small_variant/{basename}",
         "has_index": True,
         "index_ext": ".tbi",
     },
     {
         "key": "sv_vcf",
-        "source_key": "parent_filtered_sv_vcf",
+        "source_key": "parent_subtracted_sv_vcf",
         "dest_pattern": "data/variant/sv/{basename}",
         "has_index": True,
         "index_ext": ".tbi",
     },
     {
         "key": "small_variant_tsv",
-        "source_key": "small_variants_concerning",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.small_variant.concerning.tsv",
+        "source_key": "small_variants_prioritized",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.small_variant.high_impact_rare.tsv",
         "has_index": False,
     },
     {
         "key": "sv_tsv",
-        "source_key": "structural_variants_concerning",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.sv.annotsv.ranked_concerning.tsv",
+        "source_key": "structural_variants_prioritized",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.sv.annotsv.ranked_acmg_class_4_5.tsv",
         "has_index": False,
     },
     {
         "key": "sv_ccg_tsv",
         "source_key": "sv_annotated_ccg_ranked",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.sv.annotsv_CCG.ranked.tsv",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.sv.annotsv_CCG.ranked.tsv",
         "has_index": False,
     },
     {"key": "cnv_bedgraph", "source_key": "cnv_bedgraph", "dest_pattern": "data/cnv/{basename}", "has_index": False},
