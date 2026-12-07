@@ -131,6 +131,14 @@
 		background: #fff;
 		box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 	}
+	.plot-hits-wrap { position: relative; display: inline-block; max-width: 100%; line-height: 0; }
+	.plot-hits-wrap img { display: block; max-width: 100%; height: auto; }
+	.plot-hits-wrap img[hidden] { display: none; }
+	.plot-hits-wrap a { position: absolute; display: block; }
+	.plot-hits-wrap a:hover { background: rgba(255, 235, 59, 0.35); }
+	.plot-hits-wrap a.muted:hover { background: rgba(140, 140, 140, 0.35); }
+	#cnv-table tr:target td { outline: 2px solid #f9a825; outline-offset: -2px; }
+	.tile p.tight { margin: 0 0 4px; }
 	.tile h3 {
 		margin: 0 0 10px 0;
 		font-size: 1em;

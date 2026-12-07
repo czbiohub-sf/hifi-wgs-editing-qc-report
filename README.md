@@ -54,6 +54,7 @@ wgs-qc-report/
 │   ├── cnv_outliers.py           # outlier-bin hiding for the CNVpytor plot
 │   ├── cnvpytor_plot.py          # CNVpytor depth plot
 │   ├── expected_cn.py            # expected copy number by sex, hemizygous regions
+│   ├── verdicts.py               # one-line verdicts shared by summary and detail pages
 │   ├── edit_integration_analysis.py  # on-target HDR/WT/misintegration classification
 │   ├── igv_builder.py            # IGV browser link construction
 │   ├── lof_analysis.py           # loss-of-function gene analysis

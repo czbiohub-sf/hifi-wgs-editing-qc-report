@@ -49,6 +49,12 @@ from .expected_cn import display_genotype, split_by_expected_cn
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
+from .verdicts import (
+    cnv_chromosome_lines,
+    cnv_review_calls,
+    cnv_review_verdict,
+    cnv_hidden_text,
+)
 from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
 from .utils import BcftoolsHelper, PlotCache, extract_tarball_strip_prefix, file_exists
 
@@ -2493,74 +2499,12 @@ class ReportGenerator:
         cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
         cnvpytor_plot = self._get_output("humanwgs_family.cnvpytor_manhattan_plot", sample_idx)
         cnvpytor_pytor_file = self._get_output("humanwgs_family.cnvpytor_pytor_file", sample_idx)
-        cnv_summary_json = self._get_output("humanwgs_family.sv_copynum_summary", sample_idx)
 
         sample_data["cnv_bedgraph"] = cnv_bedgraph
         sample_data["cnvpytor_manhattan_plot"] = cnvpytor_plot
         sample_data["cnvpytor_pytor_file"] = cnvpytor_pytor_file
 
-        # Parse CNV summary statistics from JSON
-        cnv_summary = self._parse_cnv_summary(cnv_summary_json)
-        sample_data["cnv_summary"] = cnv_summary
-
         return sample_data
-
-    def _parse_cnv_summary(self, summary_json_path: str) -> dict[str, Any]:
-        """Parse CNV summary statistics from sv_copynum_summary JSON."""
-        default_summary = {
-            "total_calls": 0,
-            "deletions": 0,
-            "duplications": 0,
-            "total_bp": 0,
-            "total_autosome_bp": 0,
-        }
-
-        if not file_exists(summary_json_path):
-            return default_summary
-
-        try:
-            with open(summary_json_path) as f:
-                data = json.load(f)
-
-            total_calls = 0
-            deletions = 0
-            duplications = 0
-            total_bp = 0
-            # Total length affected excluding the noisier sex chromosomes
-            total_autosome_bp = 0
-
-            # Iterate through chromosomes and count CNV regions
-            chromosomes = data.get("chromosomes", {})
-            for chrom, chrom_data in chromosomes.items():
-                norm_chrom = chrom[3:] if chrom.lower().startswith("chr") else chrom
-                is_sex_chrom = norm_chrom.upper() in ("X", "Y")
-                bases_per_cn = chrom_data.get("bases_per_copy_number", {})
-
-                # Count deletions (CN < 2) and duplications (CN > 2)
-                for cn_str, bp_count in bases_per_cn.items():
-                    cn = int(cn_str)
-                    if cn != 2 and bp_count > 0:  # Non-diploid regions
-                        total_calls += 1
-                        total_bp += bp_count
-                        if not is_sex_chrom:
-                            total_autosome_bp += bp_count
-
-                        if cn < 2:
-                            deletions += 1
-                        elif cn > 2:
-                            duplications += 1
-
-            return {
-                "total_calls": total_calls,
-                "deletions": deletions,
-                "duplications": duplications,
-                "total_bp": total_bp,
-                "total_autosome_bp": total_autosome_bp,
-            }
-
-        except Exception as e:
-            self.logger.warning(f"Error parsing CNV summary {summary_json_path}: {e}")
-            return default_summary
 
     @staticmethod
     def _expand_msa_seq_name(name: str) -> str:
@@ -3971,6 +3915,8 @@ class ReportGenerator:
             "p53_report": p53_report_data,
             "loh_data": loh_data,
             "cnvpytor_manhattan_plot": cnvpytor_plot_path,
+            "cnv_review": getattr(self, "_cnv_review", {}).get(sample_id),
+            "cnv_plot_hits": getattr(self, "_cnv_plot_hits", {}).get(sample_id, []),
         })
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
@@ -4153,6 +4099,9 @@ class ReportGenerator:
             gff3_gene_index=self._gff3_gene_index,
         )
 
+        for i, call in enumerate(cnv_calls, start=1):
+            call["row_id"] = i
+
         # Add difficult-mapping flag
         difficult_intervals = self._load_difficult_mapping_regions(LOWMAP_SEGDUP_BED)
         for call in cnv_calls:
@@ -4161,18 +4110,51 @@ class ReportGenerator:
                 >= CNV_DIFFICULT_MIN_FRACTION
             )
 
+        cnv_chrom_lines = cnv_chromosome_lines(cnv_calls, has_parent=bool(parent_sample_id))
+        flagged = {(l["chrom"], l["copy_number"]) for l in cnv_chrom_lines if l["flagged"]}
+        for call in cnv_calls:
+            depth = cnv_plot.segment_depth(call["chrom"], call["start"], call["end"]) if cnv_plot else None
+            call["cn_depth"] = round(depth, 2) if depth is not None else None
+            call["chrom_flagged"] = (call["chrom"], call["copy_number"]) in flagged and not call["difficult_mapping"]
+            call["depth_only"] = not call.get("bp_evidence") and not call.get("cnvpytor_match")
+            call["shown_by_default"] = (
+                not call["difficult_mapping"] and not call["inherited"]
+                and (not call["depth_only"] or call["chrom_flagged"])
+            )
+
         sample_data["cnv_calls"] = cnv_calls
+        for call in cnv_calls:
+            call["hidden_reason"] = ", ".join(
+                r for r, hit in (("inherited", call["inherited"]),
+                                 ("difficult-mapping region", call["difficult_mapping"]),
+                                 ("depth evidence only", call["depth_only"] and not call["chrom_flagged"])) if hit
+            )
+        plot_hits = cnv_plot.hit_boxes(cnv_calls) if cnv_plot else []
+        if cnv_plot:
+            cnv_plot.render_all_bins(cnv_calls)
+        if not hasattr(self, "_cnv_plot_hits"):
+            self._cnv_plot_hits = {}
+        self._cnv_plot_hits[sample_id] = plot_hits
+        review = cnv_review_calls(cnv_calls)
+        if not hasattr(self, "_cnv_review"):
+            self._cnv_review = {}
+        self._cnv_review[sample_id] = {
+            "calls": review,
+            "verdict": cnv_review_verdict(len(review), has_parent=bool(parent_sample_id)),
+            "chrom_lines": [l for l in cnv_chrom_lines if l["state"] == "warn"],
+        }
 
         igv_data = self._prepare_igv_tracks(sample_data, sample_report_dir)
 
-        cnv_summary = sample_data.get("cnv_summary", {})
+        default_rows = [c for c in cnv_calls if c["shown_by_default"]]
         extra_info_rows = []
-        if cnv_summary:
+        if cnv_calls:
             extra_info_rows = [
-                {"label": "Total CNV Calls", "value": cnv_summary.get("total_calls", 0)},
-                {"label": "Deletions", "value": cnv_summary.get("deletions", 0)},
-                {"label": "Duplications", "value": cnv_summary.get("duplications", 0)},
-                {"label": "Total Autosome Length Affected", "value": f"{cnv_summary.get('total_autosome_bp', 0):,} bp"},
+                {"label": "CNV calls total", "value": f"{len(cnv_calls):,}"},
+                {"label": "CNVs shown, default filter", "value": f"{len(default_rows):,}",
+                 "tooltip": "Count excludes inherited segments, difficult-mapping regions, and depth-only segments (no Sawfish breakpoint or CNVpytor call) unless on a flagged chromosome."},
+                {"label": "DEL CNV (default filter)", "value": f"{sum(1 for c in default_rows if c['copy_number'] < c['expected_copy_number']):,}"},
+                {"label": "DUP CNV (default filter)", "value": f"{sum(1 for c in default_rows if c['copy_number'] > c['expected_copy_number']):,}"},
             ]
 
         context = self._base_context(sample_data, "cnv")
@@ -4182,6 +4164,13 @@ class ReportGenerator:
             "parent_sample_id": parent_sample_id,
             "cnvpytor_manhattan_plot": cnvpytor_manhattan,
             "cnv_calls": cnv_calls,
+            "cnv_chrom_lines": cnv_chrom_lines,
+            "cnv_hidden_text": cnv_hidden_text(sum(1 for c in cnv_calls if c["difficult_mapping"])),
+            "cnv_n_hidden": sum(1 for c in cnv_calls if c["difficult_mapping"]),
+            "cnv_plot_hits": plot_hits,
+            "cnv_plot_hidden_bins": cnv_plot.n_hidden_bins if cnv_plot else 0,
+            "cnv_plot_all_bins": cnv_plot.all_bins_plot if cnv_plot else "",
+            "has_cn_depth": any(c["cn_depth"] is not None for c in cnv_calls),
             **self._build_igv_context(igv_data),
         })
 
@@ -4307,7 +4296,12 @@ class ReportGenerator:
                 cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
                 if cnv_bedgraph:
                     sample_data["cnv_bedgraph"] = cnv_bedgraph
-                    sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph, sex=sample_data.get("sex"))
+                    cnv_calls_raw = self._parse_cnv_calls(cnv_bedgraph, sex=sample_data.get("sex"))
+                    cnv_parent_id, cnv_parent_calls = self._parent_cnv_calls(sample_data)
+                    annotate_cnv_calls(cnv_calls_raw, [], [], [], cnv_parent_calls)
+                    for call in cnv_calls_raw:
+                        call["status"] = ("Inherited" if call["inherited"] else "De novo") if cnv_parent_id else "Unassessed"
+                    sample_data["cnv_calls"] = cnv_calls_raw
 
                 # LoF gene pathway variants (needed for p53 gene regions in IGV)
                 p53_data = self._check_p53_pathway(sample_data)

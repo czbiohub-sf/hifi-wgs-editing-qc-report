@@ -1,0 +1,61 @@
+{# Tooltip text used on more than one page. Import with context so `defs` is available:
+   {% from 'tooltips.html.jinja' import offtarget_count_tip with context %} #}
+{% macro offtarget_count_tip() -%}
+Variants absent from the parental line that lie where Cas9 would cut at a predicted off-target site: small variants (under 50 bp) within {{ defs.offtarget_small_bp }} bp of the cut position, or structural variants (50 bp or more) with an end within {{ defs.offtarget_sv_bp }} bp of it.
+{%- endmacro %}
+
+{% macro offtarget_review_tip() -%}
+To be flagged for review, a variant must either:
+- be rare compared to common human variation
+- predicted to change a protein coding sequence
+- be a structural variant annotated as class {{ defs.sv_review_classes }} in AnnotSV ACMG
+{%- endmacro %}
+
+{% macro other_samples_tip() -%}
+Count of other cohort samples sharing this call. Values of 1 or more point to a recurrent artifact, shared background, or (for sibling clones) a variant missed in the parental line.
+{%- endmacro %}
+
+{% macro loh_side_tip(window_kb) -%}
+Fraction of parental-heterozygous SNVs retained within {{ window_kb ~ ' kb' if window_kb else 'the window' }} on this side of the cut. Below 50% is flagged as possible LoH.
+{%- endmacro %}
+
+{% macro genotype_tip() -%}
+1/1 or 1|1 = homozygous variant&#10;0/1 or 0|1 = heterozygous variant&#10;1 on male chrX/chrY outside the pseudoautosomal regions = hemizygous variant (one copy)&#10;&#10;Genotype Legend&#10;0 = reference (non-variant) allele&#10;1 = alternate (variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
+{%- endmacro %}
+
+{% macro vaf_tip(check_depth=false) -%}
+Variant Allele Fraction: estimated proportion of reads supporting the alternate allele. About 0.5 = one of two copies; about 1 = both copies; values below 0.5 may be subclonal or sequencing noise{% if check_depth %} (check Depth){% endif %}.
+{%- endmacro %}
+
+{% macro gene_links(names, chrom=none) -%}
+{%- for g in names.replace('/', ';').split(';') if g.strip() -%}
+{%- set g = g.strip() -%}
+{%- if g.startswith('LOC') and g[3:].isdigit() -%}<a href="https://www.ncbi.nlm.nih.gov/gene/{{ g[3:] }}" target=_blank>{{ g }}</a>{%- else -%}{{ gene_link(g, chrom) }}{%- endif -%}
+{%- if not loop.last %}, {% endif -%}
+{%- endfor -%}
+{%- endmacro %}
+
+{% macro plot_with_hits(src, alt, hits, page='', alt_src='') -%}
+<div class=plot-hits-wrap>
+	<img src="{{ src }}" alt="{{ alt }}" class=plot-main>
+	{%- if alt_src %}
+	<img src="{{ alt_src }}" alt="{{ alt }} (all bins)" class=plot-alt hidden>
+	{%- endif %}
+	{%- for h in hits %}
+	<a href="{{ page }}#cnv-row-{{ h.row_id }}"{% if h.muted %} class=muted{% endif %} title="{{ h.label }}" style="left:{{ '%.2f' | format(h.left) }}%;top:{{ '%.2f' | format(h.top) }}%;width:{{ '%.2f' | format(h.width) }}%;height:{{ '%.2f' | format(h.height) }}%"></a>
+	{%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro pct(value) -%}
+{{ ('%.1f' | format(value)) | replace('.0', '') }}%
+{%- endmacro %}
+
+{% macro gene_link(symbol, chrom=none) -%}
+{%- set query = ('MT-' ~ symbol) if chrom == 'chrM' and not symbol.startswith('MT-') else symbol -%}
+<a href="https://www.genenames.org/tools/search/#!/?query={{ query|urlencode }}&rows=20&start=0&filter=document_type:%22gene%22" target=_blank>{{ symbol }}</a>
+{%- endmacro %}
+
+{% macro parent_gt_tip() -%}
+Genotype of the matching call in the parental line; blank if none is recorded.
+{%- endmacro %}
