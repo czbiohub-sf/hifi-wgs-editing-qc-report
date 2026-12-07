@@ -59,6 +59,7 @@
 		max-width: none;
 		text-align: left;
 	}
+	table.info-table th.indent { padding-left: 1.5em; font-weight: normal; }
 	table.info-table th {
 		background: none;
 		font-weight: 600;
@@ -205,7 +206,7 @@
 		display: block;
 	}
 	/* keep tooltip above sibling th's stacking context (e.g. sticky headers) */
-	th:has(> button.tipbtn:hover), th:has(> button.tipbtn:focus) {
+	th:has(> button.tipbtn:hover), th:has(> button.tipbtn:focus), th:has(> [role=tooltip]:hover) {
 		z-index: 300;
 	}
 	/* prevents tooltip appearing offscreen, when supported */
@@ -260,6 +261,14 @@
 		z-index: 100;
 		top: 0;
 		overflow: visible;
+	}
+
+	/* Tabs inside a tile: panel sits below the labels within the tile, not absolutely positioned on the page */
+	@media screen {
+		.tile .tabs { display: flex; flex-wrap: wrap; }
+		.tile .tabs > li { display: contents; }
+		.tile .tabs .tab-content { position: static; order: 99; flex: 0 0 100%; width: auto; min-width: 0; }
+		.tile .tabs .tab-content img { max-width: 100%; height: auto; }
 	}
 
 	/* Divider */
@@ -409,10 +418,14 @@
 		h1, h2, h3, h4 { break-after: avoid; page-break-after: avoid; }
 		.plot-ctn { page-break-inside: avoid; }
 		.tipbtn, details, .screen-only { display: none !important; }
+		/* Foldouts holding variant tables print open; explanatory foldouts stay hidden */
+		details.print-data { display: block !important; }
 		.tbl-controls { display: none; }
 		[role=tooltip] { display: none; }
 		tbody { break-before: auto; }
 		tr { break-inside: avoid; break-after: auto; }
+
+		.print-hide { display: none !important; }
 
 		/* Hide IGV View column in print */
 		.igv-view-col, td:has(> .igv-view-btn) { display: none !important; }

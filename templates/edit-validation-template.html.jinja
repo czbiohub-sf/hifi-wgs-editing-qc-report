@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+{% from 'tooltips.html.jinja' import offtarget_count_tip, offtarget_review_tip, other_samples_tip, loh_side_tip, pct, vaf_tip with context %}
 {% macro change(ref, alt) -%}
 {%- set full = ref ~ '>' ~ alt -%}
 {%- if full | length > 40 -%}
@@ -11,6 +12,7 @@
 {%- if seq | length > 20 -%}{{ seq[:8] }}…({{ seq | length - 16 }} bp omitted)…{{ seq[-8:] }}{%- else -%}{{ seq }}{%- endif -%}
 {%- endmacro %}
 <html lang=en>
+{% from 'tooltips.html.jinja' import genotype_tip with context %}
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Edit Validation Report</title>
 	{%+ include 'base-styles.html.jinja' %}
@@ -26,10 +28,6 @@
 		}
 		#tile-variants-at-edit-site {
 			min-width: 630px;
-		}
-		/* Knock-knock tabs: reserve height so following content isn't overlapped */
-		#knock-knock .tabs {
-			min-height: 540px;
 		}
 		/* MSA alignment viewer — 2×2 table: names|seqs / location|overview */
 		table.msa-viewer {
@@ -129,7 +127,6 @@
 		}
 		@media print {
 			.print-hide { display: none; }
-			#knock-knock .tabs { min-height: 0; }
 			#consensus-msa { break-before: page; }
 			#tile-loh-check { grid-column: 1 / -1; }
 			/* tall tile: let it split across pages instead of jumping past the heading */
@@ -151,9 +148,9 @@
 					<th>Chrom
 					<th>Pos
 					<th>Change
-					<th>Length
+					<th>Length<button class=tipbtn>ⓘ</button><p role=tooltip>Variant length in bp. ✓ = within 5 bp of the intended edit length ({{ '{:,}'.format(edit_info.edit_length) if edit_info.edit_length is number else edit_info.edit_length }} bp); ⚠ = a different length.
 					<th>Type
-					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}
 				{% for variant in on_target_variants %}
 				<tr>
 					{% if has_igv %}
@@ -166,9 +163,9 @@
 					<td>{{ variant.chrom }}
 					<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.chrom | replace('chr', '') }}&from={{ ((variant.pos | int) - 100) | string }}&to={{ ((variant.pos | int) + (variant.length | int) + 100) | string }}&mk={{ variant.pos }}:{{ ((variant.pos | int) + (variant.length | int) - 1) | string }}" target=_blank>{{ variant.pos }}</a>
 					<td class=change-col>{{ change(variant.ref, variant.alt) }}
-					<td>{{ variant.length }}
+					<td>{{ variant.length }} {% if variant.matches_intended_length %}<span class=result-good title="Matches the intended edit length">&#x2713;</span>{% else %}<span class=result-bad title="Differs from the intended edit length">&#x26A0;</span>{% endif %}
 					<td>{{ variant.type }}
-					<td>{{ variant.genotype }}
+					<td>{{ variant | genotype_display(sample.sex) }}
 				{% endfor %}
 			</table>
 			{% else %}
@@ -179,32 +176,34 @@
 		{% if integration_stats and integration_stats.informative_reads > 0 %}
 		<div class=tile id=tile-read-level-integration>
 			<h3 id=read-level-integration>Read-Level Payload Integration Analysis</h3>
-			<p>Edit outcomes are categorized by analyzing single-copy insertion and the arrangement of donor template elements (5′/3′ homology arms and payload).
+			<p>Each long read that covers the edit site is compared with the donor design.
+			{% set ot_verdict = on_target_verdict %}
+			{% if ot_verdict %}<p class="{{ 'result-good' if ot_verdict.state == 'good' else 'result-bad' }}">{{ ot_verdict.text }}{% endif %}
 			<table class=info-table>
 				<tr>
-					<th>Informative Reads
-					<td>{{ integration_stats.informative_reads }}
+					<th>Spanning reads<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reads that cover the whole edit site, from the left to the right homology arm.
+					<td>{{ '{:,}'.format(integration_stats.informative_reads) }}
 				<tr>
-					<th>Faithful Edit
-					<td class="{% if integration_stats.faithful_percentage >= 80 %}val-good{% elif integration_stats.faithful_percentage >= 50 %}val-caution{% endif %}">
-						{{ integration_stats.faithful_integration }} ({{ "%.2f"|format(integration_stats.faithful_integration / integration_stats.informative_reads * 100) }}%)
+					<th class=indent>Faithful edit<button class=tipbtn>&#x24D8;</button><p role=tooltip>Yellow: below 80% of reads show the correct insertion.
+					<td class="{% if integration_stats.informative_reads > 0 and integration_stats.faithful_percentage < 80 %}val-caution{% endif %}">
+						{{ '{:,}'.format(integration_stats.faithful_integration) }} ({{ pct(integration_stats.faithful_integration / integration_stats.informative_reads * 100) }})
 				<tr>
-					<th>No Edit
+					<th class=indent>Unedited<button class=tipbtn>&#x24D8;</button><p role=tooltip>Yellow: any reads show unedited sequence.
 					<td class="{% if integration_stats.failed_integration == 0 %}{% else %}val-caution{% endif %}">
-						{{ integration_stats.failed_integration }} ({{ "%.2f"|format(integration_stats.failed_integration / integration_stats.informative_reads * 100) }}%)
+						{{ '{:,}'.format(integration_stats.failed_integration) }} ({{ pct(integration_stats.failed_integration / integration_stats.informative_reads * 100) }})
 				<tr>
-					<th>Misintegration
+					<th class=indent>Misintegration<button class=tipbtn>&#x24D8;</button><p role=tooltip>Red: any reads show misintegration.
 					<td class="{% if integration_stats.misintegration == 0 %}{% else %}val-bad{% endif %}">
-						{{ integration_stats.misintegration }} ({{ "%.2f"|format(integration_stats.misintegration / integration_stats.informative_reads * 100) }}%)
+						{{ '{:,}'.format(integration_stats.misintegration) }} ({{ pct(integration_stats.misintegration / integration_stats.informative_reads * 100) }})
 				<tr>
 					<th>Inconclusive
 					<td>
-						{{ integration_stats.insufficient_evidence }} ({{ "%.2f"|format(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }}% of all)
+						{{ '{:,}'.format(integration_stats.insufficient_evidence) }} ({{ pct(integration_stats.insufficient_evidence / integration_stats.total_reads * 100) }} of all reads)
 			</table>
-			<details style=margin-top:8px><summary>Category definitions</summary>
+			<details open style=margin-top:8px><summary>Category definitions</summary>
 			<ul>
-				<li><strong>Faithful Edit:</strong> HDR donor template match; single copy homology arms and payload present in correct order (≥97.5% coverage)
-				<li><strong>No Edit:</strong> WT sequence match; evidence of single left and right homology arms but no payload
+				<li><strong>Faithful edit:</strong> HDR donor template match; single copy homology arms and payload present in correct order (&ge;{{ '%.1f' | format(min_coverage * 100) }}% coverage)
+				<li><strong>Unedited:</strong> Match to the provided reference sequence with no evidence of the payload
 				<li><strong>Misintegration:</strong> Partial, multiple, missing, or misarrangement of homology arms and payload
 				<li><strong>Inconclusive:</strong> Read only partially covers edit sequence, cannot infer outcome
 			</ul>
@@ -215,65 +214,79 @@
 		{% if loh_data %}
 		<div class=tile id=tile-loh-check>
 			<h3 id=loh-check>Loss-of-Heterozygosity Check</h3>
-			<details><summary>Show analysis detail</summary>
-				<p>LOH is assessed by tracking heterozygous SNV sites inherited from the parent cell line and checking whether they are retained in the edited line.
-				<p><strong>Local VAF plot (±100kb)</strong>: Each point is an individual parent-heterozygous SNV site near the edit locus, plotted by its allele frequency in the edited line. A value of 0.5 indicates balanced heterozygosity; deviation toward 0 or 1 indicates allele loss at that site.
-				<p><strong>Chromosome rainfall plot</strong>: Each point shows the fraction of parent het SNVs retained ("% het intact") in a 100 kbp bin across the edit chromosome. 100% means all parent het sites in that bin were confirmed in the edited line; drops indicate bins where parent het SNVs could not be matched, consistent with LOH in that region.
-				<p>Pass/fail calls use ±100kb upstream and downstream windows flanking the edit site. Thresholds: ratio ≥ 0.5 = INTACT; ratio &lt; 0.5 = POSSIBLE LOH.
+			{% if loh_data.verdict %}<p class="{{ 'result-good' if loh_data.verdict.state == 'good' else 'result-bad' }}">{{ loh_data.verdict.text }}{% endif %}
+			<details><summary>How to read these plots</summary>
+				<p>Repairing a Cas9 cut can copy one homolog over the other, causing loss of heterozygosity (LoH). Here we track whether SNVs heterozygous in the parental line remain heterozygous in the edited line.
+				<p>The verdict uses the parental SNVs within {{ loh_data.window_kb ~ ' kb' if loh_data.window_kb else 'the window' }} on each side of the cut: at least half still heterozygous = retained; fewer than half = possible LoH.
 			</details>
-			{% if loh_data.local_plot %}
-			<div style="margin-bottom: 4px;">
-				<img src="{{ loh_data.local_plot }}" alt="LoH local ±100kb plot" style="max-width: 100%; width: 700px;">
-			</div>
-			{% else %}
-			<table>
-				<tr>
-					<th>(±100kb neighborhood)
-					<th>Upstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.upstream_region }}
-					<th>Downstream<button class=tipbtn>ⓘ</button><p role=tooltip>{{ loh_data.downstream_region }}
-				<tr>
-					<th>Het SNVs intact / total
-					<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }}
-					<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }}
-				<tr>
-					<th>% Intact
-					<td>{{ loh_data.upstream_pct }}%
-					<td>{{ loh_data.downstream_pct }}%
-			</table>
-			{% endif %}
-			{% if loh_data.rainfall_plot %}
-			<div>
-				<img src="{{ loh_data.rainfall_plot }}" alt="LoH rainfall plot" style="max-width: 100%; width: 700px;">
-			</div>
-			{% endif %}
-			{% if loh_data.all_chrom_plots %}
-			<details>
-				<summary>Show all chromosomes</summary>
-				{% for entry in loh_data.all_chrom_plots %}
-				<div>
-					<img src="{{ entry.plot }}" alt="LoH rainfall plot ({{ entry.chrom }})" style="max-width: 100%; width: 700px;">
-				</div>
-				{% endfor %}
-			</details>
-			{% endif %}
+			<ul class=tabs>
+				<li>
+					<input id=tab-loh-chromosome type=radio name=loh-plot-tabs checked>
+					<label for=tab-loh-chromosome>Whole chromosome</label>
+					<div id=tab-content-loh-chromosome class=tab-content>
+						<p>Each dot shows the percentage of parental-heterozygous SNVs retained per 100-kb window. A drop near 0% starting at the cut site (red line) indicates edit-induced LoH.
+						{% if loh_data.rainfall_plot %}
+						<div>
+							<img src="{{ loh_data.rainfall_plot }}" alt="LoH rainfall plot" style="max-width: 100%; width: 700px;">
+						</div>
+						{% endif %}
+						{% if loh_data.all_chrom_plots %}
+						<details>
+							<summary>Show LoH plots of every chromosome</summary>
+							{% for entry in loh_data.all_chrom_plots %}
+							<div>
+								<img src="{{ entry.plot }}" alt="LoH rainfall plot ({{ entry.chrom }})" style="max-width: 100%; width: 700px;">
+							</div>
+							{% endfor %}
+						</details>
+						{% endif %}
+					</div>
+				<li>
+					<input id=tab-loh-local type=radio name=loh-plot-tabs>
+					<label for=tab-loh-local>Local window</label>
+					<div id=tab-content-loh-local class=tab-content>
+						<p>Close-up of {{ loh_data.window_kb ~ ' kb' if loh_data.window_kb else 'the window' }} each side of the cut: each dot is one parent-heterozygous SNV; its height is the fraction of reads carrying the non-reference base. Dots near 0.5: both copies present (heterozygous). Dots at 0 or 1: only one copy left (homozygous).
+						{% if loh_data.local_plot %}
+						<div style="margin-bottom: 4px;">
+							<img src="{{ loh_data.local_plot }}" alt="LoH local window plot" style="max-width: 100%; width: 700px;">
+						</div>
+						{% else %}
+						<table>
+							<tr>
+								<th>
+								{% for side in loh_data.sides | default([]) %}<th>{{ side.name }}{% endfor %}
+							<tr>
+								<th>Het SNVs retained / total
+								{% for side in loh_data.sides | default([]) %}<td>{{ side.intact }} / {{ side.total }}{% endfor %}
+							<tr>
+								<th>% retained
+								{% for side in loh_data.sides | default([]) %}<td>{{ '%.0f' | format(side.pct) if side.pct is not none else '' }}%{% endfor %}
+						</table>
+						{% endif %}
+					</div>
+			</ul>
 		</div>{# /tile-loh-check #}
 		{% endif %}
 	</div>{# /tile-grid #}
 
 		{% if knock_knock and (knock_knock.all_lengths_path or knock_knock.outcomes) %}
 		<section id=knock-knock>
-		<h2>Knock-Knock Outcome Diagrams</h2>
-		<p class=print-hide><a href=https://github.com/jeffhussmann/knock-knock>GitHub</a> <a href=https://www.biorxiv.org/content/10.1101/841098v1.full>Preprint</a>
+		<h2>Edit outcome diagrams generated by Knock-Knock</h2>
+		<p class=print-hide>Method: knock-knock (<a href=https://www.biorxiv.org/content/10.1101/841098v1.full>Canaj et al. 2019, bioRxiv</a>); source code on <a href=https://github.com/jeffhussmann/knock-knock>GitHub</a>.
 		{% if knock_knock.all_lengths_path %}
 		<div class=tile-grid>
 			<div class=tile style="max-width: 625px;">
-				<h3>Fraction of reads supporting outcome by edit size</h3>
+				<h3>Distribution of outcomes by change from unedited length</h3>
+				<p>One peak at the designed insert size (dashed line) = clean knock-in.
 				<img src="{{ knock_knock.all_lengths_path }}" alt="All outcome lengths" style="max-width: 585px; width: 100%;">
 			</div>
 		</div>
 		{% endif %}
 		{% if knock_knock.outcomes %}
-		<h3>Outcome category read diagrams</h3>
+		<div class=tile-grid>
+		<div class="tile tile-wide" id=tile-kk-examples>
+		<h3>Example read for each outcome</h3>
+		<p>The black line is one sequencing read. Orange thin arrow marks the part that matches the donor; blue thin line marks the parts that match the genome on either side.
 		<ul class=tabs>
 			{% for outcome in knock_knock.outcomes %}
 			<li>
@@ -285,78 +298,79 @@
 				</div>
 			{% endfor %}
 		</ul>
+		</div>{# /tile-kk-examples #}
+		</div>{# /tile-grid #}
 		{% endif %}
 		</section>
 		{% endif %}
 
-		{% if edit_genbank_path or parent_genbank_path %}
-		<div class=print-hide>
-		<h2 id=consensus-annotations>Consensus Sequence Annotations</h2><p>Haplotype consensus sequences have been annotated with donor template element locations:
-		<ul>
-			{% if edit_genbank_path %}
-			<li><a href="{{ edit_genbank_path }}">{{ sample.sample_id }} consensus annotation (.gbk)</a>
-			{% endif %}
-			{% if parent_genbank_path %}
-			<li><a href="{{ parent_genbank_path }}">Parent consensus annotation (.gbk)</a>
-			{% endif %}
-		</ul>
-		<p><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.
-		</div>
-		{% endif %}
 
 		{% if msa_html %}
 		<h2 id=consensus-msa>Consensus Sequence Alignment</h2>
 		<div class=tile-grid>
 		<div class="tile tile-wide" id=tile-consensus-msa>
-			<h3>Edit vs. Parent Consensus MSA</h3>
-			<p>Multiple sequence alignment of haplotype consensus sequences for the edited sample and parent. <span class=msa-diff-legend>Yellow</span> positions indicate disagreement between sequences; <span class=msa-gap-legend>blue</span> positions indicate internal gaps (indels) within a sequence. The overview strip shows the same: mismatches in <span style=color:#c0392b>red</span>, indels in <span class=msa-gap-legend>blue</span>.
-			<details><summary>Show analysis detail</summary>
-				<p>Each row is one consensus allele assembled from the edit-locus reads, labeled <code>{sample}_{category} {group}{haplotype} ({reads})</code> — e.g. <code>HDR 1A</code>. The <code>expected outcome</code> row is the designed HDR template (left HA + payload + right HA). <span class=msa-child-name style="padding:0 3px">Highlighted</span> rows are the edited sample; the remaining shaded rows are the parent cell line — in normal conditions the parent appears as <strong>WT</strong>, and for a knock-in edit it carries a gap across the inserted payload region, since the parent lacks the insertion.
-				<p><strong>Category</strong> classifies the allele's edit-part architecture: <strong>HDR</strong> (left HA + payload + right HA in donor order), <strong>WT</strong> (left HA + right HA, no payload), <strong>mis</strong> (misintegration: parts in the wrong order, count, or direction — e.g. payload inserted backwards or multi-insertion). Partial signatures (an incomplete observation of the site) are omitted.
-				<p><strong>Group number</strong> groups reads by their part-hit signature — which parts are present, their sequence direction, and the gap sizes between them — so two alleles with different architectures get different numbers (e.g. <code>mis 1</code> and <code>mis 2</code> are two distinct misintegration events). The <strong>haplotype letter</strong> (A, B, …) splits a single architecture further by alleles at variable SNV/indel columns, so <code>HDR 1A</code> and <code>HDR 1B</code> are the same integration but differ at one or more variant positions (e.g. the two edited chromosomes); a group with one haplotype carries no letter. The trailing number is the count of reads supporting that consensus.
+			<h3>Alignment of intended edit with sequenced parental line and edited line outcomes</h3>
+			<p>Multiple sequence alignment. Top row: intended edit sequence. Below: haplotype consensus sequences for the parental line and the edited sample. <span class=msa-diff-legend>Yellow</span> positions indicate disagreement between sequences; <span class=msa-gap-legend>blue</span> positions indicate internal gaps (indels) within a sequence. The overview strip underneath is a map of the whole alignment (<span style=color:#c0392b>red</span> ticks = mismatches, <span class=msa-gap-legend>blue</span> strips = internal gaps).
+			<details><summary>How to read alignment row names</summary>
+				<p>Each row is a consensus allele assembled from edit-locus reads, formatted as <code>{sample}_{category} {group}{haplotype} ({reads})</code>, e.g. <code>HDR 1A</code>.
+				<ul>
+					<li><code>expected outcome</code>: the designed HDR template (left HA + payload + right HA).
+					<li><span class=msa-child-name style="padding:0 3px">Highlighted</span> rows: the edited sample.
+					<li>Shaded rows: the parental line, which normally appears as <strong>WT</strong> with a gap across the inserted payload.
+					<li><strong>Category</strong>: allele architecture.
+						<ul>
+							<li><strong>HDR</strong>: left HA + payload + right HA in donor order.
+							<li><strong>WT</strong>: left HA + right HA without payload.
+							<li><strong>mis</strong>: misintegration (wrong order, copy number, or orientation).
+						</ul>
+						Partial signatures are omitted.
+					<li><strong>Group</strong> number: separates reads with different part, strand, or gap-size architectures.
+					<li><strong>Haplotype</strong> letter (A, B, ...): divides a group into alleles that differ at variable SNV/indel positions. No letter appears if only one haplotype is present.
+					<li>Trailing number: count of supporting reads.
+				</ul>
 			</details>
 			{{ msa_html | safe }}
 		</div>{# /tile-consensus-msa #}
 		</div>{# /tile-grid #}
 		{% endif %}
+		{% if edit_genbank_path or parent_genbank_path %}
+		<div class=print-hide id=consensus-annotations>
+		<p>Consensus sequences annotated with donor template element locations:
+		{% if edit_genbank_path %}<a href="{{ edit_genbank_path }}">{{ sample.sample_id }} (.gbk)</a>{% endif %}{% if edit_genbank_path and parent_genbank_path %}; {% endif %}{% if parent_genbank_path %}<a href="{{ parent_genbank_path }}">parental line (.gbk)</a>{% endif %}
+		<p class=text-note><strong>Caution:</strong> Consensus annotation requires consistent cell outcomes. If the read-level analysis above indicates inconsistent integration or misintegration, the annotation maps may not accurately reflect actual cell outcomes.
+		</div>
+		{% endif %}
 	</section>
 
 	<section id=off-target-report>
-	  <h2>Off-Target Analysis Report</h2>
+	  <h2>Off-Target Editing Analysis</h2>
 	  <div class=tile-grid>
 	  <div class=tile id=tile-off-target-summary>
 		<h3>Off-Target Activity Summary</h3>
 		<details><summary>Show analysis detail</summary>
-			<p>Off-target binding sites predicted from guide sequence by GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}).
-			High quality parent-filtered variants are considered: structural variants with either breakpoint within 100bp of the predicted cut site (C2B: cut-to-breakpoint distance), and small variants within 20bp of the predicted cut site.
-			The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry each variant (a proxy for sibling recurrence); high recurrence suggests common background rather than editing-attributable activity.
-			<em>De novo variants in proximity to predicted off-target binding sites may arise from background genetic drift or stochasticity in variant calling and are not necessarily attributable to the editing intervention.</em>
+			<p>Potential off-target sites resembling the guide sequence were predicted with GuideScan2 ({{ "doi.org/10.1186/s13059-025-03488-8" | urlize }}). We screen each predicted cut site for high-quality de novo variants, using a {{ defs.offtarget_small_bp }} bp window for small variants and a {{ defs.offtarget_sv_bp }} bp window for structural variant breakpoints.
+			<p>A variant near a predicted cut site is not proof of off-target editing; it may arise from background culture drift or variant-calling noise.
 		</details>
-		{% if off_target_activity %}
-		<p class=result-bad>POSSIBLE OFF-TARGET ACTIVITY SUGGESTED
-		{% else %}
-		<p class=result-good>NO EVIDENCE OF OFF-TARGET ACTIVITY
-		{% endif %}
+		{% if off_target_verdict %}<p class="{{ 'result-good' if off_target_verdict.state == 'good' else 'result-bad' }}">{{ off_target_verdict.text }}{% endif %}
 		<table class=info-table>
 			<tr>
-				<th>Guide protospacer sequence
+				<th>sgRNA target sequence
 				<td>{{ guide_sequence }}
 			<tr>
-				<th>Sites checked
-				<td>{{ off_target_sites_checked }}
+				<th>Predicted off-target sites
+				<td>{{ '{:,}'.format(off_target_sites_checked) }}
+			<tr {% if off_target_hits > 0 %}class=val-bad{% endif %}>
+				<th>De novo variants nearby<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ offtarget_count_tip() }}
+				<td>{{ '{:,}'.format(off_target_hits) }}
 			<tr>
-				<th>De novo variants in proximity<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with at least one breakpoint within 100bp of a predicted off-target cut site , and small variants within 20bp of a predicted off-target cut site.
-
-				<td>{{ off_target_hits }}
-			<tr>
-				<th>De novo variants for review<button class=tipbtn>ⓘ</button><p role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).
-				<td>{{ concerning_off_target_hits }}
+				<th>De novo variants for review<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ offtarget_review_tip() }}
+				<td>{{ '{:,}'.format(concerning_off_target_hits) }}
 		</table>
 	  </div>{# /tile-off-target-summary #}
 	  </div>{# /tile-grid #}
 
 	  {% if offtarget_sites %}
-	  <h2 id=off-target-sites>Predicted Off-Target Binding Sites and Variant Check</h2>
+	  <h2 id=off-target-sites>Predicted off-target sites and variants nearby</h2>
 	  <table class=sticky-headers id=ot-sites-table>
 		  <thead><tr>
 			  <th>#
@@ -364,8 +378,8 @@
 			  <th>Chrom
 			  <th>Start
 			  <th>End
-			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>High quality parent-filtered small variants within 20bp of predicted cut site.
-			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B distance).
+			  <th>Small Variant Count<button class=tipbtn>ⓘ</button><p role=tooltip>Number of small variants (under 50 bp), not detected in the parental line, within {{ defs.offtarget_small_bp }} bp of predicted cut position for the off-target site.
+			  <th>SV Count<button class=tipbtn>ⓘ</button><p role=tooltip>Number of structural variants (SV, 50 bp or more), not detected in the parental line, with an endpoint within {{ defs.offtarget_sv_bp }} bp of the predicted cut position for the off-target site.
 		  <tbody>
 		  {% for site in offtarget_sites %}
 		  <tr data-has-variants="{{ 'true' if (site.small_variant_count > 0 or site.sv_count > 0) else 'false' }}">
@@ -386,7 +400,7 @@
 	  {% endif %}
 
 	  {% if off_target_variants %}
-	  <h2 id=off-target-mutations>De Novo Variants in Proximity</h2>
+	  <h2 id=off-target-mutations>De Novo Variants in Proximity to Off-target Sites</h2>
 	  <table class=sticky-headers>
 		  <tr>
 			  {% if has_igv %}<th class=igv-view-col>View{% endif %}
@@ -395,11 +409,11 @@
 			  <th>Change
 			  <th>Length
 			  <th>Type
-			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
-			  <th>Depth
-			  <th>VAF
-			  <th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
-			  <th>C2B Distance<button class=tipbtn>ⓘ</button><p role=tooltip>Cut-to-breakpoint distance: distance from the predicted CRISPR cut site to the nearest variant breakpoint (bp)
+			  <th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}
+			  <th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)
+			  <th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>{{ vaf_tip(true) }}
+			  <th>Cohort recurrence<button class=tipbtn>ⓘ</button><p role=tooltip>{{ other_samples_tip() }}
+			  <th>Distance to cut site (bp)<button class=tipbtn>ⓘ</button><p role=tooltip>How far the variant, or its nearest end, lies from the position where Cas9 is predicted to cut. Edits made by Cas9 usually start within a few bp of the cut.
 		  {% for variant in off_target_variants %}
 		  <tr{% if variant.is_concerning %} class=val-bad{% endif %}>
 			  {% if has_igv %}
@@ -414,7 +428,7 @@
 			  <td class=change-col>{{ change(variant.ref, variant.alt) }}
 			  <td>{{ variant.length }}
 			  <td>{{ variant.type }}
-			  <td>{{ variant.genotype }}
+			  <td>{{ variant | genotype_display(sample.sex) }}
 			  <td>{{ variant.depth }}
 			  <td>{{ variant.vaf }}
 			  <td>{{ variant.family_other_count }}

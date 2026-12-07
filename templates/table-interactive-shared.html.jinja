@@ -38,13 +38,17 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 		styleEl.textContent = rules.join('\n');
 	}
 
+	// Cells display thousands separators ("1,234,567"); parseFloat would stop at the first comma.
+	function sortKey(text) {
+		return /^-?\d{1,3}(,\d{3})+(\.\d+)?/.test(text) ? text.replace(/,/g, '') : text;
+	}
 	function sortTable(ci) {
 		var tbody = tbl.querySelector('tbody');
 		var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
 		rows.sort(function (a, b) {
 			var av = a.cells[ci] ? a.cells[ci].textContent.trim() : '';
 			var bv = b.cells[ci] ? b.cells[ci].textContent.trim() : '';
-			var an = parseFloat(av), bn = parseFloat(bv);
+			var an = parseFloat(sortKey(av)), bn = parseFloat(sortKey(bv));
 			if (!isNaN(an) && !isNaN(bn)) return sortDir * (an - bn);
 			return sortDir * av.localeCompare(bv);
 		});
@@ -165,5 +169,6 @@ function initInteractiveTable(tableId, setupFilters, hiddenDefaults) {
 	wrapper.appendChild(tbl);
 
 	applyFilter();
+	return applyFilter;
 }
 </script>

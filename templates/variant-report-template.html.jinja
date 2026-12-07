@@ -1,10 +1,15 @@
 <!DOCTYPE html>
 <html lang=en>
+{% from 'tooltips.html.jinja' import genotype_tip, gene_links, vaf_tip with context %}
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Variant Report</title>
 	{%+ include 'base-styles.html.jinja' %}
 	<style>
 		/* Template-specific styles for variant report */
+		@media screen {
+			/* No positioned ancestor, so the absolute tab panel is placed against the viewport edge. The inset keeps the table's left edge on screen. */
+			.tabs .tab-content { left: 8px; right: 8px; width: auto; }
+		}
 		.genedetails th {
 			background-color: #e8e8f8;
 			position: static;
@@ -74,6 +79,7 @@
 			min-width: 60px;
 		}
 	</style>
+	{% from 'tooltips.html.jinja' import other_samples_tip with context %}
 	{% include 'header-info.html.jinja' %}
 
 		<section id=variant-report class=result>
@@ -82,7 +88,7 @@
 			<li><input id=tab-snv type=radio name=variant-tabs checked>
 			<label for=tab-snv>Small Variants</label>
 			<div id=tab-content-snv class=tab-content>
-				<details><summary>Show analysis detail</summary>
+				<details><summary>Show variant filtering details</summary>
 					<p>Small variants (&lt;50bp) were called by DeepVariant on HiFi reads aligned to GRCh38 using pbmm2, then joint calling is performed by GLnexus and variant phasing by Hiphase. Variants are annotated by Ensembl VEP and Slivar. HIGH or MODERATE impact rare variants are shown for review.
 					{% if snv_pipeline_stats %}
 					<table class=filter-stats-table>
@@ -96,7 +102,7 @@
 					</table>
 					{% endif %}
 				</details>
-				<p><em>Note: Variants are filtered to exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen (in addition to those with "LOW" or "MODIFIER" VEP IMPACT). This filtering is limited by variant database completeness and may not reflect all benign variants.</em>
+				<p><em>Note: Variants shown here exclude those predicted as "tolerated" in SIFT or "benign" in PolyPhen (in addition to those with "LOW" or "MODIFIER" VEP IMPACT). This filtering is limited by variant database completeness and may not reflect all benign variants. If this report was distributed as a data package, all parent-subtracted variants, including those removed by the quality and impact filters, are in <a href="data/variant/">data/variant/</a>).</em>
 				Variants in difficult-to-map reference regions (GIAB low-mappability or segmental duplications) are shaded <span style="background-color:#eee;opacity:0.7;padding:0 3px;">gray</span> and may have reduced reliability.
 				<table id=snv-table>
 				<thead>
@@ -107,25 +113,25 @@
 					<th>Chrom
 					<th>Pos
 					<th>Gene
-					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>Reference allele > Alternate allele (e.g., A>G indicates change from A to G)
-					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Functional effect of the variant on genes/transcripts (e.g., missense_variant, stop_gained). From Ensembl VEP
-					<th>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC)
-					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
+					<th>Change<button class=tipbtn>ⓘ</button><p role=tooltip>DNA change: reference base(s) > base(s) in this line. A>G = an A replaced by a G.
+					<th>Consequence<button class=tipbtn>ⓘ</button><p role=tooltip>Ensembl VEP predicted effect of the variant on the gene (e.g., missense_variant, stop_gained).
+					<th class=print-hide>Existing variation<button class=tipbtn>ⓘ</button><p role=tooltip>Has this variant been catalogued before? Known variant identifiers from databases (e.g., rs IDs from dbSNP, COSV from COSMIC).
+					<th>Geno&shy;type<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}
 					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads covering this position (DP)
-					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting the alternate allele
-					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>Population allele frequency in the gnomAD genome database. Lower frequencies indicate rarer variants
-					<th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Variant impact severity rating by VEP: HIGH (protein truncating), MODERATE (amino acid change), LOW (synonymous), MODIFIER (non-coding)
+					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>{{ vaf_tip(true) }}
+					<th>gnomAD AF<button class=tipbtn>ⓘ</button><p role=tooltip>How common the variant is in the general population (gnomAD genomes). 0.001 = 1 in 1,000 chromosomes. A dot = not in gnomAD.
+					<th>Impact<button class=tipbtn>ⓘ</button><p role=tooltip>Predicted severity (Ensembl VEP).&#10;HIGH = protein truncated or lost.&#10;MODERATE = amino acid changed, inserted or deleted.&#10;LOW (synonymous) and MODIFIER (non-coding) variants are not listed.&#10;&#10;HIGH does not account for whether losing one copy is tolerated; see LOEUF bin.
 					<th>Amino acid change<button class=tipbtn>ⓘ</button><p role=tooltip>Original amino acid > Changed amino acid (if applicable). Format: REF/ALT
-					<th>Biotype<button class=tipbtn>ⓘ</button><p role=tooltip>Transcript biotype of the affected feature (e.g., protein_coding, pseudogene). From Ensembl VEP
+					<th>Biotype<button class=tipbtn>ⓘ</button><p role=tooltip>Type of gene affected: protein_coding, pseudogene (a non-functional gene copy), lncRNA and so on.
 					<th>Difficult mapping<button class=tipbtn>ⓘ</button><p role=tooltip>Position overlaps GIAB low-mappability or segmental duplication regions. Variants here may have reduced reliability
 					<th>SIFT<button class=tipbtn>ⓘ</button><p role=tooltip>SIFT prediction: tolerated or deleterious, with score in parentheses (lower = more deleterious)
 					<th>PolyPhen<button class=tipbtn>ⓘ</button><p role=tooltip>PolyPhen-2 prediction: benign, possibly_damaging, or probably_damaging, with score in parentheses
 					<th>Variant class<button class=tipbtn>ⓘ</button><p role=tooltip>Sequence Ontology variant class (e.g., SNV, insertion, deletion). From Ensembl VEP
-					<th>GQ<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Quality: Phred-scaled confidence in the genotype call. Values below 20 indicate lower confidence
-					<th>Parent GT<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype of the parent sample at this position. Non-reference calls may indicate a shared germline variant.
-					<th>Parent AD<button class=tipbtn>ⓘ</button><p role=tooltip>Allelic depths (ref,alt) of the parent sample at this position
-					<th>Parent AC<button class=tipbtn>ⓘ</button><p role=tooltip>Alternate allele count in the parent sample
-					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence). Hidden by default; high recurrence suggests common background rather than a unique de novo event.
+					<th>GQ<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Quality: Phred-scaled confidence in the genotype call, 20 = 99% confident, 30 = 99.9%. Calls below {{ defs.gq_min }} are not listed.
+					<th>Parent GT<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype of the parental line at this position. 0/0 = reference, so the variant is de novo. Anything else = possibly inherited.
+					<th>Parent AD<button class=tipbtn>ⓘ</button><p role=tooltip>Allelic depths (ref,alt) of the parental line at this position.
+					<th>Parent AC<button class=tipbtn>ⓘ</button><p role=tooltip>Alternate allele count in the parental line: number of chromosome copies called as carrying the variant (0, 1 or 2).
+					<th>Cohort recurr&shy;ence<button class=tipbtn>ⓘ</button><p role=tooltip>{{ other_samples_tip() }}
 					<tbody>
 					{% for variant in sample.small_variants %}
 					<tr data-biotype="{{ variant.biotype | default('') }}" data-difficult-mapping="{{ variant.difficult_mapping | default('unknown') | string | lower }}" data-depth="{{ variant.depth | default('') }}" data-impact="{{ variant.IMPACT | default('') | upper }}" data-gq="{{ variant.gq | default('') }}" data-vaf="{{ variant.vaf | default('') }}" data-parent-gt="{{ variant.parent_GT | default('') }}">
@@ -136,18 +142,10 @@
 						<td>{{ variant.CHROM }}
 						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.CHROM | replace('chr', '') }}&from={{ variant.POS }}&to={{ variant.POS }}&mk={{ variant.POS }}:{{ variant.POS }}|{{ variant.REF }}>{{ variant.ALT }}" target="_blank">{{ variant.POS }}</a>
 						<td>
-						{% if variant.SYMBOL %}
-						{% if variant.SYMBOL.startswith('LOC') %}
-						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.SYMBOL[3:] }}" target=_blank>{{ variant.SYMBOL }}</a>
-						{% else %}
-						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ variant.SYMBOL }}" target=_blank>{{ variant.SYMBOL }}</a>
-						{% endif %}
-						{% else %}
-						{{ variant.Gene | default('N/A') }}
-						{% endif %}
+						{% if variant.SYMBOL %}{{ gene_links(variant.SYMBOL, variant.CHROM) }}{% else %}{{ variant.Gene | default('N/A') }}{% endif %}
 						<td>{{ variant.REF }}&gt;{{ variant.ALT }}
 						<td>{{ variant.Consequence.replace('&', ' & ') if variant.Consequence else 'N/A' }}
-						<td>
+						<td class=print-hide>
 						{% if variant.variation_ids %}
 						{% for var in variant.variation_ids %}
 						{% if var.url %}
@@ -160,7 +158,7 @@
 						{% else %}
 						N/A
 						{% endif %}
-						<td>{{ variant.genotype }}
+						<td>{{ variant | genotype_display(sample.sex) }}
 						<td>{{ variant.depth }}
 						<td>{{ variant.vaf | default('N/A') }}
 						<td>{{ variant.gnomADg_AF | default('N/A') }}
@@ -186,7 +184,7 @@
 			<li><input id=tab-sv type=radio name=variant-tabs>
 			<label for=tab-sv>Structural Variants</label>
 			<div id=tab-content-sv class=tab-content>
-				<details><summary>Show analysis detail</summary>
+				<details><summary>Show variant filtering details</summary>
 					<p>Structural variants (&ge;50bp) were called by Sawfish (joint) and PAV (&ge;1000bp, assembly-based), merged and phased with HiPhase. Annotated by AnnotSV with CCG gene overlap.
 					{% if sv_pipeline_stats %}
 					<table class=filter-stats-table>
@@ -200,7 +198,7 @@
 					</table>
 					{% endif %}
 				</details>
-				<p>Variants are ranked according to <a href=https://www.lbgi.fr/AnnotSV/ranking target=_blank>AnnotSV score</a> and variants with score &ge; 0.30 are shown.
+				<p>Variants are ranked by <a href=https://www.lbgi.fr/AnnotSV/ranking target=_blank>AnnotSV score</a>; only ACMG class {{ defs.sv_review_classes }} variants are shown.
 				<table>
 				<thead>
 					<tr>
@@ -209,14 +207,13 @@
 					<th>Start
 					<th>Length
 					<th>Type<button class=tipbtn>ⓘ</button><p role=tooltip>Structural variant type: DEL (deletion), DUP (duplication), INS (insertion), INV (inversion), BND (breakend)
-					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
-					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. May be estimated from average depth bins for assembly-based calls
-					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant
+					<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}
+					<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth: (estimated) number of sequencing reads supporting this structural variant. About 0.5 = one of two copies; about 1 = both copies; values below 0.5 may be subclonal or sequencing noise.. May be estimated from average depth bins for assembly-based calls
+					<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>{{ vaf_tip() }}
 					<th>Gene
-					<th>ACMG Class<button class=tipbtn>ⓘ</button><p role=tooltip>ACMG/AMP pathogenicity classification: Pathogenic, Likely Pathogenic, Uncertain Significance (VUS), Likely Benign, Benign
-					<th>AnnotSV Score<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV pathogenicity ranking score (0-1). Higher scores indicate greater predicted pathogenicity. Variants ≥0.30 are shown
-					<th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>Loss-of-function Observed/Expected Upper Fraction bin (0-9). Lower bins indicate genes highly intolerant to loss-of-function (more constrained)
-					<th>Other samples<button class=tipbtn>ⓘ</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this SV (proxy for sibling recurrence). High recurrence suggests common background rather than a unique de novo event.
+					<th>AnnotSV class (score)<button class=tipbtn>ⓘ</button><p role=tooltip>AnnotSV ACMG/ClinGen pathogenicity class (5 = pathogenic, 4 = likely pathogenic, 3 = uncertain, 2 = likely benign, 1 = benign) and score. Table lists class {{ defs.sv_review_classes }} only; rules were designed for inherited human disease.
+					<th>LOEUF Bin<button class=tipbtn>ⓘ</button><p role=tooltip>How well the gene tolerates losing one copy, judged from population data (gnomAD). Bin 0 = lowest tolerance, bin 9 = most tolerant. LOEUF: loss-of-function observed/expected upper fraction.
+					<th>Cohort recurrence<button class=tipbtn>ⓘ</button><p role=tooltip>{{ other_samples_tip() }}
 					{% for variant in sample.structural_variants %}
 					<tbody>
 					<tr>
@@ -231,21 +228,12 @@
 						<td><a href="https://www.ncbi.nlm.nih.gov/variation/view/?assm=GCF_000001405.28&chr={{ variant.SV_chrom | replace('chr', '') }}&from={{ variant.SV_start }}&to={{ ((variant.SV_start | int) + (variant.SV_length | default(1) | int | abs)) | string }}&mk={{ variant.SV_start }}:{{ ((variant.SV_start | int) + (variant.SV_length | default(1) | int | abs) - 1) | string }}|{{ variant.SV_type ~ ':' ~ variant.SV_length }}" target=_blank>{{ variant.SV_start }}</a>
 						<td>{{ variant.SV_length }}
 						<td>{{ variant.SV_type }}
-						<td>{{ variant.genotype | default('') }}
+						<td>{{ variant | genotype_display(sample.sex) }}
 						<td>{{ variant.depth | default('') }}
 						<td>{{ variant.vaf | default('') }}
 						<td>
-						{% if variant.Gene_name %}
-						{% if variant.Gene_name.startswith('LOC') %}
-						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ variant.Gene_name[3:] }}" target=_blank>{{ variant.Gene_name }}</a>
-						{% else %}
-						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ variant.Gene_name }}" target=_blank>{{ variant.Gene_name }}</a>
-						{% endif %}
-						{% else %}
-						{{ variant.Gene_name | default('N/A') }}
-						{% endif %}
-						<td>{{ variant.ACMG_class | default('N/A') }}
-						<td>{{ variant.AnnotSV_ranking_score | default('N/A') }}
+						{% if variant.Gene_name %}{{ gene_links(variant.Gene_name) }}{% else %}N/A{% endif %}
+						<td>{{ variant.ACMG_class | default('N/A') }} ({{ variant.AnnotSV_ranking_score | default('N/A') }})
 						<td>{{ variant.LOEUF_bin | default('N/A') }}
 						<td>{{ variant.family_other_count if variant.family_other_count is not none else '' }}
 					{% if variant.ccg_details %}
@@ -256,22 +244,14 @@
 						<th>Frameshift<button class=tipbtn>ⓘ</button><p role=tooltip>Whether this SV causes a frameshift in the gene coding sequence
 						<th>CDS Overlap<button class=tipbtn>ⓘ</button><p role=tooltip>Length of coding sequence (CDS) overlapped by this structural variant in base pairs
 						<th>Depth<button class=tipbtn>ⓘ</button><p role=tooltip>Read depth for this gene-SV overlap. May be estimated from average depth bins for assembly-based calls
-						<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>Variant Allele Fraction: estimated proportion of reads supporting this structural variant
+						<th>VAF<button class=tipbtn>ⓘ</button><p role=tooltip>{{ vaf_tip() }}
 						<th colspan=2>GenCC Disease<button class=tipbtn>ⓘ</button><p role=tooltip>Disease(s) associated with this gene according to the Gene Curation Coalition database
 						<th colspan=2>GenCC Classification<button class=tipbtn>ⓘ</button><p role=tooltip>Strength of gene-disease association: Definitive, Strong, Moderate, Limited, Disputed, Refuted
 					{% for detail in variant.ccg_details %}
 					<tr class=genedetails>
 						<td class=cell-hide>
 						<td>
-						{% if detail.Gene_name %}
-						{% if detail.Gene_name.startswith('LOC') %}
-						<a href="https://www.ncbi.nlm.nih.gov/gene/{{ detail.Gene_name[3:] }}" target=_blank>{{ detail.Gene_name }}</a>
-						{% else %}
-						<a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ detail.Gene_name }}" target=_blank>{{ detail.Gene_name }}</a>
-						{% endif %}
-						{% else %}
-						{{ detail.Gene_name | default('N/A') }}
-						{% endif %}
+						{% if detail.Gene_name %}{{ gene_links(detail.Gene_name) }}{% else %}N/A{% endif %}
 						<td>{{ detail.Location | default('N/A') }}
 						<td>{{ detail.Frameshift | default('N/A') }}
 						<td>{{ detail.Overlapped_CDS_length | default('N/A') }}

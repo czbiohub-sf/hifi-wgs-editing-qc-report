@@ -17,10 +17,19 @@
 <article>
 <h1>{{ page_title | default('WGS Genome Integrity and CRISPR Edit QC Report') }}</h1>
 
-{% if show_parent_warning %}
+{% if show_parent_warning or sex_mismatch %}
 <div class=warning-box>
-	<strong>&#x26A0; Warning: No High-Quality Parent Sample</strong>
-	<p>A parent sample was not specified or is too low quality. Interpretability of variant calls and copy number may be limited without a high quality parent sample.
+	{% if show_parent_warning and show_parent_warning.kind == 'shallow' %}
+	<strong>&#x26A0; Parental line coverage too low</strong>
+	<p>The parental line has {{ show_parent_warning.depth }}&times; mean depth ({{ show_parent_warning.min_depth }}&times; needed). Variants missed in the parental line may appear de novo here.
+	{% elif show_parent_warning %}
+	<strong>&#x26A0; No parental line</strong>
+	<p>No parental line was supplied for this sample. Without it, de novo changes cannot be separated from inherited ones, so all rare variants and copy-number regions are listed.
+	{% endif %}
+	{% if sex_mismatch %}
+	<strong>&#x26A0; Sex mismatch</strong>
+	<p>Input lists {{ sex_mismatch.input }}, but sequencing indicates {{ sex_mismatch.inferred }}. Expected chrX/chrY copy number uses {{ sex_mismatch.inferred }}; check for a sample swap, input typo, or mosaic sex-chromosome loss.
+	{% endif %}
 </div>
 {% endif %}
 
@@ -30,23 +39,23 @@
 		<td>{{ sample.sample_id }}
 	{% if sample.father_id %}
 	<tr>
-		<th>Parent Cell Line
+		<th>Parental line<button class=tipbtn>&#x24D8;</button><p role=tooltip>The source cell line in which the editing was done.&#10;Variants and copy-number changes also found in it are treated as inherited.
 		<td>{{ sample.father_id }}
 	{% endif %}
 	<tr>
 		<th>Sex
-		<td>{{ sample.sex | default('N/A') }}
+		<td>{{ sample.sex | default('N/A') }}{% if sample.sex == 'MALE' %} (XY){% elif sample.sex == 'FEMALE' %} (XX){% endif %}
 	{% if edit_info and edit_info.edit_id and edit_info.edit_id != 'N/A' %}
 	<tr>
-		<th>Expected CRISPR Edit
+		<th>Intended edit
 		<td>{{ edit_info.edit_id }}
 	<tr>
-		<th>Expected Edit
-		<td>{{ edit_info.edit_type }} {{ edit_info.edit_length }} bp{% if edit_info.target_symbol %} in {{ edit_info.target_symbol }} {{ edit_info.target_chr }}:{{ edit_info.target_start }}-{{ edit_info.target_end }}{% endif %}
+		<th>Edit details
+		<td>{% set edit_words = {'INS': 'insertion', 'DEL': 'deletion', 'SNV': 'substitution'} %}{{ '{:,}'.format(edit_info.edit_length) if edit_info.edit_length is number else edit_info.edit_length }}-bp {{ edit_words.get(edit_info.edit_type, edit_info.edit_type) }}{% if edit_info.target_symbol %} in {{ edit_info.target_symbol }}; target region {{ edit_info.target_chr }}:{{ '{:,}'.format(edit_info.target_start) if edit_info.target_start is number else edit_info.target_start }}-{{ '{:,}'.format(edit_info.target_end) if edit_info.target_end is number else edit_info.target_end }} (GRCh38){% endif %}
 	{% endif %}
 	<tr>
-		<th>Report Date
-		<td>{{ generation_date }}
+		<th>Report details
+		<td>Report v{{ report_version }} | Reference: GRCh38 | Generated {{ generation_date }}
 	{% for row in extra_info_rows | default([]) %}
 	<tr>
 		<th>{{ row.label }}{% if row.tooltip %}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ row.tooltip }}{% endif %}

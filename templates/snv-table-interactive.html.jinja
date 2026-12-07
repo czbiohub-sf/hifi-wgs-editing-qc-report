@@ -18,16 +18,18 @@
 	// so we wrap initInteractiveTable with a patched countEl update after the fact.
 	initInteractiveTable('snv-table', function (ctrl, addFilter) {
 		ctrl.appendChild(addFilter(
-			'ALWAYS show HIGH impact', null,
+			'ALWAYS show HIGH impact',
+			'Keeps variants that truncate or remove a protein (stop, frameshift, splice site) visible even when another filter would hide them.',
 			showHighImpact, function (v) { showHighImpact = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show difficult mapping',
-			'Show variants in GIAB low-mappability or segmental duplication regions',
+			'Show difficult regions',
+			'Show variants in GIAB low-mappability or segmental duplication regions, where calls are less reliable.',
 			showDifficult, function (v) { showDifficult = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show pseudogenes', null,
+			'Show pseudogenes',
+			'Pseudogenes are non-functional copies of genes; variants in them may matter less.',
 			showPseudo, function (v) { showPseudo = v; }
 		));
 		ctrl.appendChild(addFilter(
@@ -36,8 +38,8 @@
 			showLowVAF, function (v) { showLowVAF = v; }
 		));
 		ctrl.appendChild(addFilter(
-			'Show non-ref parent GT',
-			'Show variants where the parent sample carries a non-reference genotype (parent GT ≠ 0/0)',
+			'Show non-ref parent call differs',
+			'Show variants at sites where the parental line has a non-reference genotype (parent GT other than 0/0), for example a different allele or zygosity than in this line.',
 			showNonRefParentGT, function (v) { showNonRefParentGT = v; }
 		));
 		return function (row) {

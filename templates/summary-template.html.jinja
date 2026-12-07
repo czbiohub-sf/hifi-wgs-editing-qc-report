@@ -3,55 +3,54 @@
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} WGS Edit QC Report</title>
 	{%+ include 'base-styles.html.jinja' %}
+	{% from 'tooltips.html.jinja' import offtarget_count_tip, offtarget_review_tip, loh_side_tip, pct, gene_links, plot_with_hits with context %}
 	{% include 'header-info.html.jinja' %}
+
+	<p>This report uses PacBio HiFi whole-genome sequencing{% if edit_info.has_expected_edit %} to check the intended CRISPR edit. It also lists{% else %} to list{% endif %} {% if show_parent_warning and show_parent_warning.kind == 'none' %}rare variants and copy-number changes relative to GRCh38.{% else %}de novo variants and copy-number changes relative to the parental line.{% endif %}
 
 	<div class=tile-grid>
 			<div class=tile>
 			<h3>Read QC</h3>
+			{% if sample.read_qc_verdict %}<p class="{{ 'result-good' if sample.read_qc_verdict.state == 'good' else 'result-bad' }}">{{ sample.read_qc_verdict.text }}{% endif %}
 			<table class=info-table>
 				<tr>
-					<th>Mean Depth
-					<td class="{{ sample.mean_depth_class | default('') }}">{{ sample.mean_depth | default('N/A') }}x
+					<th>Coverage (mean depth)<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ read_qc_tips.mean_depth }}
+					<td class="{{ sample.mean_depth_class | default('') }}">{{ '%.1f' | format(sample.mean_depth) if sample.mean_depth is number else 'N/A' }}&times;
 				<tr>
-					<th>Median Read Length
-					<td class="{{ sample.read_length_class | default('') }}">{{ sample.read_length_median | default('N/A') }}
+					<th>Mean read length<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ read_qc_tips.read_length }}
+					<td class="{{ sample.read_length_class | default('') }}">{{ '{:,}'.format(sample.read_length_mean) if sample.read_length_mean is number else 'N/A' }} bp
 				<tr>
-					<th>Median Read Quality
-					<td class="{{ sample.read_quality_class | default('') }}">{{ sample.read_quality_mean | default('N/A') }}
+					<th>Mean read quality<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ read_qc_tips.read_quality }}
+					<td class="{{ sample.read_quality_class | default('') }}">{{ 'Q%.1f' | format(sample.read_quality_mean) if sample.read_quality_mean is number else 'N/A' }}
 			</table>
 			<a class=tile-link href=read-qc.html>More details &#x25B8;</a>
 		</div>
 
 		{% if edit_info.has_expected_edit %}
 			<div class=tile>
-			<h3>On-Target Edit QC</h3>
+			<h3>On-Target Edit Outcomes</h3>
 			{% set ot = qc_status.on_target %}
 			{% if ot is mapping %}
 				{% if ot.multiple_variants_found %}
 				<p class=result-warning>&#x26A0; Multiple variants found at target site
 				{% endif %}
-				{% if ot.reads_covering == 0 %}
-				<p>No reads sufficiently covering edit site assessed.
-				{% else %}
-				<p>Out of <strong>{{ ot.reads_covering }}</strong> informative reads:
-				{% set max_count = [ot.faithful_count, ot.no_edit_count, ot.misintegration_count] | max %}
+				<p class="{{ 'result-good' if ot.verdict.state == 'good' else 'result-bad' }}">{{ ot.verdict.text }}
+				{% if ot.reads_covering > 0 %}
+				<p>Out of <strong>{{ '{:,}'.format(ot.reads_covering) }}</strong> reads spanning the edit site:
 				<table class=info-table>
-					<tr {% if ot.faithful_count == max_count %}class=val-good{% endif %}>
-						<td>{{ ot.faithful_pct if ot.faithful_pct is not none else 'N/A' }}%
-						<td>faithful integration
-						<td>{{ ot.faithful_count }}
-					<tr {% if ot.no_edit_count == max_count %}class=val-bad{% endif %}>
-						<td>{{ ot.no_edit_pct if ot.no_edit_pct is not none else 'N/A' }}%
-						<td>no-edit / wild type
-						<td>{{ ot.no_edit_count }}
-					<tr {% if ot.misintegration_count == max_count %}class=val-bad{% endif %}>
-						<td>{{ ot.misintegration_pct if ot.misintegration_pct is not none else 'N/A' }}%
-						<td>possible misintegration
-						<td>{{ ot.misintegration_count }}
+					<tr class="{{ 'val-caution' if ot.faithful_pct < 80 else '' }}">
+						<td>faithful edit<button class=tipbtn>&#x24D8;</button><span role=tooltip>Yellow: below 80% of reads show the correct insertion.</span>
+						<td>{{ '{:,}'.format(ot.faithful_count) }} ({{ pct(ot.faithful_pct) }})
+					<tr {% if ot.no_edit_count > 0 %}class=val-caution{% endif %}>
+						<td>unedited<button class=tipbtn>&#x24D8;</button><span role=tooltip>Yellow: any reads show unedited sequence.</span>
+						<td>{{ '{:,}'.format(ot.no_edit_count) }} ({{ pct(ot.no_edit_pct) }})
+					<tr {% if ot.misintegration_count > 0 %}class=val-bad{% endif %}>
+						<td>misintegration<button class=tipbtn>&#x24D8;</button><span role=tooltip>Red: any reads show misintegration.</span>
+						<td>{{ '{:,}'.format(ot.misintegration_count) }} ({{ pct(ot.misintegration_pct) }})
 				</table>
-				{% if ot.inconclusive > 0 %}
-				<p class=text-note>{{ ot.inconclusive }} inconclusive<button class=tipbtn>ⓘ</button><span role=tooltip>Read only partially covers edit sequence, cannot infer outcome</span> reads excluded.
 				{% endif %}
+				{% if ot.inconclusive > 0 %}
+				<p class=text-note>{{ '{:,}'.format(ot.inconclusive) }} further reads only partly cover the site and were not counted.<button class=tipbtn>&#x24D8;</button><span role=tooltip>These reads only partially cover the edit sequence, so they cannot show the outcome. They are left out of the percentages above.</span>
 				{% endif %}
 			{% else %}
 			<p>{{ ot }}
@@ -60,22 +59,23 @@
 		</div>
 
 			<div class=tile>
-			<h3>Off-Target Activity</h3>
+			<h3>Off-target editing check</h3>
 			{% set oft = qc_status.off_target %}
 			{% if oft is mapping %}
 				{% if oft.sites_checked == 0 %}
-				<p>No off-target binding sites checked.
+				<p>No off-target sites checked.
 				{% else %}
+				<p class="{{ 'result-good' if oft.verdict.state == 'good' else 'result-bad' }}">{{ oft.verdict.text }}
 				<table class=info-table>
 					<tr>
-						<td>{{ oft.sites_checked }}
-						<td>predicted off-target binding (OTB) sites
+						<td>{{ '{:,}'.format(oft.sites_checked) }}
+						<td>predicted off-target sites checked<button class=tipbtn>&#x24D8;</button><span role=tooltip>Sites in the genome whose sequence resembles the guide RNA target (predicted with GuideScan2), where Cas9 could cut by mistake.</span>
+					<tr {% if oft.total_variants > 0 %}class=val-bad{% endif %}>
+						<td>{{ '{:,}'.format(oft.total_variants) }}
+						<td>de novo variants near a predicted off-target cut site<button class=tipbtn>&#x24D8;</button><span role=tooltip>{{ offtarget_count_tip() }}</span>
 					<tr>
-						<td>{{ oft.total_variants }}
-						<td>de novo variants in proximity to OTB sites<button class=tipbtn>ⓘ</button><span role=tooltip>SVs with either breakpoint within 100bp of predicted cut site (C2B — cut-to-breakpoint distance), and small variants within 20bp of predicted cut site.</span>
-					<tr>
-						<td>{{ oft.concerning_count }}
-						<td>de novo variants for review<button class=tipbtn>ⓘ</button><span role=tooltip>De novo variants in proximity which also pass "for review" filters (see variant report analysis detail).</span>
+						<td>{{ '{:,}'.format(oft.concerning_count) }}
+						<td>de novo variants for review<button class=tipbtn>&#x24D8;</button><span role=tooltip>{{ offtarget_review_tip() }}</span>
 				</table>
 				{% endif %}
 			{% else %}
@@ -86,15 +86,15 @@
 
 		{% if loh_data %}
 			<div class=tile>
-			<h3>Loss of Heterozygosity</h3>
-			<p>±100kb local neighborhood around edit site
+			<h3>Loss of heterozygosity (LoH) around edit site<button class=tipbtn>&#x24D8;</button><span role=tooltip>Measures retention of parental-heterozygous SNVs flanking the cut site. Repairing a DNA break can result in loss of heterozygosity because of chromosomal truncation on one allele, or a variety of repair mechanisms that transfer the genetic sequence of one allele to its homolog (e.g. break-induced repair, local gene conversion etc…).</span></h3>
+			{% if loh_data.verdict %}<p class="{{ 'result-good' if loh_data.verdict.state == 'good' else 'result-bad' }}">{{ loh_data.verdict.text }}{% endif %}
+			<p>Heterozygous SNVs retained{% if loh_data.window_kb %} within {{ loh_data.window_kb }} kb of the cut site{% endif %}
 			<table class=info-table>
-				<tr>
-					<th>Upstream het intact
-					<td>{{ loh_data.upstream_het_intact }} / {{ loh_data.upstream_het_total }} ({{ loh_data.upstream_pct }}%)
-				<tr>
-					<th>Downstream het intact
-					<td>{{ loh_data.downstream_het_intact }} / {{ loh_data.downstream_het_total }} ({{ loh_data.downstream_pct }}%)
+				{% for side in loh_data.sides | default([]) %}
+				<tr {% if side.possible_loh %}class=val-bad{% endif %}>
+					<th>{{ side.name }}<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ loh_side_tip(loh_data.window_kb) }}
+					<td>{{ '{:,}'.format(side.intact) if side.intact is not none else '?' }} of {{ '{:,}'.format(side.total) if side.total is not none else '?' }}{% if side.pct is not none %} ({{ '%.0f' | format(side.pct) }}%){% endif %}
+				{% endfor %}
 			</table>
 			<a class=tile-link href=edit-validation.html#loh-check>More details &#x25B8;</a>
 		</div>
@@ -105,6 +105,7 @@
 			{% set lof = p53_report.tp53_lof_data %}
 			<div class=tile>
 			<h3>Loss of Function (LoF) Analysis</h3>
+			<p>Loss-of-function mutations in TP53 or BCOR can give cultured pluripotent stem cells a growth advantage.
 			<table class=info-table>
 				<tr>
 					<th>TP53 LoF variants for Review
@@ -132,7 +133,23 @@
 		{% if cnvpytor_manhattan_plot %}
 			<div class="tile tile-wide">
 			<h3>Copy Number Variation</h3>
-			<img src="{{ cnvpytor_manhattan_plot }}" alt="CNVpytor Manhattan Plot" style=max-width:100%;>
+			{% if cnv_review %}
+			<p class="{{ 'result-good' if cnv_review.verdict.state == 'good' else 'result-bad' }}">{{ cnv_review.verdict.text }}
+			{% for line in cnv_review.chrom_lines %}<p class=result-bad>{{ line.text }}
+			{% endfor %}
+			{% if cnv_review.calls %}
+			<table class=info-table>
+				{% for call in cnv_review.calls[:8] %}
+				<tr>
+					<td><a href="cnv-report.html#cnv-row-{{ call.row_id }}">{{ call.chrom }}:{{ "{:,}".format(call.start) }}-{{ "{:,}".format(call.end) }}</a>
+					<td>{{ call.copy_number }} {{ 'copy' if call.copy_number == 1 else 'copies' }}
+					<td>{{ gene_links(call.genes[:4] | join(';')) }}{% if call.genes | length > 4 %}, +{{ call.genes | length - 4 }} more{% endif %}
+				{% endfor %}
+			</table>
+			{% if cnv_review.calls | length > 8 %}<p class=text-note>+{{ cnv_review.calls | length - 8 }} more on the CNV page.{% endif %}
+			{% endif %}
+			{% endif %}
+			<div style="margin: 0 8%">{{ plot_with_hits(cnvpytor_manhattan_plot, 'CNVpytor Manhattan Plot', cnv_plot_hits, 'cnv-report.html') }}</div>
 			<a class=tile-link href=cnv-report.html>More details &#x25B8;</a>
 		</div>
 		{% endif %}

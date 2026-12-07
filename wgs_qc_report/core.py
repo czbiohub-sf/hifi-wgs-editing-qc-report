@@ -26,11 +26,14 @@ from . import __version__
 from .config import (
     ENSEMBL_GFF3,
     FILE_COPY_CONFIG,
+    CHROMOSOMES_TO_PLOT,
     GRCH38_CHROM_SIZES,
     CNV_DIFFICULT_MIN_FRACTION,
     CNV_PLOT_TRACKS,
+    READ_QC_TIPS,
     LOWMAP_SEGDUP_BED,
     MAX_SMALL_VARIANTS,
+    MIN_COVERAGE,
     MAX_STRUCTURAL_VARIANTS,
     LOF_ADDITIONAL_GENES,
     P53_AMP_CN_THRESHOLD,
@@ -54,6 +57,11 @@ from .verdicts import (
     cnv_review_calls,
     cnv_review_verdict,
     cnv_hidden_text,
+    loh_sides,
+    loh_verdict,
+    off_target_verdict,
+    on_target_verdict,
+    read_qc_verdict,
 )
 from .tp53_criteria import check_p53_pathway, find_tp53_lof_variants, load_tp53_db
 from .censor import ContigCensor
@@ -92,6 +100,7 @@ class ReportGenerator:
         self.phase_timer = PhaseTimer() if profile else NullPhaseTimer()
         self._profile = profile
         self._igv_cache = {}  # Cache IGV track data per sample_report_dir
+        self._low_depth_spans_cache = {}  # mosdepth BED path -> {chrom: [(start_mb, end_mb)]}
         self._difficult_mapping_intervals = None
 
         logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
@@ -224,7 +233,11 @@ class ReportGenerator:
             "edit_info": sample_data["_edit_info"],
             "generation_date": sample_data["_generation_date"],
             "show_parent_warning": self._should_show_parent_warning(sample_data),
+            "sex_mismatch": self._sex_mismatch(sample_data),
+            "report_version": __version__,
             "defs": REPORT_DEFINITIONS,
+            "read_qc_tips": READ_QC_TIPS,
+            "min_coverage": MIN_COVERAGE,
         }
 
     def _get_quality_class(self, value: float, metric: str) -> str:
@@ -264,6 +277,14 @@ class ReportGenerator:
         sex = str(raw).strip().upper() if raw else ""
         return sex if sex in ("MALE", "FEMALE") else None
 
+    @staticmethod
+    def _unsigned_sv_length(raw: Any) -> str:
+        """AnnotSV reports deletion lengths as negative numbers; the report uses the span size."""
+        try:
+            return str(abs(int(float(str(raw).replace(",", "")))))
+        except (ValueError, TypeError):
+            return str(raw) if raw is not None else ""
+
     def _get_output(self, key: str, sample_idx: int) -> Optional[str]:
         """Get pipeline output value and rewrite path if needed."""
         value = self._safe_get_output(key, sample_idx)
@@ -295,7 +316,7 @@ class ReportGenerator:
             "num_reads": ("humanwgs_family.stat_read_count", "0"),
             "mean_depth": ("humanwgs_family.stat_depth_mean", "0.0"),
             "mapped_percent": ("humanwgs_family.stat_mapped_read_percent", "0.0"),
-            "read_length_median": ("humanwgs_family.stat_read_length_median", "0"),
+            "read_length_mean": ("humanwgs_family.stat_read_length_mean", "0"),
             "read_quality_mean": ("humanwgs_family.stat_read_quality_mean", "0.0"),
             "sv_ins_count": ("humanwgs_family.stat_sv_INS_count", "0"),
             "sv_del_count": ("humanwgs_family.stat_sv_DEL_count", "0"),
@@ -308,7 +329,7 @@ class ReportGenerator:
         try:
             stats["mean_depth"] = float(stats["mean_depth"]) if stats["mean_depth"] else 0.0
             stats["mapped_percent"] = float(stats["mapped_percent"]) if stats["mapped_percent"] else 0.0
-            stats["read_length_median"] = int(float(stats["read_length_median"])) if stats["read_length_median"] else 0
+            stats["read_length_mean"] = int(float(stats["read_length_mean"])) if stats["read_length_mean"] else 0
             stats["read_quality_mean"] = float(stats["read_quality_mean"]) if stats["read_quality_mean"] else 0.0
             stats["num_reads"] = int(stats["num_reads"]) if stats["num_reads"] else 0
         except (ValueError, TypeError) as e:
@@ -317,16 +338,22 @@ class ReportGenerator:
                 {
                     "mean_depth": 0.0,
                     "mapped_percent": 0.0,
-                    "read_length_median": 0,
+                    "read_length_mean": 0,
                     "read_quality_mean": 0.0,
                     "num_reads": 0,
                 }
             )
 
-        stats["read_length_class"] = self._get_quality_class(stats["read_length_median"], "read_length")
+        stats["read_length_class"] = self._get_quality_class(stats["read_length_mean"], "read_length")
         stats["read_quality_class"] = self._get_quality_class(stats["read_quality_mean"], "read_quality")
         stats["mapped_percent_class"] = self._get_quality_class(stats["mapped_percent"], "mapped_percent")
         stats["mean_depth_class"] = self._get_quality_class(stats["mean_depth"], "mean_depth")
+        stats["read_qc_verdict"] = read_qc_verdict({
+            "read_length": stats["read_length_class"],
+            "read_quality": stats["read_quality_class"],
+            "mapped_percent": stats["mapped_percent_class"],
+            "mean_depth": stats["mean_depth_class"],
+        })
 
         data.update(stats)
 
@@ -349,13 +376,6 @@ class ReportGenerator:
         }
         for key, output_key in file_keys.items():
             data[key] = self._get_output(output_key, sample_idx)
-
-        data["truvari_sv_consistency_report"] = self._get_output(
-            "humanwgs_family.truvari_sv_consistency_report_txt", -1
-        )
-        data["truvari_small_variant_consistency_report"] = self._get_output(
-            "humanwgs_family.truvari_small_variant_consistency_report_txt", -1
-        )
 
         return data
 
@@ -755,7 +775,7 @@ class ReportGenerator:
                         "AnnotSV_ID": row.get("AnnotSV_ID", ""),
                         "SV_chrom": chrom,
                         "SV_start": pos,
-                        "SV_length": row.get("SV_length", ""),
+                        "SV_length": self._unsigned_sv_length(row.get("SV_length", "")),
                         "SV_type": row.get("SV_type", ""),
                         "REF": ref if len(ref) < 100000 else f"{len(ref)}bp omitted (see VCF)",
                         "ALT": alt if len(alt) < 100000 else f"{len(alt)}bp omitted (see VCF)",
@@ -1110,33 +1130,42 @@ class ReportGenerator:
                 return idx
         return None
 
-    def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> bool:
-        """Determine if parent quality warning should be shown.
+    PARENT_MIN_DEPTH = float(REPORT_DEFINITIONS["parent_min_depth"])
 
-        Warning is shown when:
-        - No parent sample is specified, OR
-        - Parent sample has mean depth < 20x
+    @staticmethod
+    def _sex_mismatch(sample_data: dict[str, Any]) -> Optional[dict[str, str]]:
+        """Input sex and sequencing-inferred sex when both are known and differ, else None."""
+        given, inferred = sample_data.get("input_sex"), sample_data.get("inferred_sex")
+        known = ("MALE", "FEMALE")
+        if given in known and inferred in known and given != inferred:
+            return {"input": given, "inferred": inferred}
+        return None
+
+    def _should_show_parent_warning(self, sample_data: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Return warning details when the parental line is missing or too shallow, else None.
+
+        kind "none": no parental line specified.
+        kind "shallow": parental line mean depth below PARENT_MIN_DEPTH (or unreadable).
         """
         parent_sample_id = self._find_parent_sample_id(sample_data)
 
-        # No parent specified
         if not parent_sample_id:
-            return True
+            return {"kind": "none"}
 
-        # Find parent sample index and check depth
         for idx, sample in enumerate(self.samples):
             if sample["sample_id"] == parent_sample_id:
                 parent_depth = self._safe_get_output("humanwgs_family.stat_depth_mean", idx)
                 if parent_depth:
                     try:
                         depth_value = float(parent_depth)
-                        if depth_value < 20.0:
-                            return True
                     except (ValueError, TypeError):
-                        return True
+                        return {"kind": "shallow", "depth": "unknown", "min_depth": int(self.PARENT_MIN_DEPTH)}
+                    if depth_value < self.PARENT_MIN_DEPTH:
+                        return {"kind": "shallow", "depth": f"{depth_value:.1f}",
+                                "min_depth": int(self.PARENT_MIN_DEPTH)}
                 break
 
-        return False
+        return None
 
     def _get_parent_cnv_bedgraph(self, sample_data: dict[str, Any]) -> Optional[str]:
         """Get parent CNV bedgraph file path using parent sample matching."""
@@ -1836,15 +1865,36 @@ class ReportGenerator:
             f = safe_float(v)
             return round(f * 100, 1) if f is not None else None
 
+        up_total = up_total or safe_int(fields.get("upstream_parent_het_total"))
+        up_intact = up_intact or safe_int(fields.get("upstream_both_het"))
+        dn_total = dn_total or safe_int(fields.get("downstream_parent_het_total"))
+        dn_intact = dn_intact or safe_int(fields.get("downstream_both_het"))
+
+        # Percent from the counts: the pipeline pct field is rounded to 2 decimals (2/164 -> 0.01).
+        def pct_from_counts(intact, total, fallback):
+            if intact is not None and total:
+                return round(intact / total * 100, 1)
+            return pct_display(fallback)
+
+        def region_bp(region: Optional[str]) -> Optional[int]:
+            m = re.search(r":([\d,]+)-([\d,]+)$", region or "")
+            return int(m.group(2).replace(",", "")) - int(m.group(1).replace(",", "")) + 1 if m else None
+
+        side_lengths = [n for n in (region_bp(fields.get("upstream_region")),
+                                    region_bp(fields.get("downstream_region"))) if n]
+        window_bp = max(side_lengths) if side_lengths else None
+
         return {
             "upstream_region": fields.get("upstream_region", "N/A"),
             "downstream_region": fields.get("downstream_region", "N/A"),
-            "upstream_het_total": up_total or safe_int(fields.get("upstream_parent_het_total")),
-            "upstream_het_intact": up_intact or safe_int(fields.get("upstream_both_het")),
-            "upstream_pct": pct_display(fields.get("upstream_het_intact_pct")),
-            "downstream_het_total": dn_total or safe_int(fields.get("downstream_parent_het_total")),
-            "downstream_het_intact": dn_intact or safe_int(fields.get("downstream_both_het")),
-            "downstream_pct": pct_display(fields.get("downstream_het_intact_pct")),
+            "window_bp": window_bp,
+            "window_kb": round(window_bp / 1000) if window_bp else None,
+            "upstream_het_total": up_total,
+            "upstream_het_intact": up_intact,
+            "upstream_pct": pct_from_counts(up_intact, up_total, fields.get("upstream_het_intact_pct")),
+            "downstream_het_total": dn_total,
+            "downstream_het_intact": dn_intact,
+            "downstream_pct": pct_from_counts(dn_intact, dn_total, fields.get("downstream_het_intact_pct")),
         }
 
     def _list_loh_bedgraph_chroms(self, bedgraph_path: str, exclude: Optional[str] = None) -> list[str]:
@@ -1862,6 +1912,46 @@ class ReportGenerator:
             self.logger.debug(f"Could not list LoH bedgraph chromosomes: {e}")
         return chroms
 
+    def _get_low_depth_spans(self, mosdepth_bed: str) -> dict[str, list[tuple[float, float]]]:
+        """Low-depth spans (start_mb, end_mb) per chromosome from a mosdepth regions BED.
+
+        Runs of consecutive windows with depth below 6 are merged, and merged spans of at
+        least 100 kb are kept. The BED is read once per path (about 6M rows) and cached,
+        because the LoH rainfall plot is drawn once per chromosome.
+        """
+        if not mosdepth_bed or not file_exists(mosdepth_bed):
+            return {}
+        if mosdepth_bed in self._low_depth_spans_cache:
+            return self._low_depth_spans_cache[mosdepth_bed]
+
+        low_depth_threshold = 6.0
+        min_span_bp = 100_000
+        spans: dict[str, list[tuple[float, float]]] = {}
+        try:
+            df = pl.read_csv(
+                mosdepth_bed, separator="\t", has_header=False, columns=[0, 1, 2, 3],
+                new_columns=["chrom", "start", "end", "depth"],
+                schema_overrides={"chrom": pl.Utf8, "start": pl.Int64, "end": pl.Int64, "depth": pl.Float64},
+            )
+            low = df["depth"] < low_depth_threshold
+            # a new run starts where the low/not-low state or the chromosome changes
+            run_id = ((low != low.shift()) | (df["chrom"] != df["chrom"].shift())).fill_null(True).cum_sum()
+            runs = (
+                df.with_columns(low=low, run=run_id)
+                .filter(pl.col("low"))
+                .group_by("run", maintain_order=True)
+                .agg(pl.col("chrom").first(), pl.col("start").first(), pl.col("end").last())
+                .filter(pl.col("end") - pl.col("start") >= min_span_bp)
+            )
+            for chrom, start, end in runs.select("chrom", "start", "end").iter_rows():
+                spans.setdefault(chrom, []).append((start / 1e6, end / 1e6))
+        except Exception as e:
+            self.logger.debug(f"Could not parse mosdepth for LoH plot: {e}")
+            spans = {}
+
+        self._low_depth_spans_cache[mosdepth_bed] = spans
+        return spans
+
     def _generate_loh_rainfall_plot(
         self,
         bedgraph_path: str,
@@ -1869,6 +1959,7 @@ class ReportGenerator:
         cut_pos: Optional[int],
         sample_report_dir: Path,
         mosdepth_bed: str = "",
+        window_bp: Optional[int] = None,
     ) -> Optional[str]:
         """
         Generate a chromosome-wide LoH rainfall SVG from a windowed het bedgraph.
@@ -1901,44 +1992,7 @@ class ReportGenerator:
             positions_mb = [p / 1e6 for p in positions]
             pct = [f * 100 for f in fractions]
 
-            # Parse mosdepth BED to find low-depth regions >100kb on this chromosome.
-            # Consecutive zero/near-zero windows are merged; merged spans >100kb are flagged.
-            low_depth_spans: list[tuple[float, float]] = []  # (start_mb, end_mb)
-            _LOW_DEPTH_THRESHOLD = 6.0   # depth below this is considered low
-            _MIN_SPAN_BP = 100_000
-            if mosdepth_bed and file_exists(mosdepth_bed):
-                try:
-                    _open = gzip.open if mosdepth_bed.endswith(".gz") else open
-                    span_start: Optional[int] = None
-                    span_end: Optional[int] = None
-                    with _open(mosdepth_bed, "rt") as _fh:
-                        for _line in _fh:
-                            _parts = _line.rstrip("\n").split("\t")
-                            if len(_parts) < 4 or _parts[0] != chrom:
-                                # flush any open span when leaving chrom
-                                if span_start is not None and _parts[0] != chrom:
-                                    if span_end - span_start >= _MIN_SPAN_BP:
-                                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
-                                    span_start = span_end = None
-                                continue
-                            try:
-                                _s, _e, _d = int(_parts[1]), int(_parts[2]), float(_parts[3])
-                            except (ValueError, IndexError):
-                                continue
-                            if _d < _LOW_DEPTH_THRESHOLD:
-                                if span_start is None:
-                                    span_start, span_end = _s, _e
-                                else:
-                                    span_end = _e
-                            else:
-                                if span_start is not None:
-                                    if span_end - span_start >= _MIN_SPAN_BP:
-                                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
-                                    span_start = span_end = None
-                    if span_start is not None and span_end - span_start >= _MIN_SPAN_BP:
-                        low_depth_spans.append((span_start / 1e6, span_end / 1e6))
-                except Exception as _e:
-                    self.logger.debug(f"Could not parse mosdepth for LoH plot: {_e}")
+            low_depth_spans = self._get_low_depth_spans(mosdepth_bed).get(chrom, [])
 
             # Determine per-point color: gray inside any low-depth span
             def _in_low_depth(pos: float) -> bool:
@@ -1962,28 +2016,28 @@ class ReportGenerator:
             if cut_pos is not None:
                 ax.axvline(cut_pos / 1e6, color="#C0392B", linewidth=1.2, linestyle="-", zorder=3)
                 legend_handles.append(
-                    mlines.Line2D([], [], color="#C0392B", linewidth=1.2, label="Cut site")
+                    mlines.Line2D([], [], color="#C0392B", linewidth=1.2, label="Edit (cut) site")
                 )
             if low_depth_spans:
                 legend_handles.append(
-                    mpatches.Patch(facecolor="#DDDDDD", edgecolor="none", label="Low depth (>100kb)")
+                    mpatches.Patch(facecolor="#DDDDDD", edgecolor="none", label="Low depth")
                 )
 
             x_min_mb, x_max_mb = min(positions_mb), max(positions_mb)
             ax.set_xlabel(f"{chrom} position (Mbp)")
-            ax.set_ylabel("% het intact")
+            ax.set_ylabel("% heterozygous retained")
             ax.set_ylim(0, 115)
             ax.set_xlim(x_min_mb, x_max_mb)
 
-            # Shade the ±100kb local zoom window so readers can relate it to the local plot
-            if cut_pos is not None:
-                zoom_lo = (cut_pos - 100_000) / 1e6
-                zoom_hi = (cut_pos + 100_000) / 1e6
+            # Shade the local plot window so readers can relate it to the local plot
+            if cut_pos is not None and window_bp:
+                zoom_lo = (cut_pos - window_bp) / 1e6
+                zoom_hi = (cut_pos + window_bp) / 1e6
                 ax.axvspan(zoom_lo, zoom_hi, color="#1565C0", alpha=0.10, linewidth=0, zorder=1)
 
             if legend_handles:
                 ax.legend(handles=legend_handles, loc="upper right", fontsize=7, framealpha=0.7)
-            ax.set_title("% of intact parent-heterozygous SNV\n(100kbp bins across chromosome)", fontsize=14)
+            ax.set_title(f"Percentage of parental-heterozygous SNVs retained on {chrom}\n(100-kb windows)", fontsize=14)
             ax.spines["top"].set_visible(False)
             ax.spines["right"].set_visible(False)
             fig.tight_layout()
@@ -2119,7 +2173,7 @@ class ReportGenerator:
             sc = ax.scatter(pos_arr, vaf_arr, c=depth_arr, cmap=depth_cmap, norm=depth_norm,
                             s=6, linewidths=0, zorder=3)
             cbar = fig.colorbar(sc, ax=ax, orientation="vertical", pad=0.02, shrink=0.85)
-            cbar.set_label("Depth", fontsize=7)
+            cbar.set_label("Read depth", fontsize=7)
             cbar.ax.tick_params(labelsize=6)
 
             ax.set_xlim(x_lo, x_hi)
@@ -2131,17 +2185,19 @@ class ReportGenerator:
             ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x/1e6:.3f}"))
             plt.setp(ax.get_xticklabels(), rotation=45, ha="right")
             ax.set_xlabel(f"{chrom} position (Mbp)", fontsize=8)
-            ax.set_title("VAF of parent-heterozygous SNVs\n(±100kbp local neighborhood)", fontsize=11, pad=3)
+            window_kb = loh_data.get("window_kb")
+            window_note = f"{window_kb} kb each side" if window_kb else "local window"
+            ax.set_title(f"Variant allele fraction of parent-heterozygous SNVs near the cut site\n({window_note})",
+                         fontsize=11, pad=3)
 
-            _lk = [("upstream_het_intact", "?"), ("upstream_het_total", "?"), ("upstream_pct", ""),
-                   ("downstream_het_intact", "?"), ("downstream_het_total", "?"), ("downstream_pct", "")]
-            up_n, up_tot, up_pct, dn_n, dn_tot, dn_pct = (loh_data.get(k, d) for k, d in _lk)
-            if cut_strand == "+":
-                left_label  = f"← upstream  {up_n}/{up_tot} ({up_pct}%)"
-                right_label = f"downstream →  {dn_n}/{dn_tot} ({dn_pct}%)"
-            else:
-                left_label  = f"← downstream  {dn_n}/{dn_tot} ({dn_pct}%)"
-                right_label = f"upstream →  {up_n}/{up_tot} ({up_pct}%)"
+            left_side, right_side = (loh_data.get("sides") or [{}, {}])[:2]
+
+            def _side_label(side: dict) -> str:
+                n, tot, pct = side.get("intact", "?"), side.get("total", "?"), side.get("pct")
+                return f"{n}/{tot} ({pct:.0f}%)" if pct is not None else f"{n}/{tot}"
+
+            left_label = f"{_side_label(left_side)} left \u2190"
+            right_label = f"\u2192 right {_side_label(right_side)}"
             label_x_off = (x_hi - x_lo) * 0.02
             ax.text(cut_pos - label_x_off, 0.02, left_label,
                     transform=ax.get_xaxis_transform(),
@@ -2252,15 +2308,15 @@ class ReportGenerator:
         context.update({
             "page_title": "Read QC Report",
             "extra_info_rows": [
-                {"label": "Number of Reads", "value": sample_data.get("num_reads", "N/A")},
-                {"label": "Median Read Length (bp)", "value": sample_data.get("read_length_median", "N/A"),
-                 "class": sample_data.get("read_length_class", ""), "tooltip": "optimal range (PacBio HiFi): 9000\u201318000"},
-                {"label": "Median Read Quality", "value": sample_data.get("read_quality_mean", "N/A"),
-                 "class": sample_data.get("read_quality_class", ""), "tooltip": "optimal range: 30+"},
-                {"label": "Mapped Percent", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
-                 "class": sample_data.get("mapped_percent_class", ""), "tooltip": "optimal range: 99+%"},
-                {"label": "Mean Depth", "value": sample_data.get("mean_depth", "N/A"),
-                 "class": sample_data.get("mean_depth_class", ""), "tooltip": "optimal range: 22+"},
+                {"label": "Number of reads", "value": f"{sample_data['num_reads']:,}" if isinstance(sample_data.get("num_reads"), int) else "N/A"},
+                {"label": "Mean read length", "value": f"{sample_data['read_length_mean']:,} bp" if sample_data.get("read_length_mean") else "N/A",
+                 "class": sample_data.get("read_length_class", ""), "tooltip": READ_QC_TIPS["read_length"]},
+                {"label": "Mean read quality", "value": f"Q{sample_data['read_quality_mean']:.1f}" if isinstance(sample_data.get("read_quality_mean"), (int, float)) else "N/A",
+                 "class": sample_data.get("read_quality_class", ""), "tooltip": READ_QC_TIPS["read_quality"]},
+                {"label": "Mapped reads (%)", "value": f"{sample_data.get('mapped_percent', 'N/A')}%",
+                 "class": sample_data.get("mapped_percent_class", ""), "tooltip": READ_QC_TIPS["mapped_percent"]},
+                {"label": "Coverage (mean depth)", "value": f"{sample_data['mean_depth']:.1f}\u00d7" if isinstance(sample_data.get("mean_depth"), (int, float)) else "N/A",
+                 "class": sample_data.get("mean_depth_class", ""), "tooltip": READ_QC_TIPS["mean_depth"]},
             ],
             "read_length_plot_path": read_length_plot,
             "read_quality_plot_path": read_quality_plot,
@@ -2333,17 +2389,6 @@ class ReportGenerator:
         snv_stats = variant_pipeline_stats["snv"] if variant_pipeline_stats else None
         sv_stats = variant_pipeline_stats["sv"] if variant_pipeline_stats else None
 
-        _snv_tooltip = (
-            "Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF≥0.1, bcftools norm; \n"
-            "parent-filtered (truvari); GQ≥20; \n"
-            "VEP HIGH/MODERATE, gnomAD MAX_AF<0.001; SIFT tolerated / PolyPhen benign excluded"
-        )
-        _sv_tooltip = (
-            "Filters: Sawfish+PAV caller; svpack FILTER=PASS, length≥50bp; \n"
-            "parent-filtered (truvari); GQ≥20; \n"
-            "AnnotSV score≥0.30"
-        )
-
         snv_report_count = len(sample_data.get("small_variants", []))
         sv_report_count = len(sample_data.get("structural_variants", []))
         if snv_stats:
@@ -2358,15 +2403,20 @@ class ReportGenerator:
                 sv_stats["prioritized"] = sv_report_count
 
         context = self._base_context(sample_data, "variants")
-        context["page_title"] = "Genomic Variants"
+        parent_warning = context.get("show_parent_warning")
+        has_parental_line = not (parent_warning and parent_warning["kind"] == "none")
+        context["page_title"] = "De novo variants" if has_parental_line else "Variants"
+        de_novo = "that are de novo relative to the parental line" if has_parental_line else ""
         context.update({
             "extra_info_rows": [
-                {"label": "Small Variants for Review",
+                {"label": "Small variants to review",
                  "value": snv_report_count,
-                 "tooltip": _snv_tooltip},
-                {"label": "Structural Variants for Review",
+                 "tooltip": f"Rare, protein-changing small variants {de_novo}".strip() + "."},
+                {"label": "Structural variants to review",
                  "value": sv_report_count,
-                 "tooltip": _sv_tooltip},
+                 "tooltip": (f"Structural variants (50 bp or more) with AnnotSV ACMG class "
+                             f"{REPORT_DEFINITIONS['sv_review_classes']}"
+                             + (", de novo relative to the parental line." if has_parental_line else "."))},
             ],
             "snv_pipeline_stats": snv_stats,
             "sv_pipeline_stats": sv_stats,
@@ -2383,33 +2433,7 @@ class ReportGenerator:
         plots_dir = sample_report_dir / "resources" / "plots"
         plots_dir.mkdir(parents=True, exist_ok=True)
 
-        # chromosomes to plot
-        chromosomes = [
-            "chr1",
-            "chr2",
-            "chr3",
-            "chr4",
-            "chr5",
-            "chr6",
-            "chr7",
-            "chr8",
-            "chr9",
-            "chr10",
-            "chr11",
-            "chr12",
-            "chr13",
-            "chr14",
-            "chr15",
-            "chr16",
-            "chr17",
-            "chr18",
-            "chr19",
-            "chr20",
-            "chr21",
-            "chr22",
-            "chrX",
-            "chrY",
-        ]
+        chromosomes = list(CHROMOSOMES_TO_PLOT)
 
         try:
             df = pl.read_csv(
@@ -2923,13 +2947,17 @@ class ReportGenerator:
                 "misintegration_count": misintegration,
                 "misintegration_pct": pct(misintegration),
                 "multiple_variants_found": context.get("multiple_variants_found", False),
+                "verdict": on_target_verdict(faithful, no_edit, misintegration),
             }
 
             qc_status["off_target"] = {
                 "sites_checked": context.get("off_target_sites_checked", 0),
                 "total_variants": context.get("off_target_hits", 0),
                 "concerning_count": context.get("concerning_off_target_hits", 0),
+                "verdict": off_target_verdict(context.get("off_target_hits", 0)),
             }
+            context["on_target_verdict"] = qc_status["on_target"]["verdict"]
+            context["off_target_verdict"] = qc_status["off_target"]["verdict"]
         else:
             context = self._base_context(sample_data, "edit-validation")
             context["page_title"] = "Edit Validation Report"
@@ -2961,10 +2989,13 @@ class ReportGenerator:
             edit_chrom = first_edit_target.get("chr")
             edit_cut_pos = first_edit_target.get("start")
             edit_cut_strand = self._safe_get_output("humanwgs_family.predicted_cut_strand", sample_idx) or "+"
+            loh_data["sides"] = loh_sides(loh_data, edit_cut_strand)
+            loh_data["verdict"] = loh_verdict(loh_data["sides"])
             if loh_bedgraph and file_exists(loh_bedgraph) and edit_chrom:
                 rainfall_rel = self._generate_loh_rainfall_plot(
                     loh_bedgraph, edit_chrom, edit_cut_pos, sample_report_dir,
                     mosdepth_bed=sample_data.get("mosdepth_region_bed", ""),
+                    window_bp=loh_data.get("window_bp"),
                 )
                 if loh_data and rainfall_rel:
                     loh_data["rainfall_plot"] = rainfall_rel
@@ -3235,6 +3266,8 @@ class ReportGenerator:
 
         # Check all variants for length matching (within 5bp tolerance)
         length_matching_variants = [v for v in on_target_variants if abs((v.get("length") or 0) - payload_length) < 5]
+        for v in on_target_variants:
+            v["matches_intended_length"] = abs((v.get("length") or 0) - payload_length) < 5
         edit_confirmed = len(length_matching_variants) > 0
         multiple_variants_found = len(length_matching_variants) > 1
 
@@ -3274,25 +3307,9 @@ class ReportGenerator:
 
         concerning_off_target_count = sum(1 for v in off_target_variants if v.get("is_concerning", False))
 
-        # Determine off-target activity based on edit type
-        # For large INS/DEL edits: flag if any SVs found at off-target sites
-        # For SNV edits: flag if any SVs found OR concerning small variants found at off-target sites
-        off_target_activity = False
-        sv_found_at_offtarget = any(v.get("type") in ["INS", "DEL", "DUP", "INV", "BND"] for v in off_target_variants)
-        concerning_small_variants_found = any(
-            v.get("is_concerning", False) and v.get("type") not in ["INS", "DEL", "DUP", "INV", "BND"]
-            for v in off_target_variants
-        )
-
-        if edit_type in ["INS", "DEL"] and payload_length >= 50:
-            # Large INS/DEL: flag if any SVs found
-            off_target_activity = sv_found_at_offtarget
-        elif edit_type == "SNV":
-            # SNV: flag if any SVs found OR concerning small variants found
-            off_target_activity = sv_found_at_offtarget or concerning_small_variants_found
-        else:
-            # Default/fallback: use concerning variant count
-            off_target_activity = concerning_off_target_count > 0
+        # Any de novo variant at a predicted site is flagged, so the red flag, the summary tile
+        # count and the verdict line all use the same number.
+        off_target_activity = len(off_target_variants) > 0
 
         return {
             "edit_id": edit_id,
@@ -3547,7 +3564,7 @@ class ReportGenerator:
             sample_data, "parent_subtracted_small_variant_vcf",
             tp53_gene["chrom"], tp53_gene["start"], tp53_gene["end"],
         )
-        tp53_variants = [v for v in raw_variants if vaf_float(v.get("vaf")) >= 0.15]
+        tp53_variants = [v for v in raw_variants if vaf_float(v.get("vaf")) >= REPORT_DEFINITIONS["lof_min_vaf"]]
 
         flagged_variants = find_tp53_lof_variants(tp53_variants, db)
 
@@ -3605,7 +3622,7 @@ class ReportGenerator:
                     samp = row.get("sample", "")
                     _, _, vaf_str, _ = self._parse_variant_format(fmt, samp)
                     try:
-                        if vaf_float(vaf_str) < 0.15:
+                        if vaf_float(vaf_str) < REPORT_DEFINITIONS["lof_min_vaf"]:
                             continue
                     except Exception:
                         pass
@@ -3613,6 +3630,16 @@ class ReportGenerator:
                     all_variants.append(row)
         except Exception as e:
             self.logger.error(f"Error reading ranked TSV for {symbol} LoF check: {e}")
+
+        parent_gt_by_variant = {
+            (v["chrom"], v["pos"], v["ref"], v["alt"]): v["parent_GT"]
+            for v in self._search_variants_in_region(
+                sample_data, "parent_subtracted_small_variant_vcf",
+                gene_config["chrom"], gene_config["start"], gene_config["end"])
+        }
+        for v in all_variants:
+            v["parent_GT"] = parent_gt_by_variant.get(
+                (v.get("CHROM", ""), v.get("POS", ""), v.get("REF", ""), v.get("ALT", "")), "")
 
         flagged_variants = []
         for v in all_variants:
@@ -3866,8 +3893,11 @@ class ReportGenerator:
             info_count = None
             homalt_count = 0
             hetalt_count = 0
+            parent_gt = ""
             for info_item in info.split(";"):
-                if info_item.startswith("COUNT="):
+                if info_item.startswith("parent_GT="):
+                    parent_gt = info_item.split("=", 1)[1]
+                elif info_item.startswith("COUNT="):
                     try:
                         info_count = int(info_item.split("=", 1)[1])
                     except (ValueError, IndexError):
@@ -3896,6 +3926,7 @@ class ReportGenerator:
                     "depth": depth,
                     "vaf": vaf,
                     "gq": gq,
+                    "parent_GT": "" if parent_gt == "." else parent_gt,
                     "count": info_count,
                     # Number of OTHER family/cohort samples carrying this variant (excludes
                     # this sample). A proxy for sibling recurrence: per-sample carrier identity
