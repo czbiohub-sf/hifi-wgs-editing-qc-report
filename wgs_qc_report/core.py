@@ -43,6 +43,7 @@ from .cnv_analysis import annotate_cnv_calls, parse_annotsv_genes, parse_cnvpyto
 from .cnvpytor_plot import CNVpytorManhattanPlot
 from .depth_plot import generate_depth_plot
 from .edit_integration_analysis import categorize_integration
+from .expected_cn import display_genotype, split_by_expected_cn
 from .igv_builder import merge_overlapping_regions
 from .lof_analysis import check_additional_gene_pathway, classify_bcor_variant, vaf_float
 from .profiler import NullPhaseTimer, PhaseTimer
@@ -92,6 +93,7 @@ class ReportGenerator:
         template_dir = Path(__file__).parent.parent / "templates"
         self.jinja_env = Environment(loader=FileSystemLoader(template_dir),
             autoescape=True, trim_blocks=True, lstrip_blocks=True)
+        self.jinja_env.filters["genotype_display"] = display_genotype
 
     def _load_json(self, filename: str) -> dict:
         """Load and parse JSON file."""
@@ -238,6 +240,14 @@ class ReportGenerator:
             self.logger.warning(f"Error accessing {key}[{sample_idx}]")
             return default
 
+    def _get_inferred_sex(self, sample_idx: int) -> Optional[str]:
+        """Sex inferred from sequencing data ("MALE"/"FEMALE"), or None if unavailable."""
+        raw = self.outputs.get("humanwgs_family.inferred_sex")
+        if isinstance(raw, list):
+            raw = raw[sample_idx] if sample_idx < len(raw) else None
+        sex = str(raw).strip().upper() if raw else ""
+        return sex if sex in ("MALE", "FEMALE") else None
+
     def _get_output(self, key: str, sample_idx: int) -> Optional[str]:
         """Get pipeline output value and rewrite path if needed."""
         value = self._safe_get_output(key, sample_idx)
@@ -247,9 +257,13 @@ class ReportGenerator:
         """Extract all relevant data for a sample."""
         sample = self.samples[sample_idx]
 
+        input_sex = (sample.get("sex") or "").upper() or None
+        inferred_sex = self._get_inferred_sex(sample_idx)
         data = {
             "sample_id": sample["sample_id"],
-            "sex": sample.get("sex", "Unknown"),
+            "sex": inferred_sex or input_sex or "Unknown",
+            "input_sex": input_sex,
+            "inferred_sex": inferred_sex,
             "father_id": sample.get("father_id"),
             "mother_id": sample.get("mother_id"),
         }
@@ -3943,8 +3957,20 @@ class ReportGenerator:
 
         return self._write_html_report(template, context, sample_report_dir / "summary.html")
 
-    def _parse_cnv_calls(self, cnv_bedgraph_path: str) -> list[dict[str, Any]]:
-        """Parse CNV calls from bedgraph and calculate percentage of chromosome."""
+    def _sex_of_sample_id(self, sample_id: str) -> Optional[str]:
+        """Inferred sex of a sample in this run (input sex if unavailable), or None."""
+        for idx, sample in enumerate(self.samples):
+            if sample["sample_id"] == sample_id:
+                return self._get_inferred_sex(idx) or (sample.get("sex") or "").upper() or None
+        return None
+
+    def _parse_cnv_calls(self, cnv_bedgraph_path: str, sex: Optional[str] = None) -> list[dict[str, Any]]:
+        """Parse CNV calls from bedgraph and calculate percentage of chromosome.
+
+        A segment is kept only where its copy number differs from the expected copy number for
+        `sex` (chrX/chrY depend on sex; see expected_cn.py). Segments spanning an expected-CN
+        boundary are split there.
+        """
         chrom_sizes = GRCH38_CHROM_SIZES
 
         if not file_exists(cnv_bedgraph_path):
@@ -3959,9 +3985,6 @@ class ReportGenerator:
                 new_columns=["chrom", "start", "end", "copy_number"],
             )
 
-            # Filter to non-diploid regions only
-            df = df.filter(pl.col("copy_number") != 2)
-
             for row in df.iter_rows(named=True):
                 chrom = row["chrom"]
 
@@ -3969,29 +3992,42 @@ class ReportGenerator:
                 if chrom not in chrom_sizes:
                     continue
 
-                start = row["start"]
-                end = row["end"]
                 copy_number = row["copy_number"]
-                size = end - start
-
                 chrom_size = chrom_sizes[chrom]
-                pct_of_chrom = size / chrom_size * 100
 
-                cnv_calls.append(
-                    {
-                        "chrom": chrom,
-                        "start": start,
-                        "end": end,
-                        "size": size,
-                        "copy_number": copy_number,
-                        "pct_of_chrom": pct_of_chrom,
-                    }
-                )
+                for start, end, expected in split_by_expected_cn(chrom, row["start"], row["end"], sex):
+                    if copy_number == expected:
+                        continue
+                    size = end - start
+                    cnv_calls.append(
+                        {
+                            "chrom": chrom,
+                            "start": start,
+                            "end": end,
+                            "size": size,
+                            "copy_number": copy_number,
+                            "expected_copy_number": expected,
+                            "pct_of_chrom": size / chrom_size * 100,
+                        }
+                    )
 
         except Exception as e:
             self.logger.error(f"Error parsing CNV calls from {cnv_bedgraph_path}: {e}")
 
         return cnv_calls
+
+    def _parent_cnv_calls(self, sample_data: dict[str, Any]) -> tuple[Optional[str], list[dict[str, Any]]]:
+        """Parental line's sample id and its CNV calls (empty list if none)."""
+        parent_sample_id = self._find_parent_sample_id(sample_data)
+        parent_calls: list[dict[str, Any]] = []
+        if parent_sample_id:
+            for idx, sample in enumerate(self.samples):
+                if sample["sample_id"] == parent_sample_id:
+                    bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", idx)
+                    if bedgraph:
+                        parent_calls = self._parse_cnv_calls(bedgraph, sex=self._sex_of_sample_id(parent_sample_id))
+                    break
+        return parent_sample_id, parent_calls
 
     def _calculate_overlap_coverage(
         self, call: dict[str, Any], parent_calls: list[dict[str, Any]]
@@ -4069,21 +4105,9 @@ class ReportGenerator:
                 f"{sample_id}.cnvpytor.manhattan",
             )
 
-        cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"))
+        cnv_calls = self._parse_cnv_calls(sample_data.get("cnv_bedgraph"), sex=sample_data.get("sex"))
 
-        # Find parent
-        parent_sample_id = self._find_parent_sample_id(sample_data)
-        parent_cnv_calls: list[dict[str, Any]] = []
-        if parent_sample_id:
-            parent_idx = None
-            for idx, sample in enumerate(self.samples):
-                if sample["sample_id"] == parent_sample_id:
-                    parent_idx = idx
-                    break
-            if parent_idx is not None:
-                parent_cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", parent_idx)
-                if parent_cnv_bedgraph:
-                    parent_cnv_calls = self._parse_cnv_calls(parent_cnv_bedgraph)
+        parent_sample_id, parent_cnv_calls = self._parent_cnv_calls(sample_data)
 
         # Parse annotation sources
         phased_sv_vcf = sample_data.get("phased_sv_vcf")
@@ -4259,7 +4283,7 @@ class ReportGenerator:
                 cnv_bedgraph = self._get_output("humanwgs_family.sv_copynum_bedgraph", sample_idx)
                 if cnv_bedgraph:
                     sample_data["cnv_bedgraph"] = cnv_bedgraph
-                    sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph)
+                    sample_data["cnv_calls"] = self._parse_cnv_calls(cnv_bedgraph, sex=sample_data.get("sex"))
 
                 # LoF gene pathway variants (needed for p53 gene regions in IGV)
                 p53_data = self._check_p53_pathway(sample_data)

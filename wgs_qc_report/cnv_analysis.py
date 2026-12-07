@@ -22,8 +22,9 @@ def _overlap_fraction(a_start: int, a_end: int, b_start: int, b_end: int) -> flo
     return overlap / a_len if a_len > 0 else 0.0
 
 
-def _is_deletion(cn: int) -> bool:
-    return cn < 2
+def _is_deletion(call: dict) -> bool:
+    """Copy number below the expected value for this region (2 unless sex chromosome)."""
+    return call["copy_number"] < call.get("expected_copy_number", 2)
 
 
 def _open_vcf(path: str):
@@ -431,7 +432,7 @@ def annotate_cnv_calls(
         chrom = call["chrom"]
         start = int(call["start"])
         end = int(call["end"])
-        call_is_del = _is_deletion(call["copy_number"])
+        call_is_del = _is_deletion(call)
 
         # --- breakpoint evidence ---
         best_bp: Optional[dict] = None
@@ -478,18 +479,31 @@ def annotate_cnv_calls(
         call["cnvpytor_match"] = cnvpytor_match
 
         # --- inherited status ---
-        max_parent_overlap = 0.0
+        # Parent segments of the same direction are unioned, so a call that the parental line
+        # carries as several adjacent segments still counts as covered.
+        pieces = []
         best_parent_cn: Optional[int] = None
+        best_piece = 0
         for pc in parent_idx.get(chrom, []):
-            parent_is_del = _is_deletion(pc["copy_number"])
-            if parent_is_del != call_is_del:
+            if _is_deletion(pc) != call_is_del:
                 continue
-            ov = _overlap_fraction(start, end, pc["start"], pc["end"])
-            if ov > max_parent_overlap:
-                max_parent_overlap = ov
+            lo, hi = max(start, pc["start"]), min(end, pc["end"])
+            if hi <= lo:
+                continue
+            pieces.append((lo, hi))
+            if hi - lo > best_piece:
+                best_piece = hi - lo
                 best_parent_cn = pc["copy_number"]
-        call["parent_coverage"] = max_parent_overlap * 100.0
+        covered = 0
+        cursor = start
+        for lo, hi in sorted(pieces):
+            lo = max(lo, cursor)
+            if hi > lo:
+                covered += hi - lo
+                cursor = hi
+        parent_overlap = covered / (end - start) if end > start else 0.0
+        call["parent_coverage"] = parent_overlap * 100.0
         call["parent_copy_number"] = best_parent_cn
-        call["inherited"] = max_parent_overlap >= _OVERLAP_THRESHOLD
+        call["inherited"] = parent_overlap >= _OVERLAP_THRESHOLD
 
     return calls
