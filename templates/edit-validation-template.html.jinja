@@ -184,7 +184,7 @@
 					<th>Spanning reads<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reads that cover the whole edit site, from the left to the right homology arm.
 					<td>{{ '{:,}'.format(integration_stats.informative_reads) }}
 				<tr>
-					<th class=indent>Faithful edit<button class=tipbtn>&#x24D8;</button><p role=tooltip>Yellow: below 80% of reads show the correct insertion.
+					<th class=indent>Faithful edit
 					<td class="{% if integration_stats.informative_reads > 0 and integration_stats.faithful_percentage < 80 %}val-caution{% endif %}">
 						{{ '{:,}'.format(integration_stats.faithful_integration) }} ({{ pct(integration_stats.faithful_integration / integration_stats.informative_reads * 100) }})
 				<tr>
