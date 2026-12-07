@@ -1,7 +1,7 @@
 FROM mambaorg/micromamba:1.5.10
 
 LABEL description="Container for CZB HiFi WGS CRISPR Edit QC Report Generation"
-LABEL version="0.4.3"
+LABEL version="1.0.1"
 
 # The report code shells out to bcftools, bedtools, bgzip, tabix, cnvpytor and
 # truvari. bedtools/cnvpytor/truvari are only reliably available via bioconda, so

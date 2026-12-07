@@ -1,14 +1,15 @@
 <!DOCTYPE html>
 <html lang=en>
+{% from 'tooltips.html.jinja' import genotype_tip, parent_gt_tip, gene_links with context %}
 	<meta charset=utf-8>
 	<title>{{ sample.sample_id }} Loss of Function Analysis</title>
 	{%+ include 'base-styles.html.jinja' %}
 	<style>
-		@media not print {
-			/* don't use variant-report max widths here */
-			.tabs .tab-content {
-				padding: 0 20px 40px 20px;
-			}
+		@media screen {
+			/* Tab panels flow inside the article margins; the variant report lets them span the page */
+			.tabs { display: flex; flex-wrap: wrap; }
+			.tabs > li { display: contents; }
+			.tabs .tab-content { position: static; order: 99; flex: 0 0 100%; min-width: 0; }
 		}
 		/* Criteria sub-tables nested under each flagged TP53/gene-LoF variant row */
 		.genedetails th {
@@ -43,9 +44,10 @@
 			font-weight: bold;
 		}
 	</style>
+	{% from 'tooltips.html.jinja' import other_samples_tip with context %}
 	{% include 'header-info.html.jinja' %}
 
-	<h2 id=lof-analysis>Loss of Function Analysis</h2>
+	<p id=lof-analysis>Pluripotent stem cells in culture repeatedly acquire loss of function mutations that inactivate TP53 (p53) and, less often, BCOR. Cells carrying them outgrow the rest and can change how a line behaves.
 
 	<ul class=tabs>
 
@@ -57,29 +59,6 @@
 
 				{# TP53 LoF check #}
 				<h3 id=tp53-lof>TP53 Loss of Function Check</h3>
-
-				<details open><summary>Show analysis criteria</summary>
-					<p>Variants in the TP53 locus are cross-referenced against the
-					<a href=https://tp53.cancer.gov target=_blank>IARC TP53 Database</a>
-					(MutationView r21). A variant is flagged if it meets <em>any</em> experimental
-					or computational LoF criterion.
-					<p><strong>Experimentally-validated</strong> criteria (any one met):
-					non-functional TransactivationClass (Kato et al. 2003);
-					DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} (Giacomelli et al. 2018);
-					DNEclass = Yes (Giacomelli et al. 2018);
-					non-functional StructureFunctionClass (Kotler et al. 2018);
-					or mean yeast/Saos2 promoter transactivation &le; 20% WT
-					(Kato N1/N2 assays or SubG1 Saos2 assay).
-					<p><strong>Computationally-predicted</strong> criteria (any one met):
-					SIFT = Damaging (Ng &amp; Henikoff 2003);
-					PolyPhen-2 &isin; {D, P} (Adzhubei et al. 2010);
-					BayesDel &ge; 0.16 (Feng 2017);
-					REVEL &gt; 0.5 (Ioannidis et al. 2016);
-					AGVGDClass &notin; {C0, NA} (Tavtigian et al. 2006);
-					max SpliceAI DS score &ge; 0.5 (Jaganathan et al. 2019);
-					or Effect &isin; {fs, splice, nonsense} / EffectGroup3 = 4.
-					<p>Validated polymorphisms are excluded.
-				</details>
 
 				{% if not tp53_lof.db_available %}
 				<div class=warning-box>
@@ -93,6 +72,29 @@
 					{% else %}
 					<p class=result-bad><strong>{{ tp53_lof.flagged_variants | length }} TP53 LoF variant(s) flagged for review.</strong>
 
+					<details open><summary>Show analysis criteria</summary>
+						<p>Variants in the TP53 locus are cross-referenced against the
+						<a href=https://tp53.cancer.gov target=_blank>IARC TP53 Database</a>
+						(MutationView r21). A variant is flagged if it meets <em>any</em> experimental
+						or computational LoF criterion.
+						<p><strong>Experimentally-validated</strong> criteria (any one met):
+						non-functional TransactivationClass (Kato et al. 2003);
+						DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} (Giacomelli et al. 2018);
+						DNEclass = Yes (Giacomelli et al. 2018);
+						non-functional StructureFunctionClass (Kotler et al. 2018);
+						or mean yeast/Saos2 promoter transactivation &le; 20% WT
+						(Kato N1/N2 assays or SubG1 Saos2 assay).
+						<p><strong>Computationally-predicted</strong> criteria (any one met):
+						SIFT = Damaging (Ng &amp; Henikoff 2003);
+						PolyPhen-2 &isin; {D, P} (Adzhubei et al. 2010);
+						BayesDel &ge; 0.16 (Feng 2017);
+						REVEL &gt; 0.5 (Ioannidis et al. 2016);
+						AGVGDClass &notin; {C0, NA} (Tavtigian et al. 2006);
+						max SpliceAI DS score &ge; 0.5 (Jaganathan et al. 2019);
+						or Effect &isin; {fs, splice, nonsense} / EffectGroup3 = 4.
+						<p>Validated polymorphisms are excluded.
+					</details>
+
 					<div class=tbl-wrap>
 					<table id=tp53-lof-table>
 						<thead><tr>
@@ -102,7 +104,8 @@
 							<th>Change<button class=tipbtn>&#x24D8;</button><p role=tooltip>Reference allele &gt; Alternate allele
 							<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>Protein-level description from TP53 database
 							<th>Effect<button class=tipbtn>&#x24D8;</button><p role=tooltip>Functional effect classification in TP53 database
-							<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)
+							<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}
+							<th>Parent GT<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ parent_gt_tip() }}
 							<th>Depth
 							<th>VAF
 							<th>Exp. met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of experimentally-validated criteria met (of 4)
@@ -118,7 +121,8 @@
 							<td>{{ v.ref }}&gt;{{ v.alt }}
 							<td>{% if v.tp53_cosmic_link %}<a href="https://cancer.sanger.ac.uk/cosmic/search?q={{ v.tp53_cosmic_link }}" target=_blank>{{ v.tp53_prot | default('') }}</a>{% else %}{{ v.tp53_prot | default('') }}{% endif %}
 							<td>{{ v.tp53_effect }}
-							<td>{{ v.genotype }}
+							<td>{{ v | genotype_display(sample.sex) }}
+							<td>{{ v.parent_GT | default('') }}
 							<td>{{ v.depth }}
 							<td>{{ v.vaf }}
 							<td>{{ v.tp53_exp_criteria_count }}/4
@@ -126,14 +130,14 @@
 						{% if v.tp53_exp_lof %}
 						<tr class=genedetails>
 							{% if has_igv %}<td class=cell-hide>{% endif %}
-							<td colspan=10>
+							<td colspan=11>
 								<table class=criteria-subtable>
 									<caption>Experimentally-Validated Criteria</caption>
 									<thead><tr>
 										<th>TransactClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Transactivation classification = non-functional (median of the 8 promoter-specific activities is <= 20%) (Kato et al. 2003)
-										<th>DNE<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} or DNEclass = Yes (Giacomelli et al. 2018)
+										<th>DNE<button class=tipbtn>&#x24D8;</button><p role=tooltip>Dominant-negative or LoF effect in a human cell TP53 screen (Giacomelli 2018). LoF if DNE_LOFclass &isin; {DNE_LOF, notDNE_LOF} or DNEclass = Yes.
 										<th>SFClass<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Structure/function class = non-functional (Kotler et al. 2018)
-										<th>TAssay<button class=tipbtn>&#x24D8;</button><p role=tooltip>LoF if Mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay activity &le;20% WT
+										<th>TAssay<button class=tipbtn>&#x24D8;</button><p role=tooltip>Residual p53 activity in yeast (N1) and Saos-2 (N2 transactivation, N3 apoptosis) panels. LoF if Mean yeast (N1)/Saos2 (N2) promoter transactivation or Saos2 SubG1 (N3) assay activity &le;20% WT.
 									<tbody><tr>
 									{% for c in v.tp53_exp_criteria %}
 										<td class="{{ 'crit-pass' if c.passed }}">{{ c.value }}
@@ -143,7 +147,7 @@
 						{% if v.tp53_comp_lof %}
 						<tr class=genedetails>
 							{% if has_igv %}<td class=cell-hide>{% endif %}
-							<td colspan=10>
+							<td colspan=11>
 								<table class=criteria-subtable>
 									<caption>Computationally-Predicted Criteria</caption>
 									<thead><tr>
@@ -168,32 +172,32 @@
 				{% endif %}{# /db_available #}
 
 				{# p53 Pathway Integrity — tile grid + details, nested within TP53 tab #}
-				<h3 id=p53-pathway>Other Variants for Review in p53 Pathway</h3>
+				<h3 id=p53-pathway>Other genes in the p53 pathway</h3>
 				<details><summary>Show analysis detail</summary>
 					<p><strong>Scope &amp; Limitations</strong>
 					<ul>
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.
 						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene. Review any findings manually in IGV.
-						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant (a proxy for sibling recurrence); high recurrence suggests common background rather than a unique de novo event.
+						<li><em>Cohort recurrence</em>: {{ other_samples_tip() }}
 					</ul>
 				</details>
 
 				<div class="tile-grid compact">
 				{% for gene in p53_pathway.gene_results %}
 				<div class=tile>
-					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
+					<h3><a href="https://www.genenames.org/tools/search/#!/?query={{ gene.symbol|urlencode }}&rows=20&start=0&filter=document_type:%22gene%22" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
-						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
+						<tr><th>Location (GRCh38)<td>{{ gene.chrom }}:{{ '{:,}'.format(gene.start) }}-{{ '{:,}'.format(gene.end) }}
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
+							<th>Small variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Rare, protein-changing small variants {{ 'that are de novo relative to the parental line' if show_parent_warning is none or show_parent_warning.kind != 'none' else '' }}.
+							<td>{{ gene.small_variants | length if gene.has_small else 'none' }}
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score&ge;0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
+							<th>Structural variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Structural variants (50 bp or more) with AnnotSV ACMG class {{ defs.sv_review_classes }}.
+							<td>{{ gene.sv_variants | length if gene.has_sv else 'none' }}
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else 'none' }}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#p53-gene-{{ gene.symbol }}">View details &#x25B8;</a>
@@ -206,15 +210,15 @@
 				{% for gene in p53_pathway.gene_results %}
 				{% if gene.has_findings %}
 				<div class=gene-section id="p53-gene-{{ gene.symbol }}">
-					<h4><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Findings</h4>
+					<h4><a href="https://www.genenames.org/tools/search/#!/?query={{ gene.symbol|urlencode }}&rows=20&start=0&filter=document_type:%22gene%22" target=_blank>{{ gene.symbol }}</a> &mdash; Findings</h4>
 
 					{% if gene.has_small %}
-					<details open>
+					<details open class=print-data>
 						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class=igv-view-col>View{% endif %}
-								<th>Chrom<th>Pos<th>Change<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
+								<th>Chrom<th>Pos<th>Change<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}<th>Parent GT<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ parent_gt_tip() }}<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
 							<tbody>
 							{% for v in gene.small_variants %}
 							<tr>
@@ -224,7 +228,8 @@
 								<td>{{ v.chrom }}
 								<td>{{ v.pos }}
 								<td>{{ v.ref }}&gt;{{ v.alt }}
-								<td>{{ v.genotype }}
+								<td>{{ v | genotype_display(sample.sex) }}
+								<td>{{ v.parent_GT | default('') }}
 								<td>{{ v.depth }}
 								<td>{{ v.vaf }}
 								<td>{{ v.family_other_count }}
@@ -234,12 +239,12 @@
 					{% endif %}
 
 					{% if gene.has_sv %}
-					<details open>
+					<details open class=print-data>
 						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class=igv-view-col>View{% endif %}
-								<th>Chrom<th>Pos<th>Ref&gt;Alt / Type<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
+								<th>Chrom<th>Pos<th>Ref&gt;Alt / Type<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
 							<tbody>
 							{% for v in gene.sv_variants %}
 							<tr>
@@ -249,7 +254,7 @@
 								<td>{{ v.chrom }}
 								<td>{{ v.pos }}
 								<td>{{ v.ref }}&gt;{{ v.alt }}
-								<td>{{ v.genotype }}
+								<td>{{ v | genotype_display(sample.sex) }}
 								<td>{{ v.depth }}
 								<td>{{ v.vaf }}
 								<td>{{ v.family_other_count }}
@@ -259,11 +264,11 @@
 					{% endif %}
 
 					{% if gene.has_cnv %}
-					<details open>
+					<details open class=print-data>
 						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
 						<table>
 							<thead><tr>
-								<th>Chrom<th>Start<th>End<th>Size (bp)<th>Copy Number
+								<th>Chrom<th>Start<th>End<th>Size (bp)<th>Copy Number<th>Status<button class=tipbtn>&#x24D8;</button><p role=tooltip>Inherited: parental line has a same-direction gain or loss covering at least 50% of this region.&#10;De novo: change not matched in parental line.&#10;Unassessed: no parental line provided.
 							<tbody>
 							{% for c in gene.cnv_overlaps %}
 							<tr>
@@ -272,6 +277,7 @@
 								<td>{{ c.end }}
 								<td>{{ c.size }}
 								<td>{{ c.copy_number }}
+								<td>{{ c.status | default('Unassessed') }}
 							{% endfor %}
 						</table>
 					</details>
@@ -291,11 +297,9 @@
 
 				<h3 id="lof-gene-{{ gene_lof.symbol }}">{{ gene_lof.symbol }} Loss of Function Check</h3>
 
-				<details open><summary>Show analysis criteria</summary>
-					<p>Variants in {{ gene_lof.symbol }}{% if gene_lof.gene_config.note %} ({{ gene_lof.gene_config.note }}){% endif %}
-					are read from the VEP-annotated ranked variant table, prefiltered to gnomAD genome AF &lt;
-					{{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15, then evaluated against the criteria below.
-					A variant is flagged if it meets <em>any</em> experimental or computational LoF criterion.
+				<p>Loss-of-function mutations in {{ gene_lof.symbol }}{% if gene_lof.symbol == 'BCOR' %} (chrX){% endif %} frequently emerge during iPSC culture. This tab screens the sample for rare, known or predicted inactivating {{ gene_lof.symbol }} variants.
+				<details><summary>Loss-of-function classification criteria</summary>
+					<p>Variants are read from the VEP-annotated ranked variant table and evaluated against the criteria below. A variant is flagged if it meets <em>any</em> experimental or computational LoF criterion.
 					<p><strong>Experimentally-validated</strong> criterion (LoF if met):
 					ClinVar clinical significance &isin; {Pathogenic, Likely_pathogenic, Pathogenic/Likely_pathogenic}
 					with &ge;1-star review status (criteria provided, reviewed by expert panel, or practice guideline).
@@ -318,11 +322,10 @@
 				</div>
 				{% else %}
 
-				<p class=text-note>Prefilter: gnomAD AF &lt; {{ gene_lof.gnomad_af_threshold }} and VAF &ge; 0.15.
-				{{ gene_lof.all_variants | length }} variant(s) passed prefilters.
+				<p class=text-note>Rare {{ gene_lof.symbol }} variants examined: {{ gene_lof.all_variants | length }} (rare = under {{ '%g' % (gene_lof.gnomad_af_threshold * 100) }}% in gnomAD; present in at least {{ '%g' % (defs.lof_min_vaf * 100) }}% of reads).
 
 				{% if gene_lof.flagged_variants | length == 0 %}
-				<p class=result-good>&#x2713; No {{ gene_lof.symbol }} LoF variants detected with available annotations.
+				<p class=result-good>&#x2713; No {{ gene_lof.symbol }} variant classified as loss-of-function was found.
 				{% else %}
 				<p class=result-bad><strong>{{ gene_lof.flagged_variants | length }} {{ gene_lof.symbol }} LoF variant(s) flagged for review.</strong>
 
@@ -341,12 +344,13 @@
 					<td>{{ v.HGVSp | default('') }}
 					<td>{{ v.Consequence | default('') }}
 					<td>{{ v.gnomADg_AF | default('') }}
+					<td>{{ v.parent_GT | default('') }}
 					<td>{{ v.sample | default('') }}
 					<td>{{ v.exp_criteria_count }}/{{ v.exp_criteria | length }}
 					<td>{{ v.comp_criteria_count }}/{{ v.comp_criteria | length }}
 				<tr class=genedetails>
 					{% if has_igv %}<td class=cell-hide>{% endif %}
-					<td colspan=9>
+					<td colspan=10>
 						<table class=criteria-subtable>
 							<caption>Experimentally-Validated Criteria</caption>
 							<thead><tr>
@@ -381,6 +385,7 @@
 					<th>Protein<button class=tipbtn>&#x24D8;</button><p role=tooltip>HGVSp protein change
 					<th>Consequence
 					<th>gnomAD AF
+					<th>Parent GT<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ parent_gt_tip() }}
 					<th>VAF
 					<th>Exp. Met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of experimentally-validated criteria met
 					<th>Comp. Met<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of computationally-predicted criteria met
@@ -421,26 +426,26 @@
 					<ul>
 						<li>Only <em>de novo</em> variants (not shared with the parent cell line) are included.
 						<li>Variants shown are a subset of those displayed in the variant report, filtered to those overlapping each gene.
-						<li>The <em>Other samples</em> column reports how many other samples in the sequencing family/cohort also carry the variant.
+						<li><em>Cohort recurrence</em>: {{ other_samples_tip() }}
 					</ul>
 				</details>
 
 				<div class="tile-grid compact">
 				{% for gene in gene_lof.pathway_gene_results %}
 				<div class=tile>
-					<h3><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a></h3>
+					<h3><a href="https://www.genenames.org/tools/search/#!/?query={{ gene.symbol|urlencode }}&rows=20&start=0&filter=document_type:%22gene%22" target=_blank>{{ gene.symbol }}</a></h3>
 					<table class=info-table>
 						<tr><th>Role<td>{{ gene.role }}
-						<tr><th>Region<td>{{ gene.chrom }}:{{ gene.start }}&ndash;{{ gene.end }}
+						<tr><th>Location (GRCh38)<td>{{ gene.chrom }}:{{ '{:,}'.format(gene.start) }}-{{ '{:,}'.format(gene.end) }}
 						<tr>
-							<th>Small Variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: DeepVariant+GLnexus caller; FILTER=PASS, VAF&ge;0.1, bcftools norm;<br>parent-filtered (truvari); GQ&ge;20;<br>VEP HIGH/MODERATE, gnomAD MAX_AF&lt;0.001; SIFT tolerated / PolyPhen benign excluded
-							<td>{{ gene.small_variants | length if gene.has_small else '—' }}
+							<th>Small variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Rare, protein-changing small variants {{ 'that are de novo relative to the parental line' if show_parent_warning is none or show_parent_warning.kind != 'none' else '' }}.
+							<td>{{ gene.small_variants | length if gene.has_small else 'none' }}
 						<tr>
-							<th>SVs<button class=tipbtn>&#x24D8;</button><p role=tooltip>Filters: Sawfish+PAV caller; svpack FILTER=PASS, length&ge;50bp;<br>parent-filtered (truvari); GQ&ge;20;<br>AnnotSV score≥0.30
-							<td>{{ gene.sv_variants | length if gene.has_sv else '—' }}
+							<th>Structural variants<button class=tipbtn>&#x24D8;</button><p role=tooltip>Structural variants (50 bp or more) with AnnotSV ACMG class {{ defs.sv_review_classes }}.
+							<td>{{ gene.sv_variants | length if gene.has_sv else 'none' }}
 						<tr>
 							<th>CNV<button class=tipbtn>&#x24D8;</button><p role=tooltip>Sawfish copy number calls (assuming diploid baseline)
-							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else '—' }}
+							<td>{{ gene.cnv_overlaps | length if gene.has_cnv else 'none' }}
 					</table>
 					{% if gene.has_findings %}
 					<a class=tile-link href="#{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">View details &#x25B8;</a>
@@ -453,15 +458,15 @@
 				{% for gene in gene_lof.pathway_gene_results %}
 				{% if gene.has_findings %}
 				<div class=gene-section id="{{ gene_lof.symbol | lower }}-gene-{{ gene.symbol }}">
-					<h4><a href="https://www.genenames.org/data/gene-symbol-report/#!/hgnc_id/{{ gene.symbol }}" target=_blank>{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
+					<h4><a href="https://www.genenames.org/tools/search/#!/?query={{ gene.symbol|urlencode }}&rows=20&start=0&filter=document_type:%22gene%22" target=_blank>{{ gene.symbol }}</a> &mdash; Variants for Review</h4>
 
 					{% if gene.has_small %}
-					<details open>
+					<details open class=print-data>
 						<summary>Small Variants ({{ gene.small_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class=igv-view-col>View{% endif %}
-								<th>Chrom<th>Pos<th>Change<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
+								<th>Chrom<th>Pos<th>Change<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}<th>Parent GT<button class=tipbtn>&#x24D8;</button><p role=tooltip>{{ parent_gt_tip() }}<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
 							<tbody>
 							{% for v in gene.small_variants %}
 							<tr>
@@ -471,7 +476,8 @@
 								<td>{{ v.chrom }}
 								<td>{{ v.pos }}
 								<td>{{ v.ref }}&gt;{{ v.alt }}
-								<td>{{ v.genotype }}
+								<td>{{ v | genotype_display(sample.sex) }}
+								<td>{{ v.parent_GT | default('') }}
 								<td>{{ v.depth }}
 								<td>{{ v.vaf }}
 								<td>{{ v.family_other_count }}
@@ -481,12 +487,12 @@
 					{% endif %}
 
 					{% if gene.has_sv %}
-					<details open>
+					<details open class=print-data>
 						<summary>Structural Variants ({{ gene.sv_variants | length }})</summary>
 						<table>
 							<thead><tr>
 								{% if has_igv %}<th class=igv-view-col>View{% endif %}
-								<th>Chrom<th>Pos<th>Ref&gt;Alt / Type<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>Genotype Legend&#10;0 = reference(non-variant) allele&#10;1 = alternate(variant) allele&#10;. = missing or undetermined allele call&#10;/ = unphased genotype (haplotype membership unknown; e.g., 0/1)&#10;| = phased genotype (haplotype membership specified; e.g., 1|0)<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
+								<th>Chrom<th>Pos<th>Ref&gt;Alt / Type<th>Genotype<button class=tipbtn>ⓘ</button><p role=tooltip>{{ genotype_tip() }}<th>Depth<th>VAF<th>Other samples<button class=tipbtn>&#x24D8;</button><p role=tooltip>Number of other samples in the sequencing family/cohort also carrying this variant (proxy for sibling recurrence).
 							<tbody>
 							{% for v in gene.sv_variants %}
 							<tr>
@@ -496,7 +502,7 @@
 								<td>{{ v.chrom }}
 								<td>{{ v.pos }}
 								<td>{{ v.ref }}&gt;{{ v.alt }}
-								<td>{{ v.genotype }}
+								<td>{{ v | genotype_display(sample.sex) }}
 								<td>{{ v.depth }}
 								<td>{{ v.vaf }}
 								<td>{{ v.family_other_count }}
@@ -506,11 +512,11 @@
 					{% endif %}
 
 					{% if gene.has_cnv %}
-					<details open>
+					<details open class=print-data>
 						<summary>CNV Calls ({{ gene.cnv_overlaps | length }})</summary>
 						<table>
 							<thead><tr>
-								<th>Chrom<th>Start<th>End<th>Size (bp)<th>Copy Number
+								<th>Chrom<th>Start<th>End<th>Size (bp)<th>Copy Number<th>Status<button class=tipbtn>&#x24D8;</button><p role=tooltip>Inherited: parental line has a same-direction gain or loss covering at least 50% of this region.&#10;De novo: change not matched in parental line.&#10;Unassessed: no parental line provided.
 							<tbody>
 							{% for c in gene.cnv_overlaps %}
 							<tr>
@@ -519,6 +525,7 @@
 								<td>{{ c.end }}
 								<td>{{ c.size }}
 								<td>{{ c.copy_number }}
+								<td>{{ c.status | default('Unassessed') }}
 							{% endfor %}
 						</table>
 					</details>

@@ -12,6 +12,26 @@ THRESHOLDS = {
     "hifi_passes": {"good": 6, "caution": 4},
 }
 
+_T = THRESHOLDS
+READ_QC_TIPS = {
+    "read_length": "Average length of all reads. PacBio reported 15-25 kb average read length for human whole genome sequencing libraries. Out of 60 iPSC lines, we observed a middle 50% range 9.5-14.4 kb (median 11.5 kb) for average length. Recommend at least 3x payload length for confident on-target assessment.",
+    "read_quality": f"Average accuracy of a read on the Phred scale: Q20 = 99%, Q30 = 99.9%, Q40 = 99.99% of bases correct. HiFi reads are typically Q30 or better; highlighted yellow below Q{_T['read_quality']['good']}.",
+    "mapped_percent": f"Percent of reads aligning to GRCh38 (expected >=99%; yellow below {_T['mapped_percent']['good']}%). Lower values suggest contamination or a poor library.",
+    "mean_depth": f"Average number of reads covering each base. At least {_T['mean_depth']['good']}\u00d7 is needed to reliably detect heterozygous variants; highlighted yellow below {_T['mean_depth']['good']}\u00d7, red below {_T['mean_depth']['caution']}\u00d7.",
+}
+
+# Values quoted in report text and tooltips. Templates read them as `defs.<name>`.
+REPORT_DEFINITIONS = {
+    "vaf_min": 0.12,             # high-quality variant filter, alt allele fraction
+    "gq_min": 20,
+    "gnomad_af_max": 0.001,      # small-variant review list
+    "sv_review_classes": "4 or 5",  # AnnotSV ACMG classes on the SV review list
+    "offtarget_small_bp": 20,    # small variants within this distance of a predicted cut site
+    "offtarget_sv_bp": 100,      # SVs with an end within this distance of a predicted cut site
+    "parent_min_depth": 20,
+    "lof_min_vaf": 0.15,         # report-side VAF floor for TP53 and additional-gene LoF checks
+}
+
 # Integration and variant limits
 MIN_COVERAGE = 0.975  # Minimum coverage for "faithful" CRISPR integration
 INTEGRATION_PASS_THRESHOLD = 80  # Percent faithful integrations required for QC PASS
@@ -79,34 +99,34 @@ GRCH38_CHROM_SIZES = {
 FILE_COPY_CONFIG = [
     {
         "key": "small_variant_vcf",
-        "source_key": "parent_filtered_small_variant_vcf",
+        "source_key": "parent_subtracted_small_variant_vcf",
         "dest_pattern": "data/variant/small_variant/{basename}",
         "has_index": True,
         "index_ext": ".tbi",
     },
     {
         "key": "sv_vcf",
-        "source_key": "parent_filtered_sv_vcf",
+        "source_key": "parent_subtracted_sv_vcf",
         "dest_pattern": "data/variant/sv/{basename}",
         "has_index": True,
         "index_ext": ".tbi",
     },
     {
         "key": "small_variant_tsv",
-        "source_key": "small_variants_concerning",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.small_variant.concerning.tsv",
+        "source_key": "small_variants_prioritized",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.small_variant.high_impact_rare.tsv",
         "has_index": False,
     },
     {
         "key": "sv_tsv",
-        "source_key": "structural_variants_concerning",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.sv.annotsv.ranked_concerning.tsv",
+        "source_key": "structural_variants_prioritized",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.sv.annotsv.ranked_acmg_class_4_5.tsv",
         "has_index": False,
     },
     {
         "key": "sv_ccg_tsv",
         "source_key": "sv_annotated_ccg_ranked",
-        "dest_pattern": "data/variant/{sample_id}.parent_filtered.sv.annotsv_CCG.ranked.tsv",
+        "dest_pattern": "data/variant/{sample_id}.parent_subtracted.sv.annotsv_CCG.ranked.tsv",
         "has_index": False,
     },
     {"key": "cnv_bedgraph", "source_key": "cnv_bedgraph", "dest_pattern": "data/cnv/{basename}", "has_index": False},
@@ -229,6 +249,15 @@ IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"  # Path to GIAB se
 # Download using: ./download_giab_segdup.sh
 # Then set path: IGV_GIAB_SEGDUP_FILE = "reference_data/GRCh38_segdups.bed.gz"
 LOWMAP_SEGDUP_BED = "reference_data/GRCh38_alllowmapandsegdupregions.bed.gz"
+# A CNV segment is "difficult mapping" when at least this fraction of it lies in LOWMAP_SEGDUP_BED.
+CNV_DIFFICULT_MIN_FRACTION = 0.5
+# Reference tables for hiding depth-outlier bins in the CNVpytor plot (download_giab_segdup.sh).
+CNV_PLOT_TRACKS = {
+    "satellite": "reference_data/GRCh38_satellites.bed.gz",
+    "segdup": "reference_data/GRCh38_segdups.bed.gz",
+    "gap": "reference_data/UCSC_hg38_gap.bed.gz",
+    "repeat": "reference_data/UCSC_hg38_rmsk.merged.bed.gz",
+}
 ENSEMBL_GFF3 = "reference_data/ensembl.GRCh38.101.reformatted.gff3.gz"  # Ensembl GRCh38 gene annotations (protein-coding gene fallback for CNV gene overlap)  # GIAB low-map + segdup regions for difficult mapping annotation
 IGV_LOWMAP_SEGDUP_URL = (
     "https://ftp-trace.ncbi.nlm.nih.gov/ReferenceSamples/giab/release/genome-stratifications/v3.6/GRCh38@all/Union/GRCh38_alllowmapandsegdupregions.bed.gz"  # URL for Low Map + SegDup reference

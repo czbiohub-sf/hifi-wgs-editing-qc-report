@@ -437,6 +437,10 @@ class IGVTrackBuilder:
             )
 
             if use_tabix:
+                # only request contigs the index lists (contigs removed from the file are absent)
+                listed = subprocess.run(["tabix", "-l", depth_bed], capture_output=True, text=True).stdout.split()
+                if listed:
+                    genome_chroms = [c for c in genome_chroms if c in set(listed)]
                 tabix_cmd = ["tabix", depth_bed] + genome_chroms
                 with open(depth_sorted_bed, "w") as f:
                     result = subprocess.run(tabix_cmd, stdout=f, stderr=subprocess.PIPE, text=True, timeout=300)
