@@ -39,7 +39,7 @@
 				<p>Out of <strong>{{ '{:,}'.format(ot.reads_covering) }}</strong> reads spanning the edit site:
 				<table class=info-table>
 					<tr class="{{ 'val-caution' if ot.faithful_pct < 80 else '' }}">
-						<td>faithful edit<button class=tipbtn>&#x24D8;</button><span role=tooltip>Yellow: below 80% of reads show the correct insertion.</span>
+						<td>faithful edit
 						<td>{{ '{:,}'.format(ot.faithful_count) }} ({{ pct(ot.faithful_pct) }})
 					<tr {% if ot.no_edit_count > 0 %}class=val-caution{% endif %}>
 						<td>unedited<button class=tipbtn>&#x24D8;</button><span role=tooltip>Yellow: any reads show unedited sequence.</span>

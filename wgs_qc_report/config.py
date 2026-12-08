@@ -14,7 +14,7 @@ THRESHOLDS = {
 
 _T = THRESHOLDS
 READ_QC_TIPS = {
-    "read_length": "Average length of all reads. PacBio reported 15-25 kb average read length for human whole genome sequencing libraries. Out of 60 iPSC lines, we observed a middle 50% range 9.5-14.4 kb (median 11.5 kb) for average length. Recommend at least 3x payload length for confident on-target assessment.",
+    "read_length": "Average length of all reads; highlighted yellow below 5000 bp. PacBio reports typical 10-25 kb average read length for human WGS libraries. In our own data, we observed an average 12.3 kb read length across 60 hiPSC lines. We recommend at least 3x payload length for confident on-target assessment.",
     "read_quality": f"Average accuracy of a read on the Phred scale: Q20 = 99%, Q30 = 99.9%, Q40 = 99.99% of bases correct. HiFi reads are typically Q30 or better; highlighted yellow below Q{_T['read_quality']['good']}.",
     "mapped_percent": f"Percent of reads aligning to GRCh38 (expected >=99%; yellow below {_T['mapped_percent']['good']}%). Lower values suggest contamination or a poor library.",
     "mean_depth": f"Average number of reads covering each base. At least {_T['mean_depth']['good']}\u00d7 is needed to reliably detect heterozygous variants; highlighted yellow below {_T['mean_depth']['good']}\u00d7, red below {_T['mean_depth']['caution']}\u00d7.",
